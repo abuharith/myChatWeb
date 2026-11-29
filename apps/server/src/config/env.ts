@@ -57,6 +57,19 @@ const schema = z.object({
   MEDIA_ORPHAN_GRACE_SECONDS: z.coerce.number().int().min(0).default(86_400),
   FFMPEG_PATH: z.string().default('ffmpeg'),
   FFPROBE_PATH: z.string().default('ffprobe'),
+
+  // Calls: coturn credentials for both transports, LiveKit for group SFU calls.
+  /** A single TURN URL (or comma-separated list); blank runs STUN-only. */
+  TURN_URL: z.string().optional(),
+  TURN_SECRET: z.string().optional(),
+  TURN_CREDENTIAL_TTL: z.coerce.number().int().min(60).max(86_400).default(3600),
+  STUN_URLS: z.string().default('stun:stun.l.google.com:19302'),
+  LIVEKIT_URL: z.string().url().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
+  MAX_CALL_PARTICIPANTS: z.coerce.number().int().min(1).max(32).default(8),
+  CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(300).default(45),
+  CALL_DISCONNECT_GRACE_SECONDS: z.coerce.number().int().min(0).max(300).default(15),
 });
 
 const parsed = schema
@@ -67,6 +80,24 @@ const parsed = schema
         code: 'custom',
         path: ['MEDIA_VIEW_ONCE_GRACE_SECONDS'],
         message: `must be 0 (no grace) or at least ${MIN_VIEW_ONCE_GRACE_SECONDS}s, otherwise view-once links are purged while still valid`,
+      });
+    }
+
+    // Calls degrade to STUN-only / P2P when these are unset, but a half-configured
+    // TURN or LiveKit setup would fail at call time rather than at boot.
+    if (Boolean(value.TURN_URL) !== Boolean(value.TURN_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [value.TURN_URL ? 'TURN_SECRET' : 'TURN_URL'],
+        message: 'TURN_URL and TURN_SECRET must be set together (or both left blank)',
+      });
+    }
+    const livekit = [value.LIVEKIT_URL, value.LIVEKIT_API_KEY, value.LIVEKIT_API_SECRET];
+    if (livekit.some(Boolean) && !livekit.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LIVEKIT_URL'],
+        message: 'LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set together',
       });
     }
   })

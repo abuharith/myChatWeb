@@ -1,3 +1,12 @@
+import type {
+  CallDTO,
+  CallEndReason,
+  CallKind,
+  CallScope,
+  CallParticipantDTO,
+  ConnectionQuality,
+  RtcIceCandidate,
+} from './calls';
 import type { SendMessageInput } from './schemas';
 
 export type Presence = 'ONLINE' | 'AWAY' | 'DND' | 'OFFLINE';
@@ -189,6 +198,85 @@ export interface PresenceServerEvents {
 
 export interface PresenceClientEvents {
   'presence:set': (input: { status: 'ONLINE' | 'AWAY' | 'DND' }) => void;
+}
+
+/** /signaling namespace */
+export interface CallIncomingEvent {
+  callId: string;
+  from: UserSummaryDTO;
+  kind: CallKind;
+  scope: CallScope;
+  conversationId: string;
+  expiresAt: string;
+}
+
+export interface CallParticipantUpdate {
+  callId: string;
+  participant: CallParticipantDTO;
+}
+
+export interface CallEndedEvent {
+  callId: string;
+  reason: CallEndReason;
+  durationSeconds: number | null;
+}
+
+export interface CallQualityEvent {
+  callId: string;
+  userId: string;
+  rtt: number;
+  loss: number;
+  level: ConnectionQuality;
+}
+
+export interface CallReactionEvent {
+  callId: string;
+  userId: string;
+  emoji: string;
+}
+
+export interface CallAck {
+  ok: boolean;
+  call?: CallDTO;
+  error?: string;
+}
+
+export interface SignalingServerEvents {
+  'call:incoming': (event: CallIncomingEvent) => void;
+  'call:participant': (update: CallParticipantUpdate) => void;
+  'call:quality': (event: CallQualityEvent) => void;
+  'call:reaction': (event: CallReactionEvent) => void;
+  'call:ended': (event: CallEndedEvent) => void;
+}
+
+export interface SignalingClientEvents {
+  'call:invite': (
+    input: { conversationId: string; kind: CallKind },
+    ack: (result: CallAck) => void,
+  ) => void;
+  'call:accept': (input: { callId: string }) => void;
+  'call:decline': (input: { callId: string }) => void;
+  'call:busy': (input: { callId: string }) => void;
+  'call:end': (input: { callId: string }) => void;
+  'call:reconnect': (input: { callId: string }) => void;
+  /** Server relays these to one user; the event keeps the peer-directed target. */
+  'rtc:offer': (input: { callId: string; toUserId: string; sdp: string }) => void;
+  'rtc:answer': (input: { callId: string; toUserId: string; sdp: string }) => void;
+  'rtc:ice': (input: { callId: string; toUserId: string; candidate: RtcIceCandidate }) => void;
+  'call:media': (input: {
+    callId: string;
+    muted?: boolean;
+    cameraOn?: boolean;
+    screenSharing?: boolean;
+  }) => void;
+  'call:hand': (input: { callId: string; raised: boolean }) => void;
+  'call:reaction': (input: { callId: string; emoji: string }) => void;
+  'call:quality': (input: {
+    callId: string;
+    rtt: number;
+    loss: number;
+    level: ConnectionQuality;
+  }) => void;
 }
 
 /** Inter-server socket data attached after handshake authentication. */

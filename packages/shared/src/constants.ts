@@ -24,10 +24,12 @@ export const LIMITS = {
 export const SOCKET_NAMESPACES = {
   chat: '/chat',
   presence: '/presence',
+  signaling: '/signaling',
 } as const;
 
 export const RATE_LIMITS = {
   auth: 10,
   messages: 30,
+  calls: 6,
   general: 300,
 } as const;
