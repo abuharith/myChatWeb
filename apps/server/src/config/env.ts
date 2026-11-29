@@ -3,6 +3,9 @@ import { z } from 'zod';
 const DEV_ACCESS_SECRET = 'dev-only-access-secret-do-not-use-in-production';
 const DEV_REFRESH_SECRET = 'dev-only-refresh-secret-do-not-use-in-production';
 
+/** Minimum usable window for a view-once link; 0 means "purge at the next sweep". */
+const MIN_VIEW_ONCE_GRACE_SECONDS = 30;
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
@@ -56,7 +59,18 @@ const schema = z.object({
   FFPROBE_PATH: z.string().default('ffprobe'),
 });
 
-const parsed = schema.safeParse(process.env);
+const parsed = schema
+  .superRefine((value, ctx) => {
+    const grace = value.MEDIA_VIEW_ONCE_GRACE_SECONDS;
+    if (grace > 0 && grace < MIN_VIEW_ONCE_GRACE_SECONDS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_VIEW_ONCE_GRACE_SECONDS'],
+        message: `must be 0 (no grace) or at least ${MIN_VIEW_ONCE_GRACE_SECONDS}s, otherwise view-once links are purged while still valid`,
+      });
+    }
+  })
+  .safeParse(process.env);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration', parsed.error.flatten().fieldErrors);

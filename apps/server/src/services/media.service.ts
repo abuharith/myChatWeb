@@ -33,6 +33,21 @@ import { toAttachmentDTO } from './dto';
 
 const run = promisify(execFile);
 
+const VIEW_ONCE_URL_TTL_SECONDS = 300;
+const MIN_VIEW_ONCE_GRACE_SECONDS = 30;
+
+/**
+ * A view-once link must never outlive the object the sweep is allowed to delete,
+ * so it is capped by the configured grace window. Without a grace window the
+ * burn still needs a short usable URL for the client to stream it.
+ */
+export function viewOnceUrlTtlSeconds(
+  graceSeconds: number = env.MEDIA_VIEW_ONCE_GRACE_SECONDS,
+): number {
+  if (graceSeconds <= 0) return MIN_VIEW_ONCE_GRACE_SECONDS;
+  return Math.min(VIEW_ONCE_URL_TTL_SECONDS, graceSeconds);
+}
+
 /**
  * Once a message is tombstoned its media must stop being served immediately;
  * the lifecycle sweep only reclaims the storage afterwards.
@@ -466,7 +481,7 @@ export async function openViewOnce(userId: string, attachmentId: string): Promis
       .catch(() => {});
   }
 
-  const ttlSeconds = 300;
+  const ttlSeconds = viewOnceUrlTtlSeconds();
   return {
     url: mediaUrl(attachment.id, 'full', ttlSeconds),
     expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),

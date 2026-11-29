@@ -90,20 +90,33 @@ export async function sweepMediaLifecycle(now: Date = new Date()): Promise<Media
     );
     if (!removed) continue;
 
-    if (attachment.messageId === null) {
-      await prisma.$transaction(async (tx) => {
-        await tx.attachment.delete({ where: { id: attachment.id } });
-        if (attachment.uploadId) {
-          await tx.upload.deleteMany({ where: { id: attachment.uploadId } });
-        }
-      });
-    } else {
-      await prisma.attachment.update({
-        where: { id: attachment.id },
-        data: { purgedAt: now },
+    // Bookkeeping is intentionally tolerant: a concurrent sweep may already have
+    // claimed the row, and one failure must not abort the rest of the pass.
+    try {
+      let claimed = 0;
+      if (attachment.messageId === null) {
+        claimed = await prisma.$transaction(async (tx) => {
+          const deleted = await tx.attachment.deleteMany({ where: { id: attachment.id } });
+          if (deleted.count > 0 && attachment.uploadId) {
+            await tx.upload.deleteMany({ where: { id: attachment.uploadId } });
+          }
+          return deleted.count;
+        });
+      } else {
+        const updated = await prisma.attachment.updateMany({
+          where: { id: attachment.id, purgedAt: null },
+          data: { purgedAt: now },
+        });
+        claimed = updated.count;
+      }
+      if (claimed > 0) result.attachmentsPurged += 1;
+    } catch (error) {
+      result.failures += 1;
+      logger.warn('media purge bookkeeping failed; will retry', {
+        attachmentId: attachment.id,
+        error: error instanceof Error ? error.message : String(error),
       });
     }
-    result.attachmentsPurged += 1;
   }
 
   // Presigned PUTs that were never completed still hold bytes if the client
@@ -118,11 +131,19 @@ export async function sweepMediaLifecycle(now: Date = new Date()): Promise<Media
   for (const upload of expiredUploads) {
     const removed = await purgeKeys([upload.storageKey], result);
     if (!removed) continue;
-    const updated = await prisma.upload.updateMany({
-      where: { id: upload.id, status: 'PENDING' },
-      data: { status: 'EXPIRED' },
-    });
-    if (updated.count > 0) result.uploadsExpired += 1;
+    try {
+      const updated = await prisma.upload.updateMany({
+        where: { id: upload.id, status: 'PENDING' },
+        data: { status: 'EXPIRED' },
+      });
+      if (updated.count > 0) result.uploadsExpired += 1;
+    } catch (error) {
+      result.failures += 1;
+      logger.warn('upload expiry bookkeeping failed; will retry', {
+        uploadId: upload.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   if (result.attachmentsPurged || result.uploadsExpired || result.failures) {
