@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { AccessToken } from 'livekit-server-sdk';
 import type {
   CallCredentialsDTO,
@@ -118,18 +119,26 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
 
   const id = randomUUID();
   const scope = conversation.type === 'DIRECT' ? 'DIRECT' : 'GROUP';
-  const call = await callsRepo.create({
-    id,
-    conversationId: conversation.id,
-    initiatorId: userId,
-    kind: input.kind,
-    scope,
-    sfuRoom: scope === 'GROUP' ? `call:${id}` : null,
-    ringExpiresAt: new Date(Date.now() + env.CALL_RING_TIMEOUT_SECONDS * 1000),
-    calleeIds,
-  });
-
-  return toCall(call);
+  try {
+    const call = await callsRepo.create({
+      id,
+      conversationId: conversation.id,
+      initiatorId: userId,
+      kind: input.kind,
+      scope,
+      sfuRoom: scope === 'GROUP' ? `call:${id}` : null,
+      ringExpiresAt: new Date(Date.now() + env.CALL_RING_TIMEOUT_SECONDS * 1000),
+      calleeIds,
+    });
+    return toCall(call);
+  } catch (error) {
+    // calls_conversation_live_key: a concurrent create won the race after the
+    // findLive check above, and this transaction rolled back cleanly.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw conflict('A call is already in progress in this conversation');
+    }
+    throw error;
+  }
 }
 
 export async function accept(userId: string, callId: string): Promise<CallDTO> {
