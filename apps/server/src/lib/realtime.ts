@@ -37,6 +37,7 @@ export function registerRealtime(chat: ChatServer, presence: PresenceServer) {
 export const rooms = {
   conversation: (conversationId: string) => `conv:${conversationId}`,
   user: (userId: string) => `user:${userId}`,
+  call: (callId: string) => `call:${callId}`,
 };
 
 /** Best-effort fan-out: REST writes still succeed when no socket server is attached (tests). */

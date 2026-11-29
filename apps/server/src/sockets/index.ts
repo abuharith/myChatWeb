@@ -8,6 +8,8 @@ import type {
   ChatServerEvents,
   PresenceClientEvents,
   PresenceServerEvents,
+  SignalingClientEvents,
+  SignalingServerEvents,
   SocketData,
 } from '@voidlink/shared';
 import { env } from '../config/env';
@@ -15,6 +17,7 @@ import { logger } from '../lib/logger';
 import { registerRealtime } from '../lib/realtime';
 import { attachChat } from './chat';
 import { attachPresence } from './presence';
+import { attachSignaling } from './signaling';
 
 type ChatNamespace = Namespace<
   ChatClientEvents,
@@ -25,6 +28,12 @@ type ChatNamespace = Namespace<
 type PresenceNamespace = Namespace<
   PresenceClientEvents,
   PresenceServerEvents,
+  Record<string, never>,
+  SocketData
+>;
+type SignalingNamespace = Namespace<
+  SignalingClientEvents,
+  SignalingServerEvents,
   Record<string, never>,
   SocketData
 >;
@@ -51,10 +60,12 @@ export function createSocketServers(httpServer: HttpServer) {
   // Namespaces must be created explicitly; a Server alone only serves "/".
   const chat = io.of('/chat') as unknown as ChatNamespace;
   const presence = io.of('/presence') as unknown as PresenceNamespace;
+  const signaling = io.of('/signaling') as unknown as SignalingNamespace;
 
   attachChat(chat);
   attachPresence(presence);
+  attachSignaling(signaling);
   registerRealtime(chat, presence);
 
-  return { io, chat, presence };
+  return { io, chat, presence, signaling };
 }

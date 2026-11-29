@@ -6,6 +6,8 @@ import type {
   CallDTO,
   CallHistoryPage,
   CallHistoryQuery,
+  CallMediaInput,
+  CallQualityInput,
   CallTokenDTO,
   CreateCallInput,
   TurnCredentialsDTO,
@@ -328,6 +330,61 @@ export async function issueToken(userId: string, callId: string): Promise<CallTo
     token,
     expiresAt: new Date(Date.now() + LIVEKIT_TOKEN_TTL_SECONDS * 1000).toISOString(),
   };
+}
+
+/** Mute/camera/screen state changes are persisted and fanned out to the call. */
+export async function setMedia(userId: string, input: CallMediaInput): Promise<CallDTO> {
+  const { call, participant } = await loadCallForUser(input.callId, userId);
+  if (isTerminal(call.status)) throw conflict('This call has already ended');
+  if (participant.state !== 'JOINED') throw conflict('Join the call before changing media state');
+
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId: input.callId, userId } },
+    data: {
+      ...(input.muted !== undefined ? { isMuted: input.muted } : {}),
+      ...(input.cameraOn !== undefined ? { cameraOn: input.cameraOn } : {}),
+      ...(input.screenSharing !== undefined ? { screenSharing: input.screenSharing } : {}),
+    },
+  });
+
+  const refreshed = await callsRepo.findById(input.callId);
+  if (!refreshed) throw notFound('Call not found');
+  return toCall(refreshed);
+}
+
+/** Stores the latest reported connection quality for a participant. */
+export async function setQuality(userId: string, input: CallQualityInput): Promise<CallDTO> {
+  const { call, participant } = await loadCallForUser(input.callId, userId);
+  if (isTerminal(call.status)) throw conflict('This call has already ended');
+  if (participant.state !== 'JOINED') throw conflict('Join the call before reporting quality');
+
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId: input.callId, userId } },
+    data: { connectionQuality: input.level },
+  });
+
+  const refreshed = await callsRepo.findById(input.callId);
+  if (!refreshed) throw notFound('Call not found');
+  return toCall(refreshed);
+}
+
+/**
+ * SDP/ICE may only travel between two live participants of the same call, so a
+ * call id alone cannot be used to signal a stranger.
+ */
+export async function assertRelayAllowed(
+  userId: string,
+  callId: string,
+  toUserId: string,
+): Promise<void> {
+  const { call } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) throw conflict('This call has already ended');
+  if (toUserId === userId) throw badRequest('You cannot signal yourself');
+
+  const target = call.participants.find((row) => row.userId === toUserId);
+  if (!target || ['LEFT', 'DECLINED', 'MISSED'].includes(target.state)) {
+    throw notFound('Call not found');
+  }
 }
 
 /** Marks calls whose ring window elapsed without an answer. */

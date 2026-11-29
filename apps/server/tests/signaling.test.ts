@@ -1,0 +1,230 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import type { Server as HttpServer } from 'node:http';
+import type { Socket } from 'socket.io-client';
+import type { CallAck, CallDTO, CallIncomingEvent, CallParticipantUpdate, RtcSignalEvent } from '@voidlink/shared';
+
+const { default: request } = await import('supertest');
+const { createServer } = await import('node:http');
+const { io: ioClient } = await import('socket.io-client');
+const { createApp } = await import('../src/app');
+const { prisma } = await import('../src/lib/prisma');
+const { createSocketServers } = await import('../src/sockets');
+
+const app = createApp();
+const suffix = Math.random().toString(36).slice(2, 8);
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+const users = [
+  { key: 'a', username: `sig_a_${suffix}`, displayName: 'Signal Ashka', email: `sig_a_${suffix}@voidlink.test` },
+  { key: 'b', username: `sig_b_${suffix}`, displayName: 'Signal Rune', email: `sig_b_${suffix}@voidlink.test` },
+  { key: 'c', username: `sig_c_${suffix}`, displayName: 'Signal Vex', email: `sig_c_${suffix}@voidlink.test` },
+].map((user) => ({ ...user, password: 'voidlink-test-pass' }));
+
+let tokenA = '';
+let tokenB = '';
+let tokenC = '';
+let conversationId = '';
+let httpServer: HttpServer;
+let port = 0;
+const sockets: Socket[] = [];
+
+function once<T>(socket: Socket, event: string, timeoutMs = 5_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      reject(new Error(`timed out waiting for ${event}`));
+    }, timeoutMs);
+    const handler = (payload: T) => {
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    socket.once(event, handler);
+  });
+}
+
+function ack<T>(socket: Socket, event: string, payload: unknown, timeoutMs = 5_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out waiting for ${event} ack`)), timeoutMs);
+    socket.emit(event, payload, (result: T) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+  });
+}
+
+async function connect(token: string): Promise<Socket> {
+  const socket = ioClient(`http://127.0.0.1:${port}/signaling`, {
+    auth: { token },
+    transports: ['websocket'],
+    forceNew: true,
+    reconnection: false,
+  });
+  sockets.push(socket);
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', () => resolve());
+    socket.once('connect_error', (error) => reject(error));
+  });
+  return socket;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('/signaling namespace', () => {
+  beforeAll(async () => {
+    await prisma.user.deleteMany({ where: { username: { in: users.map((user) => user.username) } } });
+
+    const registeredA = await request(app).post('/v1/auth/register').send(users[0]!).expect(201);
+    const registeredB = await request(app).post('/v1/auth/register').send(users[1]!).expect(201);
+    const registeredC = await request(app).post('/v1/auth/register').send(users[2]!).expect(201);
+    tokenA = registeredA.body.data.accessToken;
+    tokenB = registeredB.body.data.accessToken;
+    tokenC = registeredC.body.data.accessToken;
+
+    const direct = await request(app)
+      .post('/v1/conversations')
+      .set(auth(tokenA))
+      .send({ type: 'DIRECT', participantId: registeredB.body.data.user.id })
+      .expect(201);
+    conversationId = direct.body.data.conversation.id;
+
+    httpServer = createServer(app);
+    createSocketServers(httpServer);
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+    port = (httpServer.address() as AddressInfo).port;
+  }, 60_000);
+
+  afterAll(async () => {
+    for (const socket of sockets) socket.disconnect();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    await prisma.call.deleteMany({ where: { conversationId } });
+    await prisma.conversation.deleteMany({ where: { id: conversationId } });
+    await prisma.user.deleteMany({ where: { username: { in: users.map((user) => user.username) } } });
+    await prisma.$disconnect();
+  });
+
+  it('rings, answers, relays media and SDP, then ends for both clients', async () => {
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const incoming = once<CallIncomingEvent>(socketB, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'VIDEO' });
+    expect(invited.ok).toBe(true);
+    const call = invited.call as CallDTO;
+    expect(call).toMatchObject({ conversationId, status: 'RINGING', scope: 'DIRECT', kind: 'VIDEO' });
+
+    const ring = await incoming;
+    expect(ring).toMatchObject({
+      callId: call.id,
+      conversationId,
+      kind: 'VIDEO',
+      scope: 'DIRECT',
+    });
+    expect(ring.from.displayName).toBe('Signal Ashka');
+    expect(Date.parse(ring.expiresAt)).toBeGreaterThan(Date.now());
+
+    const joined = once<CallParticipantUpdate>(socketA, 'call:participant');
+    const accepted = await ack<CallAck>(socketB, 'call:accept', { callId: call.id });
+    expect(accepted.ok).toBe(true);
+    expect(accepted.call).toMatchObject({ status: 'ACTIVE' });
+    expect(accepted.call?.answeredAt).toBeTypeOf('string');
+
+    const update = await joined;
+    expect(update.callId).toBe(call.id);
+    expect(update.participant).toMatchObject({ state: 'JOINED' });
+    expect(update.participant.userId).toBe((await prisma.user.findUniqueOrThrow({
+      where: { username: users[1]!.username },
+      select: { id: true },
+    })).id);
+
+    const muted = once<CallParticipantUpdate>(socketA, 'call:participant');
+    socketB.emit('call:media', { callId: call.id, muted: true, cameraOn: false, screenSharing: true });
+    expect((await muted).participant).toMatchObject({
+      isMuted: true,
+      cameraOn: false,
+      screenSharing: true,
+    });
+
+    const offer = once<RtcSignalEvent>(socketA, 'rtc:signal');
+    socketB.emit('rtc:offer', { callId: call.id, toUserId: ring.from.id, sdp: 'v=0 offer' });
+    expect(await offer).toEqual({
+      callId: call.id,
+      fromUserId: update.participant.userId,
+      kind: 'offer',
+      sdp: 'v=0 offer',
+    });
+
+    const answer = once<RtcSignalEvent>(socketB, 'rtc:signal');
+    socketA.emit('rtc:answer', {
+      callId: call.id,
+      toUserId: update.participant.userId,
+      sdp: 'v=0 answer',
+    });
+    expect(await answer).toMatchObject({ kind: 'answer', sdp: 'v=0 answer' });
+
+    const ice = once<RtcSignalEvent>(socketB, 'rtc:signal');
+    socketA.emit('rtc:ice', {
+      callId: call.id,
+      toUserId: update.participant.userId,
+      candidate: { candidate: 'candidate:1 1 udp 1 127.0.0.1 5000 typ host' },
+    });
+    expect(await ice).toMatchObject({
+      kind: 'ice',
+      candidate: { candidate: 'candidate:1 1 udp 1 127.0.0.1 5000 typ host' },
+    });
+
+    // A bystander with a valid token is still outside this call.
+    const socketC = await connect(tokenC);
+    const rejected = await ack<CallAck>(socketC, 'call:accept', { callId: call.id });
+    expect(rejected).toEqual({ ok: false, error: 'Call not found' });
+
+    let leaked = 0;
+    let outsiderUpdates = 0;
+    socketA.on('rtc:signal', () => {
+      leaked += 1;
+    });
+    socketC.on('call:participant', () => {
+      outsiderUpdates += 1;
+    });
+    socketC.emit('rtc:offer', {
+      callId: call.id,
+      toUserId: update.participant.userId,
+      sdp: 'v=0 intruder',
+    });
+    const unmuted = once<CallParticipantUpdate>(socketA, 'call:participant');
+    socketB.emit('call:media', { callId: call.id, muted: false });
+    expect((await unmuted).participant.isMuted).toBe(false);
+    await sleep(300);
+    expect(leaked).toBe(0);
+    expect(outsiderUpdates).toBe(0);
+
+    const ended = once<{ callId: string; reason: string; durationSeconds: number | null }>(
+      socketB,
+      'call:ended',
+    );
+    const endAck = await ack<CallAck>(socketA, 'call:end', { callId: call.id });
+    expect(endAck.ok).toBe(true);
+    expect(endAck.call).toMatchObject({ status: 'ENDED', endReason: 'HANGUP' });
+    expect(endAck.call?.durationSeconds).toBeTypeOf('number');
+
+    const hangup = await ended;
+    expect(hangup).toMatchObject({ callId: call.id, reason: 'HANGUP' });
+    expect(hangup.durationSeconds).toBeTypeOf('number');
+  }, 30_000);
+
+  it('fans a decline out as a call:ended for the caller', async () => {
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const incoming = once<CallIncomingEvent>(socketB, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+    await incoming;
+
+    const ended = once<{ callId: string; reason: string }>(socketA, 'call:ended');
+    const declined = await ack<CallAck>(socketB, 'call:decline', { callId: call.id });
+    expect(declined.ok).toBe(true);
+    expect(declined.call).toMatchObject({ status: 'DECLINED', endReason: 'DECLINED' });
+    expect(await ended).toMatchObject({ callId: call.id, reason: 'DECLINED' });
+  }, 30_000);
+});

@@ -6,6 +6,7 @@ import type {
   CallParticipantDTO,
   ConnectionQuality,
   RtcIceCandidate,
+  RtcSignalEvent,
 } from './calls';
 import type { SendMessageInput } from './schemas';
 
@@ -243,6 +244,7 @@ export interface CallAck {
 
 export interface SignalingServerEvents {
   'call:incoming': (event: CallIncomingEvent) => void;
+  'rtc:signal': (event: RtcSignalEvent) => void;
   'call:participant': (update: CallParticipantUpdate) => void;
   'call:quality': (event: CallQualityEvent) => void;
   'call:reaction': (event: CallReactionEvent) => void;
@@ -254,10 +256,10 @@ export interface SignalingClientEvents {
     input: { conversationId: string; kind: CallKind },
     ack: (result: CallAck) => void,
   ) => void;
-  'call:accept': (input: { callId: string }) => void;
-  'call:decline': (input: { callId: string }) => void;
-  'call:busy': (input: { callId: string }) => void;
-  'call:end': (input: { callId: string }) => void;
+  'call:accept': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:decline': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:busy': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:end': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
   'call:reconnect': (input: { callId: string }) => void;
   /** Server relays these to one user; the event keeps the peer-directed target. */
   'rtc:offer': (input: { callId: string; toUserId: string; sdp: string }) => void;
