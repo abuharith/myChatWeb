@@ -2,6 +2,12 @@ import type { Attachment, Prisma } from '@prisma/client';
 import type {
   AttachmentDTO,
   AttachmentKind,
+  CallDTO,
+  CallEndReason,
+  CallKind,
+  CallScope,
+  CallStatus,
+  ConnectionQuality,
   ConversationDTO,
   MessageDTO,
   Presence,
@@ -40,6 +46,47 @@ export const conversationInclude = {
 export type ConversationRow = Prisma.ConversationGetPayload<{
   include: typeof conversationInclude;
 }>;
+
+export const callInclude = {
+  participants: {
+    include: { user: { select: { id: true, displayName: true, avatarUrl: true } } },
+    orderBy: { invitedAt: 'asc' as const },
+  },
+} satisfies Prisma.CallInclude;
+
+export type CallRow = Prisma.CallGetPayload<{ include: typeof callInclude }>;
+
+export function toCall(row: CallRow): CallDTO {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    kind: row.kind as CallKind,
+    scope: row.scope as CallScope,
+    status: row.status as CallStatus,
+    endReason: row.endReason as CallEndReason | null,
+    transport: row.scope === 'GROUP' ? 'SFU' : 'P2P',
+    initiatorId: row.initiatorId,
+    participants: row.participants.map((participant) => ({
+      userId: participant.userId,
+      displayName: participant.user.displayName,
+      avatarUrl: participant.user.avatarUrl,
+      state: participant.state,
+      isMuted: participant.isMuted,
+      cameraOn: participant.cameraOn,
+      screenSharing: participant.screenSharing,
+      handRaisedAt: participant.handRaisedAt ? participant.handRaisedAt.toISOString() : null,
+      connectionQuality: participant.connectionQuality as ConnectionQuality,
+      joinedAt: participant.joinedAt ? participant.joinedAt.toISOString() : null,
+      leftAt: participant.leftAt ? participant.leftAt.toISOString() : null,
+      durationSeconds: participant.durationSeconds,
+    })),
+    startedAt: row.startedAt.toISOString(),
+    answeredAt: row.answeredAt ? row.answeredAt.toISOString() : null,
+    endedAt: row.endedAt ? row.endedAt.toISOString() : null,
+    durationSeconds: row.durationSeconds,
+    ringExpiresAt: row.ringExpiresAt ? row.ringExpiresAt.toISOString() : null,
+  };
+}
 
 export function toUserSummary(row: UserSummaryRow): UserSummaryDTO {
   return {

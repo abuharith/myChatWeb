@@ -1,0 +1,360 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { AccessToken } from 'livekit-server-sdk';
+import type {
+  CallCredentialsDTO,
+  CallDTO,
+  CallHistoryPage,
+  CallHistoryQuery,
+  CallTokenDTO,
+  CreateCallInput,
+  TurnCredentialsDTO,
+} from '@voidlink/shared';
+import { env } from '../config/env';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { logger } from '../lib/logger';
+import { prisma } from '../lib/prisma';
+import * as callsRepo from '../repositories/calls.repo';
+import { callInclude, toCall, type CallRow } from './dto';
+
+const TERMINAL: ReadonlyArray<string> = ['ENDED', 'MISSED', 'DECLINED', 'BUSY', 'FAILED'];
+const LIVE_PARTICIPANT_STATES = ['INVITED', 'RINGING', 'JOINED', 'DISCONNECTED'] as const;
+const LIVEKIT_TOKEN_TTL_SECONDS = 3600;
+
+function isTerminal(status: string): boolean {
+  return TERMINAL.includes(status);
+}
+
+async function loadConversation(conversationId: string) {
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    include: { participants: { where: { leftAt: null }, select: { userId: true } } },
+  });
+  if (!conversation || conversation.deletedAt) throw notFound('Conversation not found');
+  return conversation;
+}
+
+/** Outsiders get 404 so a call id cannot be probed across conversations. */
+async function loadCallForUser(callId: string, userId: string) {
+  const call = await callsRepo.findById(callId);
+  if (!call) throw notFound('Call not found');
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant) throw notFound('Call not found');
+  return { call, participant };
+}
+
+async function close(
+  callId: string,
+  status: 'ENDED' | 'MISSED' | 'DECLINED' | 'BUSY' | 'FAILED',
+  reason: 'HANGUP' | 'DECLINED' | 'MISSED' | 'BUSY' | 'CANCELED' | 'TIMEOUT' | 'NETWORK' | 'KICKED' | 'ERROR',
+  endedById: string | null,
+  now: Date = new Date(),
+): Promise<CallRow> {
+  const call = await callsRepo.findById(callId);
+  if (!call) throw notFound('Call not found');
+  if (isTerminal(call.status)) return call;
+
+  const duration = call.answeredAt
+    ? Math.max(0, Math.round((now.getTime() - call.answeredAt.getTime()) / 1000))
+    : null;
+
+  const [, updated] = await prisma.$transaction([
+    prisma.callParticipant.updateMany({
+      where: { callId, state: { in: [...LIVE_PARTICIPANT_STATES] } },
+      data: { state: 'LEFT', leftAt: now, durationSeconds: duration },
+    }),
+    prisma.call.update({
+      where: { id: callId },
+      data: { status, endReason: reason, endedAt: now, durationSeconds: duration, endedById },
+      include: callInclude,
+    }),
+  ]);
+
+  return updated;
+}
+
+export async function create(userId: string, input: CreateCallInput): Promise<CallDTO> {
+  const conversation = await loadConversation(input.conversationId);
+  if (!conversation.participants.some((row) => row.userId === userId)) {
+    throw forbidden('You are not part of this conversation');
+  }
+
+  const calleeIds = conversation.participants
+    .map((row) => row.userId)
+    .filter((id) => id !== userId);
+  if (calleeIds.length === 0) throw badRequest('There is nobody else in this conversation to call');
+  if (calleeIds.length + 1 > env.MAX_CALL_PARTICIPANTS) {
+    throw badRequest(`A call can include at most ${env.MAX_CALL_PARTICIPANTS} people`);
+  }
+
+  if (conversation.type === 'DIRECT') {
+    const callee = await prisma.user.findUnique({
+      where: { id: calleeIds[0]! },
+      include: { settings: true },
+    });
+    if (!callee || callee.deletedAt || callee.bannedAt) {
+      throw notFound('That account is unavailable');
+    }
+
+    const blocked = await prisma.block.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: callee.id },
+          { blockerId: callee.id, blockedId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (blocked) throw forbidden('You cannot call this account');
+
+    // CONTACTS is always satisfied here: the caller already shares this
+    // conversation with the callee. Only an explicit NOBODY refuses.
+    if (callee.settings?.whoCanCall === 'NOBODY') {
+      throw forbidden('This account does not accept calls');
+    }
+  }
+
+  const live = await callsRepo.findLive(conversation.id);
+  if (live) throw conflict('A call is already in progress in this conversation');
+
+  const id = randomUUID();
+  const scope = conversation.type === 'DIRECT' ? 'DIRECT' : 'GROUP';
+  const call = await callsRepo.create({
+    id,
+    conversationId: conversation.id,
+    initiatorId: userId,
+    kind: input.kind,
+    scope,
+    sfuRoom: scope === 'GROUP' ? `call:${id}` : null,
+    ringExpiresAt: new Date(Date.now() + env.CALL_RING_TIMEOUT_SECONDS * 1000),
+    calleeIds,
+  });
+
+  return toCall(call);
+}
+
+export async function accept(userId: string, callId: string): Promise<CallDTO> {
+  const { call, participant } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) throw conflict('This call has already ended');
+  if (participant.state === 'JOINED') return toCall(call);
+  if (participant.state !== 'RINGING' && participant.state !== 'INVITED') {
+    throw conflict('You can no longer join this call');
+  }
+
+  if (call.status === 'RINGING' && call.ringExpiresAt && call.ringExpiresAt <= new Date()) {
+    await close(callId, 'MISSED', 'TIMEOUT', null);
+    throw conflict('This call has expired');
+  }
+
+  const now = new Date();
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId, userId } },
+    data: { state: 'JOINED', joinedAt: now },
+  });
+  if (call.status === 'RINGING') {
+    await prisma.call.update({
+      where: { id: callId },
+      data: { status: 'ACTIVE', answeredAt: now },
+    });
+  }
+
+  return toCall((await callsRepo.findById(callId)) ?? call);
+}
+
+async function reject(
+  userId: string,
+  callId: string,
+  reason: 'DECLINED' | 'BUSY',
+): Promise<CallDTO> {
+  const { call, participant } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) return toCall(call);
+  if (participant.userId === call.initiatorId) {
+    throw badRequest('Use end or leave to cancel your own call');
+  }
+
+  const now = new Date();
+  if (participant.state !== 'DECLINED') {
+    await prisma.callParticipant.update({
+      where: { callId_userId: { callId, userId } },
+      data: { state: 'DECLINED', leftAt: now },
+    });
+  }
+
+  const refreshed = await callsRepo.findById(callId);
+  if (!refreshed) throw notFound('Call not found');
+  const othersLive = refreshed.participants.some(
+    (row) => row.userId !== userId && (LIVE_PARTICIPANT_STATES as readonly string[]).includes(row.state),
+  );
+
+  // A 1-to-1 call has nobody left once the callee refuses.
+  if (refreshed.status === 'RINGING' && (refreshed.scope === 'DIRECT' || !othersLive)) {
+    return toCall(await close(callId, reason, reason, userId, now));
+  }
+  return toCall(refreshed);
+}
+
+export function decline(userId: string, callId: string): Promise<CallDTO> {
+  return reject(userId, callId, 'DECLINED');
+}
+
+export function busy(userId: string, callId: string): Promise<CallDTO> {
+  return reject(userId, callId, 'BUSY');
+}
+
+export async function end(userId: string, callId: string): Promise<CallDTO> {
+  const { call } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) return toCall(call);
+  return toCall(await close(callId, 'ENDED', 'HANGUP', userId));
+}
+
+/** One participant hangs up without ending the call for everyone else. */
+export async function leave(userId: string, callId: string): Promise<CallDTO> {
+  const { call } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) return toCall(call);
+
+  const now = new Date();
+  const duration = call.answeredAt
+    ? Math.max(0, Math.round((now.getTime() - call.answeredAt.getTime()) / 1000))
+    : null;
+
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId, userId } },
+    data: { state: 'LEFT', leftAt: now, durationSeconds: duration },
+  });
+
+  // A 1-to-1 call cannot continue with one side; a group only ends when nobody
+  // else is still connected or invited.
+  const remaining =
+    call.scope === 'DIRECT'
+      ? 0
+      : await prisma.callParticipant.count({
+          where: {
+            callId,
+            userId: { not: userId },
+            state: { in: [...LIVE_PARTICIPANT_STATES] },
+          },
+        });
+
+  if (remaining === 0) {
+    // Cancelling before anyone answered is a missed call, not a conversation.
+    return toCall(
+      call.status === 'RINGING'
+        ? await close(callId, 'MISSED', 'CANCELED', userId, now)
+        : await close(callId, 'ENDED', 'HANGUP', userId, now),
+    );
+  }
+
+  return toCall((await callsRepo.findById(callId)) ?? call);
+}
+
+export async function get(userId: string, callId: string): Promise<CallCredentialsDTO> {
+  const { call } = await loadCallForUser(callId, userId);
+  return { call: toCall(call), turn: turnCredentials(userId) };
+}
+
+export async function history(
+  userId: string,
+  query: CallHistoryQuery,
+): Promise<CallHistoryPage> {
+  const { rows, hasMore } = await callsRepo.listForUser(userId, query);
+  const calls = rows.map(toCall);
+  return {
+    calls,
+    hasMore,
+    nextCursor: hasMore && calls.length > 0 ? calls[calls.length - 1]!.id : null,
+  };
+}
+
+/**
+ * Short-lived coturn credentials (static-auth-secret scheme): the username
+ * carries the expiry and the credential is an HMAC of it, so coturn can verify
+ * a credential without the app calling out to it.
+ */
+export function turnCredentials(userId: string): TurnCredentialsDTO | null {
+  if (!env.TURN_URL || !env.TURN_SECRET) return null;
+
+  const urls = [...env.TURN_URL.split(','), ...env.STUN_URLS.split(',')]
+    .map((url) => url.trim())
+    .filter(Boolean);
+  const ttlSeconds = env.TURN_CREDENTIAL_TTL;
+  const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const username = `${expires}:${userId}`;
+  const credential = createHmac('sha1', env.TURN_SECRET).update(username).digest('base64');
+
+  return {
+    urls,
+    username,
+    credential,
+    ttlSeconds,
+    expiresAt: new Date(expires * 1000).toISOString(),
+  };
+}
+
+export async function issueToken(userId: string, callId: string): Promise<CallTokenDTO> {
+  const { call, participant } = await loadCallForUser(callId, userId);
+  if (call.scope !== 'GROUP') throw badRequest('Only group calls use a LiveKit token');
+  if (isTerminal(call.status)) throw conflict('This call has already ended');
+  if (!call.sfuRoom) throw badRequest('This call has no LiveKit room');
+  if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) {
+    throw badRequest('Group calls are not configured on this server');
+  }
+
+  const access = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+    identity: userId,
+    name: participant.user.displayName,
+    ttl: LIVEKIT_TOKEN_TTL_SECONDS,
+  });
+  access.addGrant({
+    roomJoin: true,
+    room: call.sfuRoom,
+    canPublish: true,
+    canSubscribe: true,
+    canPublishData: true,
+  });
+  const token = await access.toJwt();
+
+  return {
+    callId: call.id,
+    room: call.sfuRoom,
+    url: env.LIVEKIT_URL,
+    token,
+    expiresAt: new Date(Date.now() + LIVEKIT_TOKEN_TTL_SECONDS * 1000).toISOString(),
+  };
+}
+
+/** Marks calls whose ring window elapsed without an answer. */
+export async function sweepRingingCalls(now: Date = new Date()): Promise<number> {
+  const expired = await prisma.call.findMany({
+    where: { status: 'RINGING', ringExpiresAt: { lte: now } },
+    select: { id: true },
+  });
+  if (expired.length === 0) return 0;
+
+  const ids = expired.map((row) => row.id);
+  await prisma.$transaction([
+    prisma.call.updateMany({
+      where: { id: { in: ids }, status: 'RINGING' },
+      data: { status: 'MISSED', endReason: 'TIMEOUT', endedAt: now },
+    }),
+    prisma.callParticipant.updateMany({
+      where: { callId: { in: ids }, state: { in: ['INVITED', 'RINGING'] } },
+      data: { state: 'MISSED', leftAt: now },
+    }),
+  ]);
+
+  return ids.length;
+}
+
+let ringTimer: NodeJS.Timeout | null = null;
+
+/** Runs the ring-timeout sweep in the API process; safe to call once at boot. */
+export function startCallSweep(): void {
+  if (ringTimer) return;
+  ringTimer = setInterval(() => {
+    void sweepRingingCalls().catch((error) => {
+      logger.warn('call ring sweep failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }, 15_000);
+  ringTimer.unref();
+}

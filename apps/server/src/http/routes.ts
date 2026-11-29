@@ -10,6 +10,7 @@ import * as authController from './controllers/auth.controller';
 import * as usersController from './controllers/users.controller';
 import * as conversationController from './controllers/conversations.controller';
 import * as mediaController from './controllers/media.controller';
+import * as callsController from './controllers/calls.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 const uploadLimiter = rateLimit({
@@ -18,6 +19,16 @@ const uploadLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many uploads, wait a minute' } },
+});
+
+const callLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: RATE_LIMITS.calls,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  // authGuard runs first, so every key is a signed-in user.
+  keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many calls, wait a minute' } },
 });
 
 const authLimiter = rateLimit({
@@ -75,6 +86,18 @@ export function buildRouter(): Router {
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/conversations/:id/read', authGuard, asyncHandler(conversationController.markRead));
+
+  // Only creating a call is rate-limited; polling history is not.
+  router.get('/calls', authGuard, asyncHandler(callsController.list));
+  router.post('/calls', authGuard, callLimiter, asyncHandler(callsController.create));
+  router.get('/calls/:id', authGuard, asyncHandler(callsController.get));
+  router.post('/calls/:id/token', authGuard, asyncHandler(callsController.token));
+  router.post('/calls/:id/end', authGuard, asyncHandler(callsController.end));
+  router.post(
+    '/calls/:id/participants/leave',
+    authGuard,
+    asyncHandler(callsController.leave),
+  );
 
   return router;
 }
