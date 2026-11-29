@@ -352,7 +352,11 @@ export const useCallStore = create<CallState>((set, get) => ({
         try {
           const credentials = await api.get<CallCredentialsDTO>(`/v1/calls/${ack.call.id}`);
           if (attemptId !== attempt) {
-            socket?.emit('call:end', { callId: ack.call.id });
+            // Hangup already ended the call and cleared the store; only end it
+            // here if it is somehow still the current call.
+            if (useCallStore.getState().call?.id === ack.call.id) {
+              socket?.emit('call:end', { callId: ack.call.id });
+            }
             stopStream(stream);
             return;
           }

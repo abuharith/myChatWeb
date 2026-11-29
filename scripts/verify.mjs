@@ -31,6 +31,7 @@ const steps = [
   ['Typecheck server', npm, ['run', 'typecheck', '-w', '@voidlink/server']],
   ['Typecheck web', npm, ['run', 'typecheck', '-w', '@voidlink/web']],
   ['Server tests', npm, ['test', '-w', '@voidlink/server']],
+  ['Web tests', npm, ['test', '-w', '@voidlink/web']],
   ['Media verification', npm, ['run', 'media:verify', '-w', '@voidlink/server']],
   ['Web build', npm, ['run', 'build', '-w', '@voidlink/web']],
 ];
