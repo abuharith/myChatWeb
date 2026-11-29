@@ -35,6 +35,59 @@ async function purgeKeys(keys: Array<string | null>, result: MediaSweepResult): 
   return ok;
 }
 
+interface StoredAttachment {
+  id: string;
+  storageKey: string;
+  thumbnailKey: string | null;
+  transcodeKey: string | null;
+  messageId: string | null;
+  uploadId?: string | null;
+}
+
+/**
+ * Removes one attachment's objects, then its bookkeeping. Never-sent rows are
+ * deleted outright; attached rows keep a `purgedAt` tombstone. Bookkeeping is
+ * tolerant: a concurrent pass may already have claimed the row, and a failure is
+ * counted and retried next pass instead of aborting the caller.
+ */
+async function reclaimAttachment(
+  attachment: StoredAttachment,
+  now: Date,
+  result: MediaSweepResult,
+): Promise<void> {
+  const removed = await purgeKeys(
+    [attachment.storageKey, attachment.thumbnailKey, attachment.transcodeKey],
+    result,
+  );
+  if (!removed) return;
+
+  try {
+    let claimed = 0;
+    if (attachment.messageId === null) {
+      claimed = await prisma.$transaction(async (tx) => {
+        const deleted = await tx.attachment.deleteMany({ where: { id: attachment.id } });
+        if (deleted.count > 0 && attachment.uploadId) {
+          await tx.upload.deleteMany({ where: { id: attachment.uploadId } });
+        }
+        return deleted.count;
+      });
+    } else {
+      const updated = await prisma.attachment.updateMany({
+        where: { id: attachment.id, purgedAt: null },
+        data: { purgedAt: now },
+      });
+      claimed = updated.count;
+    }
+    if (claimed > 0) result.attachmentsPurged += 1;
+  } catch (error) {
+    result.failures += 1;
+    logger.warn('media purge bookkeeping failed; will retry', {
+      attachmentId: attachment.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /**
  * Reclaims media that must not stay in object storage:
  *
@@ -84,39 +137,7 @@ export async function sweepMediaLifecycle(now: Date = new Date()): Promise<Media
   });
 
   for (const attachment of attachments) {
-    const removed = await purgeKeys(
-      [attachment.storageKey, attachment.thumbnailKey, attachment.transcodeKey],
-      result,
-    );
-    if (!removed) continue;
-
-    // Bookkeeping is intentionally tolerant: a concurrent sweep may already have
-    // claimed the row, and one failure must not abort the rest of the pass.
-    try {
-      let claimed = 0;
-      if (attachment.messageId === null) {
-        claimed = await prisma.$transaction(async (tx) => {
-          const deleted = await tx.attachment.deleteMany({ where: { id: attachment.id } });
-          if (deleted.count > 0 && attachment.uploadId) {
-            await tx.upload.deleteMany({ where: { id: attachment.uploadId } });
-          }
-          return deleted.count;
-        });
-      } else {
-        const updated = await prisma.attachment.updateMany({
-          where: { id: attachment.id, purgedAt: null },
-          data: { purgedAt: now },
-        });
-        claimed = updated.count;
-      }
-      if (claimed > 0) result.attachmentsPurged += 1;
-    } catch (error) {
-      result.failures += 1;
-      logger.warn('media purge bookkeeping failed; will retry', {
-        attachmentId: attachment.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    await reclaimAttachment(attachment, now, result);
   }
 
   // Presigned PUTs that were never completed still hold bytes if the client
@@ -163,7 +184,13 @@ export async function purgeMessageAttachments(
 ): Promise<number> {
   const attachments = await prisma.attachment.findMany({
     where: { messageId, purgedAt: null },
-    select: { id: true, storageKey: true, thumbnailKey: true, transcodeKey: true },
+    select: {
+      id: true,
+      storageKey: true,
+      thumbnailKey: true,
+      transcodeKey: true,
+      messageId: true,
+    },
   });
 
   const result: MediaSweepResult = {
@@ -174,17 +201,7 @@ export async function purgeMessageAttachments(
   };
 
   for (const attachment of attachments) {
-    const removed = await purgeKeys(
-      [attachment.storageKey, attachment.thumbnailKey, attachment.transcodeKey],
-      result,
-    );
-    if (!removed) continue;
-
-    await prisma.attachment.update({
-      where: { id: attachment.id },
-      data: { purgedAt: now },
-    });
-    result.attachmentsPurged += 1;
+    await reclaimAttachment(attachment, now, result);
   }
 
   if (result.failures > 0) {

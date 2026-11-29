@@ -4,7 +4,7 @@ const DEV_ACCESS_SECRET = 'dev-only-access-secret-do-not-use-in-production';
 const DEV_REFRESH_SECRET = 'dev-only-refresh-secret-do-not-use-in-production';
 
 /** Minimum usable window for a view-once link; 0 means "purge at the next sweep". */
-const MIN_VIEW_ONCE_GRACE_SECONDS = 30;
+export const MIN_VIEW_ONCE_GRACE_SECONDS = 30;
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

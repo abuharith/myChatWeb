@@ -7,7 +7,6 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { encode as encodeBlurhash } from 'blurhash';
 import {
-  LIMITS,
   completeUploadSchema,
   presignUploadSchema,
   type AttachmentKind,
@@ -16,7 +15,7 @@ import {
   type OpenViewOnceDTO,
   type PresignedUploadDTO,
 } from '@voidlink/shared';
-import { env } from '../config/env';
+import { env, MIN_VIEW_ONCE_GRACE_SECONDS } from '../config/env';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
@@ -34,7 +33,6 @@ import { toAttachmentDTO } from './dto';
 const run = promisify(execFile);
 
 const VIEW_ONCE_URL_TTL_SECONDS = 300;
-const MIN_VIEW_ONCE_GRACE_SECONDS = 30;
 
 /**
  * A view-once link must never outlive the object the sweep is allowed to delete,
@@ -49,13 +47,18 @@ export function viewOnceUrlTtlSeconds(
 }
 
 /**
- * Once a message is tombstoned its media must stop being served immediately;
- * the lifecycle sweep only reclaims the storage afterwards.
+ * Once a message is tombstoned, or the sweep has removed its objects, its media
+ * must stop being served immediately.
  */
-function isMessageGone(
-  message: { deletedForEveryone: boolean; deletedAt: Date | null } | null | undefined,
-): boolean {
-  return Boolean(message && (message.deletedForEveryone || message.deletedAt));
+function assertMediaAvailable(attachment: {
+  purgedAt: Date | null;
+  message?: { deletedForEveryone: boolean; deletedAt: Date | null } | null;
+}): void {
+  const messageGone = Boolean(
+    attachment.message &&
+      (attachment.message.deletedForEveryone || attachment.message.deletedAt),
+  );
+  if (attachment.purgedAt || messageGone) throw notFound('This media has been deleted');
 }
 
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
@@ -92,15 +95,8 @@ const EXTENSIONS: Record<string, string> = {
   'application/zip': 'zip',
 };
 
-const MAX_BYTES: Record<AttachmentKind, number> = {
-  IMAGE: LIMITS.media.imageMaxBytes,
-  VIDEO: LIMITS.media.videoMaxBytes,
-  AUDIO: LIMITS.media.audioMaxBytes,
-  VOICE: LIMITS.media.voiceMaxBytes,
-  FILE: LIMITS.media.fileMaxBytes,
-};
-
-function assertAllowed(kind: AttachmentKind, mimeType: string, sizeBytes: number): void {
+/** The per-kind size cap is enforced by `presignUploadSchema`; only MIME fit remains here. */
+function assertMimeAllowed(kind: AttachmentKind, mimeType: string): void {
   const allowedMimes =
     kind === 'IMAGE'
       ? IMAGE_MIMES
@@ -112,9 +108,6 @@ function assertAllowed(kind: AttachmentKind, mimeType: string, sizeBytes: number
 
   if (!allowedMimes.has(mimeType)) {
     throw badRequest(`Unsupported ${kind.toLowerCase()} type: ${mimeType}`);
-  }
-  if (sizeBytes > MAX_BYTES[kind]) {
-    throw badRequest(`That file is larger than the ${Math.round(MAX_BYTES[kind] / (1024 * 1024))} MB limit`);
   }
 }
 
@@ -334,7 +327,7 @@ async function processAudio(
 
 export async function presignUpload(userId: string, raw: unknown): Promise<PresignedUploadDTO> {
   const input = presignUploadSchema.parse(raw);
-  assertAllowed(input.kind, input.mimeType, input.sizeBytes);
+  assertMimeAllowed(input.kind, input.mimeType);
 
   const id = randomUUID();
   const extension = EXTENSIONS[input.mimeType] ?? 'bin';
@@ -454,9 +447,7 @@ export async function openViewOnce(userId: string, attachmentId: string): Promis
   });
 
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt || isMessageGone(attachment.message)) {
-    throw notFound('This media has been deleted');
-  }
+  assertMediaAvailable(attachment);
   if (!attachment.viewOnce) throw badRequest('This attachment is not view-once');
   if (attachment.kind !== 'IMAGE' && attachment.kind !== 'VIDEO') {
     throw badRequest('Only photos and videos can be view-once');
@@ -512,9 +503,7 @@ export async function refreshAttachmentUrls(
   });
 
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt || isMessageGone(attachment.message)) {
-    throw notFound('This media has been deleted');
-  }
+  assertMediaAvailable(attachment);
   if (attachment.viewOnce) {
     throw badRequest('Open view-once media through its burn endpoint');
   }
@@ -558,9 +547,7 @@ export async function resolveMedia(
     include: { message: { select: { deletedForEveryone: true, deletedAt: true } } },
   });
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt || isMessageGone(attachment.message)) {
-    throw notFound('This media has been deleted');
-  }
+  assertMediaAvailable(attachment);
 
   const key = variant === 'thumb' ? attachment.thumbnailKey : attachment.storageKey;
   if (!key) throw notFound('This attachment has no thumbnail');
