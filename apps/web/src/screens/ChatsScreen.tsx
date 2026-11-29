@@ -9,6 +9,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
 import { useChatStore as useChat } from '../store/chat';
+import { useCallStore } from '../store/call';
 
 function ChatHeader() {
   const conversation = useChat((state) =>
@@ -17,6 +18,8 @@ function ChatHeader() {
   const presence = useChat((state) => state.presence);
   const closeActive = useChat((state) => state.closeActive);
   const online = useChat((state) => state.online);
+  const startCall = useCallStore((state) => state.start);
+  const callPhase = useCallStore((state) => state.phase);
 
   if (!conversation) return null;
 
@@ -25,6 +28,7 @@ function ChatHeader() {
   const status = peer ? (presence[peer.id]?.presence ?? peer.presence) : undefined;
   const lastSeen = peer ? (presence[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
   const isGroup = conversation.type === 'GROUP';
+  const canCall = !isGroup && callPhase === 'idle';
 
   return (
     <header className="flex items-center gap-3 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md md:px-5">
@@ -74,12 +78,41 @@ function ChatHeader() {
       <div className="flex items-center gap-1">
         <button
           type="button"
-          disabled
-          title="Voice & video calls arrive in Phase 5"
-          aria-label="Start a call (arrives in Phase 5)"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/25 disabled:cursor-not-allowed"
+          onClick={() => void startCall(conversation.id, 'AUDIO')}
+          disabled={!canCall}
+          title={isGroup ? 'Group calls use LiveKit (coming next)' : 'Start a voice call'}
+          aria-label={isGroup ? 'Group calls are not available yet' : 'Start a voice call'}
+          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
         >
-          <GemIcon gem="violet" size={18} className="opacity-50" />
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={() => void startCall(conversation.id, 'VIDEO')}
+          disabled={!canCall}
+          title={isGroup ? 'Group calls use LiveKit (coming next)' : 'Start a video call'}
+          aria-label={isGroup ? 'Group calls are not available yet' : 'Start a video call'}
+          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
         <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/30 sm:flex">
           <GemIcon gem="emerald" size={9} active /> live

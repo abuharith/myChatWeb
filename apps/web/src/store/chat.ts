@@ -13,8 +13,14 @@ import type {
   TypingUpdate,
 } from '@voidlink/shared';
 import { api } from '../lib/api';
-import { connectRealtime, disconnectRealtime, getChatSocket } from '../lib/socket';
+import {
+  connectRealtime,
+  disconnectRealtime,
+  getChatSocket,
+  getSignalingSocket,
+} from '../lib/socket';
 import { nextUnread, replayUnread, type UnreadEvent } from '../lib/unread';
+import { bindCallSocket, resetCallSession } from './call';
 
 interface QueueItem {
   conversationId: string;
@@ -218,6 +224,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       },
     });
 
+    const signaling = getSignalingSocket();
+    if (signaling) bindCallSocket(userId, signaling);
+
     // Returning to a hidden tab while a conversation is open counts as reading it.
     visibilityHandler = () => {
       if (document.visibilityState !== 'visible') return;
@@ -230,6 +239,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   reset: () => {
+    resetCallSession();
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();

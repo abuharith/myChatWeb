@@ -10,11 +10,14 @@ import type {
   PresenceServerEvents,
   PresenceUpdate,
   ReceiptUpdate,
+  SignalingClientEvents,
+  SignalingServerEvents,
   TypingUpdate,
 } from '@voidlink/shared';
 
 export type ChatSocket = Socket<ChatServerEvents, ChatClientEvents>;
 export type PresenceSocket = Socket<PresenceServerEvents, PresenceClientEvents>;
+export type SignalingSocket = Socket<SignalingServerEvents, SignalingClientEvents>;
 
 export interface RealtimeHandlers {
   onMessage: (message: MessageDTO) => void;
@@ -29,10 +32,15 @@ export interface RealtimeHandlers {
 
 let chatSocket: ChatSocket | null = null;
 let presenceSocket: PresenceSocket | null = null;
+let signalingSocket: SignalingSocket | null = null;
 let recovering = false;
 
 export function getChatSocket(): ChatSocket | null {
   return chatSocket;
+}
+
+export function getSignalingSocket(): SignalingSocket | null {
+  return signalingSocket;
 }
 
 export function connectRealtime(token: string, handlers: RealtimeHandlers): void {
@@ -46,6 +54,7 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
 
   chatSocket = io('/chat', options);
   presenceSocket = io('/presence', options);
+  signalingSocket = io('/signaling', options);
 
   /** Access tokens live 15 minutes; a stale one must be rotated before reconnecting. */
   const recoverToken = async () => {
@@ -54,7 +63,7 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
     try {
       const session = await refreshSession();
       if (!session) return;
-      for (const socket of [chatSocket, presenceSocket]) {
+      for (const socket of [chatSocket, presenceSocket, signalingSocket]) {
         if (!socket) continue;
         socket.auth = { token: session.accessToken };
         socket.connect();
@@ -87,10 +96,13 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
 export function disconnectRealtime(): void {
   chatSocket?.removeAllListeners();
   presenceSocket?.removeAllListeners();
+  signalingSocket?.removeAllListeners();
   chatSocket?.disconnect();
   presenceSocket?.disconnect();
+  signalingSocket?.disconnect();
   chatSocket = null;
   presenceSocket = null;
+  signalingSocket = null;
 }
 
 export function setPresenceStatus(status: 'ONLINE' | 'AWAY' | 'DND'): void {
