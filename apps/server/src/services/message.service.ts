@@ -6,7 +6,9 @@ import type {
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { emitMessage, emitMessageDeleted, emitMessageDeletedToUser } from '../lib/realtime';
+import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
+import { purgeMessageAttachments } from './media-lifecycle.service';
 import { createMessage, findMessage } from '../repositories/messages.repo';
 import { findBlockBetween } from '../repositories/users.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
@@ -173,6 +175,17 @@ export async function remove(
     await prisma.message.update({
       where: { id: messageId },
       data: { deletedForEveryone: true, deletedAt: new Date(), body: null },
+    });
+  }
+
+  // Reclaim the objects now rather than waiting for the next sweep; anything
+  // that fails here stays purgedAt-null and is retried by the sweep.
+  try {
+    await purgeMessageAttachments(messageId);
+  } catch (error) {
+    logger.warn('eager media purge failed; the sweep will retry', {
+      messageId,
+      error: error instanceof Error ? error.message : String(error),
     });
   }
 

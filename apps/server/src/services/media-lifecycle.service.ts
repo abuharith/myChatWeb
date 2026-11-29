@@ -131,6 +131,50 @@ export async function sweepMediaLifecycle(now: Date = new Date()): Promise<Media
   return result;
 }
 
+/**
+ * Purges one message's media straight away (delete-for-everyone) so it does not
+ * have to wait for the next sweep. Best-effort: any failure is left for the
+ * sweep to retry, and the read paths already refuse tombstoned media.
+ */
+export async function purgeMessageAttachments(
+  messageId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const attachments = await prisma.attachment.findMany({
+    where: { messageId, purgedAt: null },
+    select: { id: true, storageKey: true, thumbnailKey: true, transcodeKey: true },
+  });
+
+  const result: MediaSweepResult = {
+    attachmentsPurged: 0,
+    uploadsExpired: 0,
+    objectsRemoved: 0,
+    failures: 0,
+  };
+
+  for (const attachment of attachments) {
+    const removed = await purgeKeys(
+      [attachment.storageKey, attachment.thumbnailKey, attachment.transcodeKey],
+      result,
+    );
+    if (!removed) continue;
+
+    await prisma.attachment.update({
+      where: { id: attachment.id },
+      data: { purgedAt: now },
+    });
+    result.attachmentsPurged += 1;
+  }
+
+  if (result.failures > 0) {
+    logger.warn('eager media purge incomplete; the sweep will retry', {
+      messageId,
+      ...result,
+    });
+  }
+  return result.attachmentsPurged;
+}
+
 let timer: NodeJS.Timeout | null = null;
 
 /** Runs the sweep on an interval; safe to call once at boot. */

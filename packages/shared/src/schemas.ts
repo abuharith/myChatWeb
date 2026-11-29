@@ -45,13 +45,33 @@ export const sendMessageSchema = z
     }
   });
 
-export const presignUploadSchema = z.object({
-  kind: z.enum(['IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE']),
-  mimeType: z.string().trim().min(3).max(128),
-  sizeBytes: z.number().int().positive().max(LIMITS.media.fileMaxBytes),
-  durationMs: z.number().int().min(0).max(3_600_000).optional(),
-  waveform: z.array(z.number().min(0).max(1)).max(LIMITS.media.waveformMaxPeaks).optional(),
-});
+/** Each kind has its own limit: videos are much larger than images or files. */
+const PRESIGN_MAX_BYTES = {
+  IMAGE: LIMITS.media.imageMaxBytes,
+  VIDEO: LIMITS.media.videoMaxBytes,
+  AUDIO: LIMITS.media.audioMaxBytes,
+  VOICE: LIMITS.media.voiceMaxBytes,
+  FILE: LIMITS.media.fileMaxBytes,
+} as const;
+
+export const presignUploadSchema = z
+  .object({
+    kind: z.enum(['IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE']),
+    mimeType: z.string().trim().min(3).max(128),
+    sizeBytes: z.number().int().positive(),
+    durationMs: z.number().int().min(0).max(3_600_000).optional(),
+    waveform: z.array(z.number().min(0).max(1)).max(LIMITS.media.waveformMaxPeaks).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const maxBytes = PRESIGN_MAX_BYTES[value.kind];
+    if (value.sizeBytes > maxBytes) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sizeBytes'],
+        message: `That file is larger than the ${Math.round(maxBytes / (1024 * 1024))} MB limit`,
+      });
+    }
+  });
 
 export type PresignUploadInput = z.infer<typeof presignUploadSchema>;
 

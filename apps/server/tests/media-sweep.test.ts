@@ -131,6 +131,37 @@ describe('media sweep after message deletion', () => {
     if (s3Server) await s3Server.close();
   });
 
+  it('caps presigned uploads per kind so 100 MB videos are allowed', async () => {
+    const video = await request(app)
+      .post('/v1/uploads/presign')
+      .set(auth(tokenA))
+      .send({ kind: 'VIDEO', mimeType: 'video/mp4', sizeBytes: 100 * 1024 * 1024 })
+      .expect(201);
+    expect(video.body.data.url).toContain('X-Amz-Signature');
+    expect(video.body.data.headers['content-type']).toBe('video/mp4');
+
+    const oversizedVideo = await request(app)
+      .post('/v1/uploads/presign')
+      .set(auth(tokenA))
+      .send({ kind: 'VIDEO', mimeType: 'video/mp4', sizeBytes: 100 * 1024 * 1024 + 1 })
+      .expect(400);
+    expect(oversizedVideo.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Images keep their smaller limit instead of inheriting the video one.
+    const oversizedImage = await request(app)
+      .post('/v1/uploads/presign')
+      .set(auth(tokenA))
+      .send({ kind: 'IMAGE', mimeType: 'image/jpeg', sizeBytes: 16 * 1024 * 1024 })
+      .expect(400);
+    expect(oversizedImage.body.error.code).toBe('VALIDATION_ERROR');
+
+    await request(app)
+      .post('/v1/uploads/presign')
+      .set(auth(tokenA))
+      .send({ kind: 'FILE', mimeType: 'application/pdf', sizeBytes: 20 * 1024 * 1024 })
+      .expect(201);
+  });
+
   it('keeps the media and the issued URL when only a recipient deletes for me', async () => {
     await request(app)
       .delete(`/v1/messages/${messageId}`)
@@ -152,28 +183,116 @@ describe('media sweep after message deletion', () => {
     await request(app).get(signedUrl).expect(200);
   });
 
-  it('purges the media and 404s the issued URL after delete for everyone', async () => {
+  it('eagerly purges the media and 404s the issued URL after delete for everyone', async () => {
     await request(app)
       .delete(`/v1/messages/${messageId}`)
       .set(auth(tokenA))
       .send({ scope: 'everyone' })
       .expect(200);
 
-    const sweep = await sweepMediaLifecycle();
-    expect(sweep.attachmentsPurged).toBeGreaterThanOrEqual(1);
-    expect(sweep.objectsRemoved).toBeGreaterThanOrEqual(2);
-    expect(sweep.failures).toBe(0);
-
+    // The delete call reclaims the objects itself; no sweep is needed.
     const row = await prisma.attachment.findUniqueOrThrow({ where: { id: attachmentId } });
     expect(row.purgedAt).toBeInstanceOf(Date);
-
-    // The stored objects are gone, so the signed URL that was already issued
-    // fails just like it did in the browser run.
     await expect(headObject(storageKey)).rejects.toBeTruthy();
     await expect(headObject(thumbnailKey)).rejects.toBeTruthy();
+    await request(app).get(signedUrl).expect(404);
 
-    const expired = await request(app).get(signedUrl);
-    expect(expired.status).toBe(404);
-    expect(expired.body.error.code).toBe('NOT_FOUND');
+    const sweep = await sweepMediaLifecycle();
+    expect(sweep.failures).toBe(0);
+    expect(sweep.attachmentsPurged).toBe(0);
+  });
+
+  it('blocks media immediately after delete for everyone, before any sweep', async () => {
+    const image = await sharp({
+      create: { width: 160, height: 120, channels: 3, background: { r: 90, g: 30, b: 200 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const uploadImage = async () => {
+      const presigned = await request(app)
+        .post('/v1/uploads/presign')
+        .set(auth(tokenA))
+        .send({ kind: 'IMAGE', mimeType: 'image/jpeg', sizeBytes: image.length })
+        .expect(201);
+      await fetch(presigned.body.data.url, {
+        method: 'PUT',
+        headers: { 'content-type': 'image/jpeg' },
+        body: image,
+      });
+      const completed = await request(app)
+        .post(`/v1/uploads/${presigned.body.data.uploadId}/complete`)
+        .set(auth(tokenA))
+        .send({})
+        .expect(200);
+      return completed.body.data.attachment as { id: string };
+    };
+
+    const plain = await uploadImage();
+    const viewOnceUpload = await uploadImage();
+
+    const sentPlain = await request(app)
+      .post(`/v1/conversations/${conversationId}/messages`)
+      .set(auth(tokenA))
+      .send({ clientId: crypto.randomUUID(), attachmentIds: [plain.id], body: 'soon gone' })
+      .expect(201);
+    const plainMessageId = sentPlain.body.data.message.id as string;
+    const plainUrl = sentPlain.body.data.message.attachments[0].url as string;
+
+    const sentViewOnce = await request(app)
+      .post(`/v1/conversations/${conversationId}/messages`)
+      .set(auth(tokenA))
+      .send({ clientId: crypto.randomUUID(), attachmentIds: [viewOnceUpload.id], viewOnce: true })
+      .expect(201);
+    const viewOnceMessageId = sentViewOnce.body.data.message.id as string;
+    expect(sentViewOnce.body.data.message.attachments[0].url).toBeNull();
+
+    await request(app)
+      .delete(`/v1/messages/${plainMessageId}`)
+      .set(auth(tokenA))
+      .send({ scope: 'everyone' })
+      .expect(200);
+    await request(app)
+      .delete(`/v1/messages/${viewOnceMessageId}`)
+      .set(auth(tokenA))
+      .send({ scope: 'everyone' })
+      .expect(200);
+
+    // The delete call purged eagerly: no sweep is invoked in this test.
+    const purged = await prisma.attachment.findUniqueOrThrow({ where: { id: plain.id } });
+    expect(purged.purgedAt).toBeInstanceOf(Date);
+    await expect(headObject(purged.storageKey)).rejects.toBeTruthy();
+
+    const refresh = await request(app)
+      .get(`/v1/attachments/${plain.id}/url`)
+      .set(auth(tokenB));
+    expect(refresh.status).toBe(404);
+    expect(refresh.body.error.code).toBe('NOT_FOUND');
+
+    const viewOpen = await request(app)
+      .post(`/v1/attachments/${viewOnceUpload.id}/view`)
+      .set(auth(tokenB));
+    expect(viewOpen.status).toBe(404);
+
+    const stale = await request(app).get(plainUrl);
+    expect(stale.status).toBe(404);
+
+    // The message-state guard alone refuses access, not just purgedAt: clear it
+    // and the read paths still 404 while the message is tombstoned.
+    await prisma.attachment.update({ where: { id: plain.id }, data: { purgedAt: null } });
+    await prisma.attachment.update({ where: { id: viewOnceUpload.id }, data: { purgedAt: null } });
+
+    const guardRefresh = await request(app)
+      .get(`/v1/attachments/${plain.id}/url`)
+      .set(auth(tokenB));
+    expect(guardRefresh.status).toBe(404);
+
+    const guardDelivery = await request(app).get(plainUrl);
+    expect(guardDelivery.status).toBe(404);
+
+    const guardViewOpen = await request(app)
+      .post(`/v1/attachments/${viewOnceUpload.id}/view`)
+      .set(auth(tokenB));
+    expect(guardViewOpen.status).toBe(404);
   });
 });

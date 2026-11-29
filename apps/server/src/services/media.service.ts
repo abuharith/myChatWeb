@@ -33,6 +33,16 @@ import { toAttachmentDTO } from './dto';
 
 const run = promisify(execFile);
 
+/**
+ * Once a message is tombstoned its media must stop being served immediately;
+ * the lifecycle sweep only reclaims the storage afterwards.
+ */
+function isMessageGone(
+  message: { deletedForEveryone: boolean; deletedAt: Date | null } | null | undefined,
+): boolean {
+  return Boolean(message && (message.deletedForEveryone || message.deletedAt));
+}
+
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 const AUDIO_MIMES = new Set([
@@ -429,7 +439,9 @@ export async function openViewOnce(userId: string, attachmentId: string): Promis
   });
 
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt) throw notFound('This media has been deleted');
+  if (attachment.purgedAt || isMessageGone(attachment.message)) {
+    throw notFound('This media has been deleted');
+  }
   if (!attachment.viewOnce) throw badRequest('This attachment is not view-once');
   if (attachment.kind !== 'IMAGE' && attachment.kind !== 'VIDEO') {
     throw badRequest('Only photos and videos can be view-once');
@@ -485,7 +497,9 @@ export async function refreshAttachmentUrls(
   });
 
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt) throw notFound('This media has been deleted');
+  if (attachment.purgedAt || isMessageGone(attachment.message)) {
+    throw notFound('This media has been deleted');
+  }
   if (attachment.viewOnce) {
     throw badRequest('Open view-once media through its burn endpoint');
   }
@@ -524,9 +538,14 @@ export async function resolveMedia(
     throw new AppError(401, 'MEDIA_TOKEN_INVALID', 'This media link has expired');
   }
 
-  const attachment = await prisma.attachment.findUnique({ where: { id: attachmentId } });
+  const attachment = await prisma.attachment.findUnique({
+    where: { id: attachmentId },
+    include: { message: { select: { deletedForEveryone: true, deletedAt: true } } },
+  });
   if (!attachment) throw notFound('Attachment not found');
-  if (attachment.purgedAt) throw notFound('This media has been deleted');
+  if (attachment.purgedAt || isMessageGone(attachment.message)) {
+    throw notFound('This media has been deleted');
+  }
 
   const key = variant === 'thumb' ? attachment.thumbnailKey : attachment.storageKey;
   if (!key) throw notFound('This attachment has no thumbnail');

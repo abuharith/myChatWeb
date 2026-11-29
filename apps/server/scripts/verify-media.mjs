@@ -341,11 +341,13 @@ try {
   assert.equal(deleted.body.data.message.body, null);
   assert.deepEqual(deleted.body.data.message.attachments, []);
 
-  const deletedSweep = await sweepMediaLifecycle();
-  assert.ok(deletedSweep.attachmentsPurged >= 1, 'sweep did not purge deleted message media');
+  // Delete-for-everyone purges eagerly; the sweep has nothing left to reclaim.
   await missing(doomedRow.storageKey);
   await missing(doomedRow.thumbnailKey);
   assert.ok((await attachmentRow(doomed.id)).purgedAt, 'deleted attachment was not marked purged');
+  const deletedSweep = await sweepMediaLifecycle();
+  assert.equal(deletedSweep.attachmentsPurged, 0, 'sweep re-purged the eagerly deleted media');
+  assert.equal(deletedSweep.failures, 0, 'sweep reported failures after the eager purge');
   const deletedHistory = await request(app)
     .get(`/v1/conversations/${conversationId}/messages`)
     .set(bearer(tokenA))
@@ -354,7 +356,7 @@ try {
   assert.equal(deletedView.deletedForEveryone, true);
   assert.equal(deletedView.body, null);
   assert.deepEqual(deletedView.attachments, []);
-  pass('delete-for-everyone tombstones the message and the sweep removes its media');
+  pass('delete-for-everyone tombstones the message and immediately removes its media');
 
   const orphan = await uploadAs(tokenA, 'IMAGE', 'image/jpeg', originalImage);
   const orphanRow = await attachmentRow(orphan.id);
