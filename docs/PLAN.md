@@ -515,3 +515,89 @@ view-once shroud, and Dust Dissolve (120 canvas motes, reduced-motion fade).
   recorder UI/permission path is implemented but untested with hardware; voice playback
   was verified with a real uploaded WAV). Dust Dissolve was verified by DOM presence and
   timings rather than a frame-perfect visual capture.
+
+### Phase 5 — Calls (plan)
+
+The data model (`Call`, `CallParticipant`, `CALL` message type, `sfuRoom`,
+`ringExpiresAt`, `durationSeconds`) and the REST/socket contract in §5–6 already cover
+this phase, so the work is service logic, signaling, client and tests rather than a
+schema redesign. Target: P2P WebRTC for 1-to-1, LiveKit for groups, coturn for ICE.
+
+**Config and dependencies.** Server takes `livekit-server-sdk`, web takes
+`livekit-client`; native `RTCPeerConnection` handles 1-to-1 (no `simple-peer`). New env:
+`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `TURN_URLS`,
+`TURN_SHARED_SECRET`, `CALL_RING_TIMEOUT_SECONDS` (45), `CALL_DISCONNECT_GRACE_SECONDS`
+(15). Group tokens and TURN credentials are only issued when configured; 1-to-1 falls
+back to STUN-only in development. `docker-compose.yml` gains LiveKit and coturn with
+the `TURNS 5349` mapping.
+
+**Shared contract.** New `packages/shared/src/calls.ts` with `CallDTO` (participants,
+media flags, hand, quality, `transport: 'P2P' | 'SFU'`, durations), `CallTokenDTO`,
+`TurnCredentialsDTO` and `CallHistoryPage`; Zod schemas for create/action/RT
+signal/media/reaction; the `/signaling` event types from §6 and `calls: 6` in
+`RATE_LIMITS` with a `signaling` entry in `SOCKET_NAMESPACES`.
+
+**Service and repository.** `calls.repo.ts` creates the call with its participants in
+one transaction and assembles DTOs/history. `call.service.ts`:
+
+- `create` checks participation, `whoCanCall` (DIRECT), blocks and one live call per
+  conversation; derives `scope` from the conversation type, sets `sfuRoom = call:{id}`
+  for groups only, and inserts a `CALL` message so the chat timeline and history agree;
+- `accept`/`decline`/`end`/`leave` drive the `CallStatus`/`CallParticipantState`
+  machine; ending writes `endedAt`, `endReason`, `durationSeconds` from `answeredAt`
+  plus per-participant duration;
+- `issueToken` returns a LiveKit JWT scoped to one room (identity = userId, 8-publisher
+  cap) or coturn credentials: `username = <expiry>:<userId>`, `credential =
+  base64(HMAC-SHA1(TURN_SHARED_SECRET, username))`, 10-minute TTL;
+- `sweepRingingCalls()` marks `MISSED`/`TIMEOUT` past `ringExpiresAt` on the existing
+  interval pattern.
+
+One migration, `calls_active_guard`: a partial unique index on `calls(conversationId)`
+where `status IN ('RINGING','ACTIVE')`, so two simultaneous invites cannot both win.
+
+**HTTP (`/v1/calls`, 6/min/user).** `GET /v1/calls` (history) · `POST /v1/calls` ·
+`GET /v1/calls/:id` (state + TURN credentials) · `POST /v1/calls/:id/token` (group only)
+· `POST /v1/calls/:id/end` · `POST /v1/calls/:id/participants/leave`. Controllers follow
+`conversations.controller.ts`; participant-only, 404 for outsiders.
+
+**`/signaling` namespace.** Handshake auth, then `call:{id}` membership joined only
+after a participant check and `user:{id}` for incoming rings. `rtc:*` payloads are
+relayed strictly to `user:{toUserId}` after verifying both users belong to the call —
+never broadcast to the room. Media flags persist and fan out as `call:participant`;
+`call:quality` is debounced to ≤1/5 s from client `getStats()`. Disconnect marks
+`DISCONNECTED`, waits out the grace window, and ends the call when the last participant
+is gone, emitting `call:ended` with the duration. Decline-while-ringing,
+accept-after-timeout and busy are explicit transitions.
+
+**Client.** `store/calls.ts` (zustand) for idle → incoming/outgoing → active → ended,
+participants, local media state and device selection from `UserSettings`.
+`lib/webrtc.ts` keeps one `RTCPeerConnection` per peer with perfect negotiation
+(polite/impolite by id ordering), an ICE queue, `ontrack` streams and `replaceTrack`
+for screen share, and stops every local track on cleanup. `lib/livekit.ts` connects
+with the token endpoint and publishes mic/camera/screen. Components under
+`components/calls/`: `IncomingPortal`, `CallStage`, `CallGrid`, `CallControls` (mute,
+camera, screen share, hang up, PiP, devices), `CallTimer`, `CallQualityDot`; ringtone
+follows the sound-pack setting; `documentPictureInPicture` with a pop-out fallback;
+`CALL` messages render answered/missed/declined plus duration; the placeholder Calls
+screen becomes history.
+
+**Verification.** Planned checks, in the style of `media:verify`:
+- `tests/calls.test.ts` (supertest): create/accept/end writes duration; outsider 404;
+  blocked callee rejected; group token required and 1-to-1 token refused; TURN
+  credential expiry/HMAC; two invites race → one conflict; ring-timeout sweep.
+- `tests/signaling.test.ts` (socket.io-client): invite → incoming; offer/answer/ICE only
+  reach the target; a third user is rejected; media state fans out; hang-up emits
+  `call:ended`.
+- `scripts/verify-calls.mjs` for the REST lifecycle and TURN credentials, wired into
+  `npm run verify`.
+- Browser: two tabs for 1-to-1 audio/video, mute, camera, screen share and hang-up
+  duration; a group room with 8 clients (LiveKit local server) for the SFU path.
+
+**Landing order.** (1) shared contract + config, (2) calls service/repo + REST + tests,
+(3) `/signaling` relay + socket tests, (4) P2P web client, (5) group LiveKit + screen
+share, (6) history/PiP/polish + `calls:verify`.
+
+**Risks.** ICE through coturn in the dev environment (the browser needs a reachable
+`TURNS` endpoint, and `TURNS` wants a real certificate or a self-signed exception);
+reconnect/grace handling while single-node; and the partial-index guard only holds if
+`end`/timeout always clear `RINGING`/`ACTIVE`.
