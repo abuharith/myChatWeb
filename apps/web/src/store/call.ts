@@ -8,6 +8,8 @@ import type {
   CallKind,
   CallParticipantDTO,
   CallParticipantUpdate,
+  CallQualityEvent,
+  ConnectionQuality,
   RtcIceCandidate,
   RtcSignalEvent,
   SignalingClientEvents,
@@ -26,6 +28,10 @@ interface CallState {
   remoteStream: MediaStream | null;
   muted: boolean;
   cameraOn: boolean;
+  /** When the call was answered, for the overlay's elapsed timer. */
+  answeredAtMs: number | null;
+  /** The remote participant's latest reported connection quality. */
+  quality: ConnectionQuality;
   error: string | null;
   endedReason: string | null;
   start: (conversationId: string, kind: CallKind) => Promise<void>;
@@ -43,6 +49,7 @@ let pc: RTCPeerConnection | null = null;
 let pendingCandidates: RTCIceCandidateInit[] = [];
 let offerSent = false;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+let qualityTimer: ReturnType<typeof setInterval> | null = null;
 /**
  * Bumped whenever a pending start/accept is abandoned. Media acquisition can
  * take seconds (permission prompt), so every continuation re-checks this token
@@ -58,6 +65,8 @@ const initialState = {
   remoteStream: null as MediaStream | null,
   muted: false,
   cameraOn: false,
+  answeredAtMs: null as number | null,
+  quality: 'UNKNOWN' as ConnectionQuality,
   error: null as string | null,
   endedReason: null as string | null,
 };
@@ -74,6 +83,17 @@ function peerName(call: CallDTO | null): string {
   );
 }
 
+const QUALITY_INTERVAL_MS = 5000;
+
+/** Maps round-trip time (ms) and packet loss (0–1) to the shared quality scale. */
+export function qualityLevel(rttMs: number, loss: number): ConnectionQuality {
+  if (!Number.isFinite(rttMs) || rttMs <= 0) return 'UNKNOWN';
+  if (rttMs <= 120 && loss <= 0.01) return 'EXCELLENT';
+  if (rttMs <= 250 && loss <= 0.03) return 'GOOD';
+  if (rttMs <= 500 && loss <= 0.08) return 'FAIR';
+  return 'POOR';
+}
+
 function iceServers(turn: TurnCredentialsDTO | null | undefined): RTCIceServer[] {
   if (!turn) return [{ urls: 'stun:stun.l.google.com:19302' }];
   return [{ urls: turn.urls, username: turn.username, credential: turn.credential }];
@@ -87,7 +107,13 @@ function stopLocalStream(): void {
   stopStream(useCallStore.getState().localStream);
 }
 
+function stopQualityReporting(): void {
+  if (qualityTimer) clearInterval(qualityTimer);
+  qualityTimer = null;
+}
+
 function closePeer(): void {
+  stopQualityReporting();
   if (!pc) return;
   pc.onicecandidate = null;
   pc.ontrack = null;
@@ -160,7 +186,12 @@ function createPeer(turn: TurnCredentialsDTO | null | undefined): RTCPeerConnect
   peer.onconnectionstatechange = () => {
     if (pc !== peer) return;
     if (peer.connectionState === 'connected') {
-      useCallStore.setState({ phase: 'active', error: null });
+      useCallStore.setState((state) => ({
+        phase: 'active',
+        error: null,
+        answeredAtMs: state.answeredAtMs ?? Date.now(),
+      }));
+      startQualityReporting();
     } else if (peer.connectionState === 'disconnected') {
       useCallStore.setState({ phase: 'connecting' });
     } else if (peer.connectionState === 'failed') {
@@ -177,6 +208,51 @@ function createPeer(turn: TurnCredentialsDTO | null | undefined): RTCPeerConnect
   if (call && calleeJoined && call.initiatorId === localUserId) void makeOffer();
 
   return peer;
+}
+
+/**
+ * Samples the live peer connection so the other side can show a quality dot.
+ * The server persists the level and fans it back out as `call:quality` to the
+ * rest of the call.
+ */
+async function sampleQuality(): Promise<void> {
+  const call = useCallStore.getState().call;
+  const connection = pc;
+  if (!connection || !call || call.status !== 'ACTIVE') return;
+
+  let rttMs = 0;
+  let lost = 0;
+  let received = 0;
+  try {
+    const stats = await connection.getStats();
+    stats.forEach((report: Record<string, unknown>) => {
+      if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+        const rtt = report.currentRoundTripTime;
+        if (typeof rtt === 'number' && rtt > 0) rttMs = rtt * 1000;
+      }
+      if (report.type === 'inbound-rtp') {
+        if (typeof report.packetsLost === 'number') lost += report.packetsLost;
+        if (typeof report.packetsReceived === 'number') received += report.packetsReceived;
+      }
+    });
+  } catch {
+    return;
+  }
+
+  const total = lost + received;
+  const loss = total > 0 ? lost / total : 0;
+  emit('call:quality', {
+    callId: call.id,
+    rtt: Math.round(rttMs),
+    loss,
+    level: qualityLevel(rttMs, loss),
+  });
+}
+
+function startQualityReporting(): void {
+  stopQualityReporting();
+  void sampleQuality();
+  qualityTimer = setInterval(() => void sampleQuality(), QUALITY_INTERVAL_MS);
 }
 
 async function makeOffer(): Promise<void> {
@@ -266,6 +342,9 @@ function onParticipant(update: CallParticipantUpdate): void {
       call.status === 'RINGING' && remoteJoined
         ? { ...next, status: 'ACTIVE', answeredAt: new Date().toISOString() }
         : next,
+    // The callee answering is the moment the timer starts, even before the
+    // media path finishes connecting.
+    answeredAtMs: remoteJoined && state.answeredAtMs === null ? Date.now() : state.answeredAtMs,
     phase: remoteJoined && state.phase === 'outgoing' ? 'connecting' : state.phase,
   });
 
@@ -288,9 +367,19 @@ function onEnded(event: CallEndedEvent): void {
     remoteStream: null,
     muted: false,
     cameraOn: false,
+    answeredAtMs: null,
+    quality: 'UNKNOWN',
     endedReason: event.reason,
   });
   dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
+}
+
+function onQuality(event: CallQualityEvent): void {
+  const call = useCallStore.getState().call;
+  if (!call || event.callId !== call.id) return;
+  // The overlay reports the other side; our own stats say nothing about them.
+  if (event.userId === localUserId) return;
+  useCallStore.setState({ quality: event.level });
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -323,7 +412,14 @@ export const useCallStore = create<CallState>((set, get) => ({
     }
 
     const attemptId = ++attempt;
-    set({ phase: 'outgoing', error: null, endedReason: null, incoming: null });
+    set({
+      phase: 'outgoing',
+      answeredAtMs: null,
+      quality: 'UNKNOWN',
+      error: null,
+      endedReason: null,
+      incoming: null,
+    });
     try {
       const stream = await acquireMedia(kind);
       if (attemptId !== attempt) {
@@ -381,7 +477,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     if (!incoming || !socket?.connected) return;
 
     const attemptId = ++attempt;
-    if (!get().call) set({ phase: 'connecting', error: null });
+    if (!get().call) set({ phase: 'connecting', quality: 'UNKNOWN', error: null });
     try {
       const stream = await acquireMedia(incoming.kind);
       if (attemptId !== attempt) {
@@ -417,7 +513,12 @@ export const useCallStore = create<CallState>((set, get) => ({
           set({ ...initialState, error: ack.error ?? 'The call is no longer available' });
           return;
         }
-        set({ call: ack.call, incoming: null, phase: 'connecting' });
+        set({
+          call: ack.call,
+          incoming: null,
+          phase: 'connecting',
+          answeredAtMs: ack.call.answeredAt ? Date.parse(ack.call.answeredAt) : Date.now(),
+        });
       });
     } catch (error) {
       if (attemptId !== attempt) return;
@@ -478,6 +579,7 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
 
   nextSocket.on('call:incoming', onIncoming);
   nextSocket.on('call:participant', onParticipant);
+  nextSocket.on('call:quality', onQuality);
   nextSocket.on('call:ended', onEnded);
   nextSocket.on('rtc:signal', (event) => void handleSignal(event));
   nextSocket.on('connect', () => {

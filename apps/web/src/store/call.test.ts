@@ -8,7 +8,7 @@ vi.mock('../lib/api', () => ({
   api: { get: apiGet, post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
-import { bindCallSocket, resetCallSession, useCallStore } from './call';
+import { bindCallSocket, qualityLevel, resetCallSession, useCallStore } from './call';
 import type { SignalingSocket } from '../lib/socket';
 
 type Emitted = { event: string; payload: unknown };
@@ -38,16 +38,19 @@ function fakeStream() {
 function setup() {
   const emitted: Emitted[] = [];
   const acks = new Map<string, (ack: CallAck) => void>();
+  const handlers = new Map<string, (payload: any) => void>();
   const socket = {
     connected: true,
     emit: vi.fn((event: string, payload: unknown, ack?: (ack: CallAck) => void) => {
       emitted.push({ event, payload });
       if (ack) acks.set(event, ack);
     }),
-    on: vi.fn(),
+    on: vi.fn((event: string, handler: (payload: any) => void) => {
+      handlers.set(event, handler);
+    }),
   };
   bindCallSocket('me', socket as unknown as SignalingSocket);
-  return { emitted, acks, socket };
+  return { emitted, acks, socket, handlers };
 }
 
 function callEnds(emitted: Emitted[], callId: string) {
@@ -66,6 +69,23 @@ const fakeCall = {
   initiatorId: 'me',
   participants: [],
 } as unknown as CallDTO;
+
+function participant(state: 'RINGING' | 'JOINED' | 'LEFT') {
+  return {
+    userId: 'callee',
+    displayName: 'Callee',
+    avatarUrl: null,
+    state,
+    isMuted: false,
+    cameraOn: true,
+    screenSharing: false,
+    handRaisedAt: null,
+    connectionQuality: 'UNKNOWN',
+    joinedAt: null,
+    leftAt: null,
+    durationSeconds: null,
+  };
+}
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -146,6 +166,63 @@ describe('call store cancellation during the permission prompt', () => {
     expect(callEnds(emitted, 'call-1')).toHaveLength(1);
     expect(stop).toHaveBeenCalled();
     expect(useCallStore.getState().phase).toBe('idle');
+  });
+
+  it('starts the elapsed timer when the callee joins and clears it when the call ends', () => {
+    const { handlers } = setup();
+    useCallStore.setState({
+      phase: 'outgoing',
+      call: { ...fakeCall, participants: [participant('RINGING')] } as CallDTO,
+      answeredAtMs: null,
+    });
+
+    handlers.get('call:participant')!({
+      callId: 'call-1',
+      participant: { ...participant('JOINED'), joinedAt: new Date().toISOString() },
+    });
+
+    const answeredAtMs = useCallStore.getState().answeredAtMs;
+    expect(answeredAtMs).toEqual(expect.any(Number));
+    expect(useCallStore.getState().phase).toBe('connecting');
+    expect(useCallStore.getState().call?.status).toBe('ACTIVE');
+
+    handlers.get('call:ended')!({ callId: 'call-1', reason: 'HANGUP', durationSeconds: 5 });
+    expect(useCallStore.getState().answeredAtMs).toBeNull();
+    useCallStore.getState().dismiss();
+  });
+
+  it('tracks the peer connection quality and ignores own or other-call reports', () => {
+    const { handlers } = setup();
+    useCallStore.setState({
+      phase: 'active',
+      call: { ...fakeCall, status: 'ACTIVE', participants: [participant('JOINED')] } as CallDTO,
+    });
+
+    const qualityReport = (callId: string, userId: string, level: string) =>
+      handlers.get('call:quality')!({ callId, userId, rtt: 40, loss: 0, level });
+
+    qualityReport('call-1', 'callee', 'FAIR');
+    expect(useCallStore.getState().quality).toBe('FAIR');
+
+    // Our own stats cannot describe the remote side, and a stale call must not
+    // repaint the current overlay's indicator.
+    qualityReport('call-1', 'me', 'EXCELLENT');
+    expect(useCallStore.getState().quality).toBe('FAIR');
+    qualityReport('call-2', 'callee', 'EXCELLENT');
+    expect(useCallStore.getState().quality).toBe('FAIR');
+
+    handlers.get('call:ended')!({ callId: 'call-1', reason: 'HANGUP', durationSeconds: 30 });
+    expect(useCallStore.getState().quality).toBe('UNKNOWN');
+    useCallStore.getState().dismiss();
+  });
+
+  it('maps measured latency and loss onto the shared quality scale', () => {
+    expect(qualityLevel(40, 0)).toBe('EXCELLENT');
+    expect(qualityLevel(200, 0.02)).toBe('GOOD');
+    expect(qualityLevel(400, 0.05)).toBe('FAIR');
+    expect(qualityLevel(900, 0.2)).toBe('POOR');
+    // No sampled round trip yet: do not claim the connection is excellent.
+    expect(qualityLevel(0, 0)).toBe('UNKNOWN');
   });
 
   it('logging out while getUserMedia is pending drops the invite too', async () => {

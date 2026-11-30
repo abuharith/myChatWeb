@@ -1,4 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ConnectionQuality } from '@voidlink/shared';
+import { formatElapsed } from '../../lib/format';
+import { startRingtone, stopRingtone } from '../../lib/ringtone';
 import { peerName, useCallStore } from '../../store/call';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -63,8 +66,51 @@ const CAM_OFF = 'M4 4l16 16M3.5 7.5h9v2M14.5 10.5l3-2v7l-3-1.5M12.5 16.5h-9v-9';
 function statusLabel(phase: string): string {
   if (phase === 'outgoing') return 'Ringing…';
   if (phase === 'connecting') return 'Connecting…';
-  if (phase === 'active') return 'Connected';
   return '';
+}
+
+/** Whole seconds since the call was answered, re-rendering once a second. */
+function useElapsed(answeredAtMs: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (answeredAtMs === null) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [answeredAtMs]);
+
+  if (answeredAtMs === null) return 0;
+  return Math.max(0, Math.floor((now - answeredAtMs) / 1000));
+}
+
+const QUALITY_TONES: Record<
+  ConnectionQuality,
+  { label: string; color: string } | null
+> = {
+  EXCELLENT: { label: 'Excellent', color: 'var(--gem-emerald)' },
+  GOOD: { label: 'Good', color: 'var(--gem-emerald)' },
+  FAIR: { label: 'Fair', color: 'var(--gem-amber)' },
+  POOR: { label: 'Poor', color: 'var(--gem-crimson)' },
+  UNKNOWN: null,
+};
+
+function QualityBadge({ quality }: { quality: ConnectionQuality }) {
+  const tone = QUALITY_TONES[quality];
+  if (!tone) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5"
+      title={`Connection quality: ${tone.label}`}
+    >
+      <span
+        aria-hidden
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ backgroundColor: tone.color }}
+      />
+      <span>{tone.label}</span>
+    </span>
+  );
 }
 
 export function CallOverlay() {
@@ -77,12 +123,30 @@ export function CallOverlay() {
   const cameraOn = useCallStore((state) => state.cameraOn);
   const error = useCallStore((state) => state.error);
   const endedReason = useCallStore((state) => state.endedReason);
+  const answeredAtMs = useCallStore((state) => state.answeredAtMs);
+  const quality = useCallStore((state) => state.quality);
+  const elapsed = useElapsed(answeredAtMs);
   const accept = useCallStore((state) => state.accept);
   const decline = useCallStore((state) => state.decline);
   const hangup = useCallStore((state) => state.hangup);
   const dismiss = useCallStore((state) => state.dismiss);
   const toggleMute = useCallStore((state) => state.toggleMute);
   const toggleCamera = useCallStore((state) => state.toggleCamera);
+
+  // Ring only while the invitation is on screen; a late call:ended, an accept,
+  // a decline or the ring expiring all leave this phase and stop the sound.
+  useEffect(() => {
+    if (phase !== 'incoming' || !incoming) return;
+    startRingtone();
+    const remaining = Date.parse(incoming.expiresAt) - Date.now();
+    const expiry = Number.isFinite(remaining)
+      ? setTimeout(stopRingtone, Math.max(0, remaining))
+      : null;
+    return () => {
+      if (expiry) clearTimeout(expiry);
+      stopRingtone();
+    };
+  }, [phase, incoming]);
 
   if (phase === 'incoming' && incoming) {
     return (
@@ -158,6 +222,7 @@ export function CallOverlay() {
   const name = call ? peerName(call) : 'Call';
   const hasRemoteVideo = Boolean(remoteStream?.getVideoTracks().length);
   const isVideo = call?.kind === 'VIDEO';
+  const status = phase === 'active' ? formatElapsed(elapsed) : statusLabel(phase);
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-[rgba(5,3,10,0.94)]">
@@ -186,16 +251,18 @@ export function CallOverlay() {
             </div>
             <div className="text-center">
               <h2 className="font-display text-2xl tracking-[0.08em] text-bone">{name}</h2>
-              <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/45">
-                {statusLabel(phase)}
+              <p className="mt-1 flex flex-wrap items-center justify-center gap-2 font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/45">
+                {status ? <span>{status}</span> : null}
+                {phase === 'active' ? <QualityBadge quality={quality} /> : null}
               </p>
             </div>
           </div>
         ) : (
           <div className="absolute left-4 top-4 border border-[color:var(--hairline)] bg-black/40 px-3 py-1.5">
             <p className="font-display text-sm tracking-[0.06em] text-bone">{name}</p>
-            <p className="font-mono text-[0.58rem] uppercase tracking-[0.14em] text-bone/50">
-              {statusLabel(phase)}
+            <p className="flex items-center gap-2 font-mono text-[0.58rem] uppercase tracking-[0.14em] text-bone/50">
+              {status ? <span>{status}</span> : null}
+              {phase === 'active' ? <QualityBadge quality={quality} /> : null}
             </p>
           </div>
         )}
