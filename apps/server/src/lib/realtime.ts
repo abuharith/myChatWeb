@@ -76,6 +76,21 @@ export function emitCallParticipant(call: CallDTO, userId: string) {
 }
 
 /**
+ * Whether any node still holds a socket for this call: a socket in the call room,
+ * or — while the call is still ringing — any participant online at all. Uses the
+ * adapter, so with the Redis adapter this sees sockets on every instance.
+ */
+export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
+  if (!signalingServer) return false;
+  const sockets = await signalingServer.fetchSockets();
+  if (sockets.some((socket) => socket.rooms.has(rooms.call(call.id)))) return true;
+  if (call.status !== 'RINGING') return false;
+
+  const participants = new Set(call.participants.map((row) => row.userId));
+  return sockets.some((socket) => participants.has(socket.data.userId));
+}
+
+/**
  * Announces a finished call and releases its room. Background jobs (ring sweep,
  * disconnect grace, boot reaper) use this so a client never keeps a dead call.
  */

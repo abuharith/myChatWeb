@@ -12,19 +12,6 @@ const app = createApp();
 const httpServer = createServer(app);
 createSocketServers(httpServer);
 
-// Calls cannot outlive the process that rang them: close orphans before clients
-// reconnect and find a dead call holding their conversation.
-void reapInterruptedCalls()
-  .then((count) => {
-    if (count > 0) logger.info('closed calls interrupted by a restart', { count });
-  })
-  .catch((error) =>
-    logger.warn('call reaper failed', {
-      error: error instanceof Error ? error.message : String(error),
-    }),
-  )
-  .finally(() => startCallSweep());
-
 const storageReady = env.S3_EMBEDDED
   ? import('./lib/embedded-s3').then((module) => module.startEmbeddedS3()).then(() => ensureBucket())
   : ensureBucket();
@@ -32,19 +19,35 @@ const storageReady = env.S3_EMBEDDED
 void storageReady
   .then(() => startMediaSweep())
   .catch((error) =>
-  logger.warn('media bucket unavailable; uploads will fail until storage is reachable', {
-    error: error instanceof Error ? error.message : String(error),
-  }),
-);
+    logger.warn('media bucket unavailable; uploads will fail until storage is reachable', {
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
 
-httpServer.listen(env.PORT, '0.0.0.0', () => {
-  logger.info('VoidLink API listening', {
-    port: env.PORT,
-    env: env.NODE_ENV,
-    webOrigin: env.WEB_ORIGIN,
-    redis: Boolean(env.REDIS_URL),
+// Calls cannot outlive the process that served them. Close orphaned calls before
+// accepting connections, or a reconnecting client meets a call mid-reap.
+async function listen() {
+  try {
+    const count = await reapInterruptedCalls();
+    if (count > 0) logger.info('closed calls interrupted by a restart', { count });
+  } catch (error) {
+    logger.warn('call reaper failed; leaving live calls alone', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  startCallSweep();
+  httpServer.listen(env.PORT, '0.0.0.0', () => {
+    logger.info('VoidLink API listening', {
+      port: env.PORT,
+      env: env.NODE_ENV,
+      webOrigin: env.WEB_ORIGIN,
+      redis: Boolean(env.REDIS_URL),
+    });
   });
-});
+}
+
+void listen();
 
 const shutdown = async (signal: string) => {
   logger.info('shutting down', { signal });

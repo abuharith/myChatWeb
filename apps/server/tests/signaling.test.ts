@@ -13,7 +13,7 @@ const { io: ioClient } = await import('socket.io-client');
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
 const { createSocketServers } = await import('../src/sockets');
-const { sweepRingingCalls } = await import('../src/services/call.service');
+const { reapInterruptedCalls, sweepRingingCalls } = await import('../src/services/call.service');
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
@@ -279,6 +279,25 @@ describe('/signaling namespace', () => {
 
     const row = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
     expect(row).toMatchObject({ status: 'MISSED', endReason: 'TIMEOUT' });
+  }, 30_000);
+
+  it('leaves a call alone while a participant is still connected', async () => {
+    const socketA = await connect(tokenA);
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+
+    // The adapter still reports this call's ringing participant: not an orphan.
+    await reapInterruptedCalls();
+    const ringing = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(ringing.status).toBe('RINGING');
+
+    for (const socket of sockets) socket.disconnect();
+    await sleep(300);
+
+    const reaped = await reapInterruptedCalls();
+    expect(reaped).toBeGreaterThanOrEqual(1);
+    const orphaned = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(orphaned).toMatchObject({ status: 'MISSED', endReason: 'NETWORK' });
   }, 30_000);
 
   it('marks a dropped participant DISCONNECTED and ends the call after the grace window', async () => {

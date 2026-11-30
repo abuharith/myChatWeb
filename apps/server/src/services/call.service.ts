@@ -16,7 +16,7 @@ import { env } from '../config/env';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
-import { emitCallEnded } from '../lib/realtime';
+import { emitCallEnded, hasLiveCallSockets } from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
 import { callInclude, toCall, type CallRow } from './dto';
 
@@ -493,21 +493,27 @@ export async function endIfStillDisconnected(
 }
 
 /**
- * A restart drops every socket and in-memory grace timer, so calls still marked
- * live at boot are orphans. Left alone they hold the conversation's live-call
- * slot forever through the partial unique index. This assumes one API process;
- * with several instances, run the reaper only for calls older than the boot.
+ * A restart drops this process's sockets and in-memory grace timers, so calls
+ * it was serving are orphans. Left alone they hold the conversation's live-call
+ * slot forever through the partial unique index. A call is only closed when no
+ * node holds a socket for it, so a rolling restart leaves healthy calls (and
+ * any instance still serving them) untouched.
  */
 export async function reapInterruptedCalls(now: Date = new Date()): Promise<number> {
   const rows = await prisma.call.findMany({
     where: { status: { in: ['RINGING', 'ACTIVE'] } },
-    select: { id: true, status: true },
+    include: callInclude,
   });
 
+  let reaped = 0;
   for (const row of rows) {
-    await close(row.id, row.status === 'RINGING' ? 'MISSED' : 'ENDED', 'NETWORK', null, now);
+    const call = toCall(row);
+    if (await hasLiveCallSockets(call)) continue;
+
+    await close(call.id, call.status === 'RINGING' ? 'MISSED' : 'ENDED', 'NETWORK', null, now);
+    reaped += 1;
   }
-  return rows.length;
+  return reaped;
 }
 
 let ringTimer: NodeJS.Timeout | null = null;
