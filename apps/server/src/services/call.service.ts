@@ -215,6 +215,11 @@ export function busy(userId: string, callId: string): Promise<CallDTO> {
 export async function end(userId: string, callId: string): Promise<CallDTO> {
   const { call } = await loadCallForUser(callId, userId);
   if (isTerminal(call.status)) return toCall(call);
+
+  // The caller withdrawing before anyone answered is a missed call for the callee.
+  if (call.status === 'RINGING' && call.initiatorId === userId) {
+    return toCall(await close(callId, 'MISSED', 'CANCELED', userId));
+  }
   return toCall(await close(callId, 'ENDED', 'HANGUP', userId));
 }
 

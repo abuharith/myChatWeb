@@ -247,6 +247,16 @@ describe('calls service and routes', () => {
     expect(viewer.body.data.call.status).toBe('DECLINED');
   });
 
+  it('records a caller cancelling before an answer as a missed call', async () => {
+    const call = await createCall(userAId, { conversationId: convAB, kind: 'AUDIO' });
+
+    const ended = await request(app)
+      .post(`/v1/calls/${call.id}/end`)
+      .set(auth(tokenA))
+      .expect(200);
+    expect(ended.body.data.call).toMatchObject({ status: 'MISSED', endReason: 'CANCELED' });
+  });
+
   it('marks unanswered rings as missed after the ring window', async () => {
     const created = await request(app)
       .post('/v1/calls')
