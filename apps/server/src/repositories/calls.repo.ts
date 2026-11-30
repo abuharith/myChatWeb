@@ -6,6 +6,18 @@ export async function findById(id: string) {
   return prisma.call.findUnique({ where: { id }, include: callInclude });
 }
 
+export async function findMessageByCallId(callId: string) {
+  const call = await prisma.call.findUnique({
+    where: { id: callId },
+    select: { messageId: true },
+  });
+  if (!call?.messageId) return null;
+  return prisma.message.findUnique({
+    where: { id: call.messageId },
+    include: messageInclude,
+  });
+}
+
 export async function findLive(conversationId: string) {
   return prisma.call.findFirst({
     where: { conversationId, status: { in: ['RINGING', 'ACTIVE'] } },

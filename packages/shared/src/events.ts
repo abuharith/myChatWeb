@@ -179,6 +179,8 @@ export interface SendAck {
 /** /chat namespace */
 export interface ChatServerEvents {
   'message:new': (message: MessageDTO) => void;
+  /** A stored message whose server-side state changed, e.g. a CALL's status. */
+  'message:update': (message: MessageDTO) => void;
   'message:deleted': (update: MessageDeletedUpdate) => void;
   'receipt:update': (update: ReceiptUpdate) => void;
   typing: (update: TypingUpdate) => void;

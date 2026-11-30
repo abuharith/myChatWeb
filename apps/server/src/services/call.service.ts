@@ -16,7 +16,12 @@ import { env } from '../config/env';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
-import { emitCallEnded, emitMessage, hasLiveCallSockets } from '../lib/realtime';
+import {
+  emitCallEnded,
+  emitMessage,
+  emitMessageUpdate,
+  hasLiveCallSockets,
+} from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
 import { callInclude, toCall, toMessage, type CallRow } from './dto';
 
@@ -46,6 +51,22 @@ async function loadCallForUser(callId: string, userId: string) {
   return { call, participant };
 }
 
+/**
+ * The CALL message in the timeline mirrors its call's status, so every status
+ * change republishes the stored message to the conversation.
+ */
+async function announceCallMessage(callId: string): Promise<void> {
+  try {
+    const message = await callsRepo.findMessageByCallId(callId);
+    if (message) emitMessageUpdate(toMessage(message, message.senderId ?? ''));
+  } catch (error) {
+    logger.warn('call message update failed', {
+      callId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 async function close(
   callId: string,
   status: 'ENDED' | 'MISSED' | 'DECLINED' | 'BUSY' | 'FAILED',
@@ -73,6 +94,7 @@ async function close(
     }),
   ]);
 
+  await announceCallMessage(callId);
   return updated;
 }
 
@@ -169,6 +191,7 @@ export async function accept(userId: string, callId: string): Promise<CallDTO> {
       where: { id: callId },
       data: { status: 'ACTIVE', answeredAt: now },
     });
+    await announceCallMessage(callId);
   }
 
   return toCall((await callsRepo.findById(callId)) ?? call);
@@ -430,7 +453,10 @@ export async function sweepRingingCalls(now: Date = new Date()): Promise<CallDTO
     include: callInclude,
   });
   const calls = rows.map(toCall);
-  for (const call of calls) emitCallEnded(call);
+  for (const call of calls) {
+    emitCallEnded(call);
+    await announceCallMessage(call.id);
+  }
   return calls;
 }
 

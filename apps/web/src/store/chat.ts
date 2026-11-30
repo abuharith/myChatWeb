@@ -62,6 +62,7 @@ interface ChatState {
   burnAttachment: (messageId: string, attachmentId: string) => void;
   markRead: (conversationId: string) => void;
   receive: (message: MessageDTO) => void;
+  applyMessageUpdate: (message: MessageDTO) => void;
   applyReceipt: (update: ReceiptUpdate) => void;
   applyTyping: (update: TypingUpdate) => void;
   applyPresence: (update: PresenceUpdate) => void;
@@ -200,6 +201,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     connectRealtime(token, {
       onMessage: (message) => get().receive(message),
+      onMessageUpdate: (message) => get().applyMessageUpdate(message),
       onMessageDeleted: (update) => get().applyMessageDeleted(update),
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
@@ -568,6 +570,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     getChatSocket()?.emit('message:delivered', {
       conversationId,
       messageIds: [message.id],
+    });
+  },
+
+  applyMessageUpdate: (message) => {
+    // Only a message already on screen is refreshed; an update for a page that
+    // is not loaded would otherwise insert a message into an empty view.
+    set((state) => {
+      const list = state.messages[message.conversationId];
+      if (!list?.some((item) => item.id === message.id)) return {};
+      return {
+        messages: {
+          ...state.messages,
+          [message.conversationId]: list.map((item) =>
+            item.id === message.id ? message : item,
+          ),
+        },
+      };
     });
   },
 

@@ -108,6 +108,12 @@ export function emitMessage(conversationId: string, message: MessageDTO) {
   chatServer?.to(rooms.conversation(conversationId)).emit('message:new', message);
 }
 
+export function emitMessageUpdate(message: MessageDTO) {
+  chatServer
+    ?.to(rooms.conversation(message.conversationId))
+    .emit('message:update', message);
+}
+
 export function emitMessageDeleted(conversationId: string, update: MessageDeletedUpdate) {
   chatServer?.to(rooms.conversation(conversationId)).emit('message:deleted', update);
 }

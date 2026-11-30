@@ -427,4 +427,53 @@ describe('/signaling namespace', () => {
 
     await ack<CallAck>(socketA, 'call:end', { callId: call.id });
   }, 30_000);
+
+  it('republishes the CALL timeline message as the call status changes', async () => {
+    const chatB = await connect(tokenB, 'chat');
+    await sleep(200); // chat joins conversation rooms asynchronously on connect
+
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const created = once<MessageDTO>(chatB, 'message:new');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'VIDEO' });
+    const call = invited.call as CallDTO;
+    expect((await created).call).toMatchObject({ id: call.id, status: 'RINGING' });
+
+    const answered = once<MessageDTO>(chatB, 'message:update');
+    await ack<CallAck>(socketB, 'call:accept', { callId: call.id });
+    expect((await answered).call).toMatchObject({ id: call.id, status: 'ACTIVE' });
+
+    const ended = once<MessageDTO>(chatB, 'message:update');
+    await ack<CallAck>(socketA, 'call:end', { callId: call.id });
+    expect((await ended).call).toMatchObject({
+      id: call.id,
+      status: 'ENDED',
+      durationSeconds: expect.any(Number),
+    });
+
+    const ringing = once<MessageDTO>(chatB, 'message:new');
+    const second = await ack<CallAck>(socketA, 'call:invite', {
+      conversationId,
+      kind: 'AUDIO',
+    });
+    const secondCall = second.call as CallDTO;
+    await ringing;
+
+    const declined = once<MessageDTO>(chatB, 'message:update');
+    await ack<CallAck>(socketB, 'call:decline', { callId: secondCall.id });
+    expect((await declined).call).toMatchObject({ id: secondCall.id, status: 'DECLINED' });
+
+    // B calls A and withdraws before an answer: the timeline records a miss.
+    const ringingAgain = once<MessageDTO>(chatB, 'message:new');
+    const third = await ack<CallAck>(socketB, 'call:invite', { conversationId, kind: 'AUDIO' });
+    await ringingAgain;
+
+    const missed = once<MessageDTO>(chatB, 'message:update');
+    await ack<CallAck>(socketB, 'call:end', { callId: (third.call as CallDTO).id });
+    expect((await missed).call).toMatchObject({
+      id: (third.call as CallDTO).id,
+      status: 'MISSED',
+    });
+  }, 30_000);
 });

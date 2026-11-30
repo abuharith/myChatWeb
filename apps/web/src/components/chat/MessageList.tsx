@@ -13,6 +13,8 @@ import { MediaMessage } from './media/MediaMessage';
 
 function callLabel(call: NonNullable<MessageDTO['call']>): string {
   const noun = call.kind === 'VIDEO' ? 'Video call' : 'Audio call';
+  if (call.status === 'RINGING') return `${noun} · ringing`;
+  if (call.status === 'ACTIVE') return `${noun} · in progress`;
   if (call.status === 'MISSED') return `Missed ${noun.toLowerCase()}`;
   if (call.status === 'DECLINED') return `${noun} declined`;
   if (call.status === 'BUSY') return `${noun} · busy`;
