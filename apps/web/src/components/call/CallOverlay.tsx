@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useCallStore } from '../../store/call';
+import { peerName, useCallStore } from '../../store/call';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
@@ -153,10 +153,9 @@ export function CallOverlay() {
     );
   }
 
-  const name =
-    call?.participants.find((participant) => participant.userId !== call.initiatorId)?.displayName ??
-    call?.participants[0]?.displayName ??
-    'Call';
+  // Resolve against the local user: excluding the initiator showed the callee
+  // their own name.
+  const name = call ? peerName(call) : 'Call';
   const hasRemoteVideo = Boolean(remoteStream?.getVideoTracks().length);
   const isVideo = call?.kind === 'VIDEO';
 
