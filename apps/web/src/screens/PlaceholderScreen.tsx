@@ -12,20 +12,6 @@ interface Placeholder {
 }
 
 const CONTENT: Record<string, Placeholder> = {
-  calls: {
-    eyebrow: 'Chamber of voices',
-    title: 'Calls',
-    description:
-      'The summoning circle is being carved. One-to-one WebRTC and eight-seat group calls arrive in Phase 5.',
-    gem: 'violet',
-    phase: 'Phase 5',
-    details: [
-      'Ringing portal with accept, decline and busy states',
-      '1-to-1 peer-to-peer WebRTC with coturn fallback',
-      'LiveKit SFU rooms for up to eight titans',
-      'Screen sharing, active-speaker spotlight and call history',
-    ],
-  },
   status: {
     eyebrow: 'Fleeting visions',
     title: 'Status',
@@ -83,7 +69,7 @@ const CONTENT: Record<string, Placeholder> = {
 };
 
 export function PlaceholderScreen({ id }: { id: string }) {
-  const content = CONTENT[id] ?? CONTENT.calls;
+  const content = CONTENT[id];
   if (!content) return null;
 
   return (
