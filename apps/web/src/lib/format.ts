@@ -35,6 +35,7 @@ export function previewOf(body: string | null, type: string, senderIsMe: boolean
   if (type === 'IMAGE') return 'Photo';
   if (type === 'VIDEO') return 'Video';
   if (type === 'FILE') return 'File';
+  if (type === 'CALL') return 'Call';
   if (!body) return 'Message';
   return senderIsMe ? `You: ${body}` : body;
 }

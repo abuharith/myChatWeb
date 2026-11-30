@@ -16,9 +16,9 @@ import { env } from '../config/env';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
-import { emitCallEnded, hasLiveCallSockets } from '../lib/realtime';
+import { emitCallEnded, emitMessage, hasLiveCallSockets } from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
-import { callInclude, toCall, type CallRow } from './dto';
+import { callInclude, toCall, toMessage, type CallRow } from './dto';
 
 const TERMINAL: ReadonlyArray<string> = ['ENDED', 'MISSED', 'DECLINED', 'BUSY', 'FAILED'];
 const LIVE_PARTICIPANT_STATES = ['INVITED', 'RINGING', 'JOINED', 'DISCONNECTED'] as const;
@@ -123,7 +123,7 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
   const id = randomUUID();
   const scope = conversation.type === 'DIRECT' ? 'DIRECT' : 'GROUP';
   try {
-    const call = await callsRepo.create({
+    const { call, message } = await callsRepo.create({
       id,
       conversationId: conversation.id,
       initiatorId: userId,
@@ -133,6 +133,8 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
       ringExpiresAt: new Date(Date.now() + env.CALL_RING_TIMEOUT_SECONDS * 1000),
       calleeIds,
     });
+    // The CALL row is part of the chat timeline; announce it like any message.
+    emitMessage(conversation.id, toMessage(message, userId));
     return toCall(call);
   } catch (error) {
     // calls_conversation_live_key: a concurrent create won the race after the
@@ -450,16 +452,18 @@ export async function markDisconnected(
 }
 
 /** Restores a seat when the account reconnects inside the grace window. */
-async function restoreDisconnected(
+export async function restoreDisconnected(
   userId: string,
   callId: string,
-  state: 'RINGING' | 'JOINED',
 ): Promise<CallDTO | null> {
   const call = await callsRepo.findById(callId);
   if (!call || isTerminal(call.status)) return null;
   const participant = call.participants.find((row) => row.userId === userId);
   if (!participant || participant.state !== 'DISCONNECTED') return null;
 
+  // A callee who never answered goes back to ringing; everyone else was joined.
+  const state: 'RINGING' | 'JOINED' =
+    call.status === 'RINGING' && call.initiatorId !== userId ? 'RINGING' : 'JOINED';
   await prisma.callParticipant.update({
     where: { callId_userId: { callId, userId } },
     data: { state },
@@ -472,14 +476,12 @@ async function restoreDisconnected(
 export async function restoreDisconnectedForUser(userId: string): Promise<CallDTO[]> {
   const rows = await prisma.callParticipant.findMany({
     where: { userId, state: 'DISCONNECTED', call: { status: { in: ['RINGING', 'ACTIVE'] } } },
-    select: { callId: true, call: { select: { initiatorId: true, status: true } } },
+    select: { callId: true },
   });
 
   const calls: CallDTO[] = [];
   for (const row of rows) {
-    const state: 'RINGING' | 'JOINED' =
-      row.call.status === 'RINGING' && row.call.initiatorId !== userId ? 'RINGING' : 'JOINED';
-    const call = await restoreDisconnected(userId, row.callId, state);
+    const call = await restoreDisconnected(userId, row.callId);
     if (call) calls.push(call);
   }
   return calls;

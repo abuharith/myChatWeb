@@ -358,6 +358,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       deletedForEveryone: false,
       receipts: [],
       status: 'SENT',
+      call: null,
     };
 
     set((state) => ({

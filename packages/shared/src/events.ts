@@ -2,6 +2,7 @@ import type {
   CallDTO,
   CallEndReason,
   CallKind,
+  CallMessageSummary,
   CallScope,
   CallParticipantDTO,
   ConnectionQuality,
@@ -113,6 +114,8 @@ export interface MessageDTO {
   viewedAt: string | null;
   /** Convenience aggregate for own messages: the weakest recipient state. */
   status: 'SENT' | 'DELIVERED' | 'READ' | null;
+  /** Call context for `type: 'CALL'` timeline messages, null otherwise. */
+  call: CallMessageSummary | null;
 }
 
 export interface ConversationDTO {

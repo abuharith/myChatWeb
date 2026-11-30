@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../lib/prisma';
-import { callInclude } from '../services/dto';
+import { callInclude, messageInclude } from '../services/dto';
 
 export async function findById(id: string) {
   return prisma.call.findUnique({ where: { id }, include: callInclude });
@@ -79,7 +79,7 @@ export async function create(data: NewCall) {
           create: data.calleeIds.map((userId) => ({ userId, state: 'SENT' as const })),
         },
       },
-      select: { id: true, createdAt: true },
+      include: messageInclude,
     });
 
     await tx.conversation.update({
@@ -87,6 +87,6 @@ export async function create(data: NewCall) {
       data: { lastMessageAt: message.createdAt, lastMessageId: message.id },
     });
 
-    return call;
+    return { call, message };
   });
 }

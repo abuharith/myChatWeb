@@ -11,6 +11,20 @@ import { GemIcon } from '../ui/GemIcon';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
 
+function callLabel(call: NonNullable<MessageDTO['call']>): string {
+  const noun = call.kind === 'VIDEO' ? 'Video call' : 'Audio call';
+  if (call.status === 'MISSED') return `Missed ${noun.toLowerCase()}`;
+  if (call.status === 'DECLINED') return `${noun} declined`;
+  if (call.status === 'BUSY') return `${noun} · busy`;
+  if (call.status === 'FAILED') return `${noun} failed`;
+  if (call.durationSeconds !== null && call.durationSeconds > 0) {
+    const minutes = Math.floor(call.durationSeconds / 60);
+    const seconds = call.durationSeconds % 60;
+    return `${noun} · ${minutes > 0 ? `${minutes}m ` : ''}${seconds}s`;
+  }
+  return noun;
+}
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -134,6 +148,25 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
               >
                 {message.deletedForEveryone ? (
                   <span className="italic text-bone/45">This message was deleted</span>
+                ) : message.type === 'CALL' ? (
+                  <span className="flex items-center gap-2 text-bone/80">
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      aria-hidden
+                    >
+                      <path
+                        d="M6.5 3.5 9 4l1 4-2 1.5c.8 2.2 2.3 3.7 4.5 4.5L14 12l4 1 .5 2.5c.1.7-.4 1.5-1.2 1.5C9.9 17.9 4.1 12.1 3 7.2c-.1-.8.7-1.3 1.5-1.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    {message.call ? callLabel(message.call) : 'Call'}
+                  </span>
                 ) : (
                   <>
                     <MediaMessage

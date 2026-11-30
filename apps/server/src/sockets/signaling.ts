@@ -68,21 +68,31 @@ function cancelDisconnectTimer(callId: string, userId: string): void {
   disconnectTimers.delete(key);
 }
 
-function scheduleDisconnectEnd(callId: string, userId: string): void {
+function scheduleDisconnectEnd(io: SignalingServer, callId: string, userId: string): void {
   cancelDisconnectTimer(callId, userId);
   const timer = setTimeout(() => {
     disconnectTimers.delete(disconnectKey(callId, userId));
-    void callService
-      .endIfStillDisconnected(userId, callId)
-      .then((call) => {
-        if (call) publish(call, userId);
-      })
-      .catch((error) =>
-        logger.warn('call disconnect grace failed', {
-          callId,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    void (async () => {
+      // A reconnect can race the stale DISCONNECTED write: if a socket of this
+      // account is back in the call room, presence wins over the stored state.
+      const peers = await io.in(rooms.call(callId)).fetchSockets();
+      if (peers.some((peer) => peer.data.userId === userId)) {
+        const call = await callService.restoreDisconnected(userId, callId);
+        if (call) {
+          cancelDisconnectTimer(call.id, userId);
+          emitCallParticipant(call, userId);
+        }
+        return;
+      }
+
+      const call = await callService.endIfStillDisconnected(userId, callId);
+      if (call) publish(call, userId);
+    })().catch((error) =>
+      logger.warn('call disconnect grace failed', {
+        callId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   }, env.CALL_DISCONNECT_GRACE_SECONDS * 1000);
   if (typeof timer === 'object') timer.unref();
   disconnectTimers.set(disconnectKey(callId, userId), timer);
@@ -154,7 +164,7 @@ export function attachSignaling(io: SignalingServer): void {
           const updated = await callService.markDisconnected(userId, row.callId);
           if (!updated) continue;
           publish(updated, userId);
-          scheduleDisconnectEnd(row.callId, userId);
+          scheduleDisconnectEnd(io, row.callId, userId);
         }
       })().catch((error) =>
         logger.warn('call disconnect handling failed', {

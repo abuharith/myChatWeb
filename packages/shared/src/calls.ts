@@ -37,6 +37,15 @@ export type CallParticipantState =
 export type ConnectionQuality = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'UNKNOWN';
 export type CallTransport = 'P2P' | 'SFU';
 
+/** Call context carried by a CALL timeline message. */
+export interface CallMessageSummary {
+  id: string;
+  kind: CallKind;
+  status: CallStatus;
+  endReason: CallEndReason | null;
+  durationSeconds: number | null;
+}
+
 export interface CallParticipantDTO {
   userId: string;
   displayName: string;

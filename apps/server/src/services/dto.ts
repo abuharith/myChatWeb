@@ -31,6 +31,7 @@ export const messageInclude = {
   sender: { select: userSummarySelect },
   receipts: { select: { userId: true, state: true } },
   attachments: true,
+  call: { select: { id: true, kind: true, status: true, endReason: true, durationSeconds: true } },
 } satisfies Prisma.MessageInclude;
 
 export type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
@@ -158,6 +159,15 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
     viewOnce: row.viewOnce,
     viewedAt: row.viewedAt ? row.viewedAt.toISOString() : null,
     status: mine ? aggregateStatus(row.receipts, viewerId) : null,
+    call: row.call
+      ? {
+          id: row.call.id,
+          kind: row.call.kind as CallKind,
+          status: row.call.status as CallStatus,
+          endReason: row.call.endReason as CallEndReason | null,
+          durationSeconds: row.call.durationSeconds,
+        }
+      : null,
   };
 }
 

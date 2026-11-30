@@ -257,6 +257,28 @@ describe('calls service and routes', () => {
     expect(ended.body.data.call).toMatchObject({ status: 'MISSED', endReason: 'CANCELED' });
   });
 
+  it('returns the CALL timeline message with its call context', async () => {
+    const call = await createCall(userAId, { conversationId: convAB, kind: 'VIDEO' });
+
+    const page = await request(app)
+      .get(`/v1/conversations/${convAB}/messages`)
+      .set(auth(tokenA))
+      .expect(200);
+    const message = page.body.data.messages.find(
+      (row: { type: string; call: { id: string } | null }) =>
+        row.type === 'CALL' && row.call?.id === call.id,
+    );
+    expect(message).toBeDefined();
+    expect(message.call).toMatchObject({
+      kind: 'VIDEO',
+      status: 'RINGING',
+      endReason: null,
+      durationSeconds: null,
+    });
+
+    await request(app).post(`/v1/calls/${call.id}/end`).set(auth(tokenA)).expect(200);
+  });
+
   it('marks unanswered rings as missed after the ring window', async () => {
     const created = await request(app)
       .post('/v1/calls')

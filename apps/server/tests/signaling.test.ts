@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server as HttpServer } from 'node:http';
 import type { Socket } from 'socket.io-client';
-import type { CallAck, CallDTO, CallIncomingEvent, CallParticipantUpdate, RtcSignalEvent } from '@voidlink/shared';
+import type {
+  CallAck,
+  CallDTO,
+  CallIncomingEvent,
+  CallParticipantUpdate,
+  MessageDTO,
+  RtcSignalEvent,
+} from '@voidlink/shared';
 
 // The grace window is a real timer; keep it observable without slowing the suite.
 process.env.CALL_DISCONNECT_GRACE_SECONDS = '1';
@@ -57,8 +64,8 @@ function ack<T>(socket: Socket, event: string, payload: unknown, timeoutMs = 5_0
   });
 }
 
-async function connect(token: string): Promise<Socket> {
-  const socket = ioClient(`http://127.0.0.1:${port}/signaling`, {
+async function connect(token: string, namespace = 'signaling'): Promise<Socket> {
+  const socket = ioClient(`http://127.0.0.1:${port}/${namespace}`, {
     auth: { token },
     transports: ['websocket'],
     forceNew: true,
@@ -361,5 +368,25 @@ describe('/signaling namespace', () => {
     const endAck = await ack<CallAck>(socketA, 'call:end', { callId: call.id });
     expect(endAck.ok).toBe(true);
     expect(await ended).toMatchObject({ callId: call.id, reason: 'HANGUP' });
+  }, 30_000);
+
+  it('broadcasts the CALL timeline message to the conversation', async () => {
+    const chatA = await connect(tokenA, 'chat');
+    const chatB = await connect(tokenB, 'chat');
+    await sleep(200); // chat joins conversation rooms asynchronously on connect
+
+    const socketA = await connect(tokenA);
+    const toA = once<MessageDTO>(chatA, 'message:new');
+    const toB = once<MessageDTO>(chatB, 'message:new');
+
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+
+    const message = await toB;
+    expect(message).toMatchObject({ conversationId, type: 'CALL' });
+    expect(message.call).toMatchObject({ id: call.id, kind: 'AUDIO', status: 'RINGING' });
+    expect((await toA).id).toBe(message.id);
+
+    await ack<CallAck>(socketA, 'call:end', { callId: call.id });
   }, 30_000);
 });
