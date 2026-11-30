@@ -24,6 +24,7 @@ import {
 } from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
 import { callInclude, toCall, toMessage, type CallRow } from './dto';
+import { recordCallNotifications } from './notification.service';
 
 const TERMINAL: ReadonlyArray<string> = ['ENDED', 'MISSED', 'DECLINED', 'BUSY', 'FAILED'];
 const LIVE_PARTICIPANT_STATES = ['INVITED', 'RINGING', 'JOINED', 'DISCONNECTED'] as const;
@@ -95,6 +96,15 @@ async function close(
   ]);
 
   await announceCallMessage(callId);
+  // A miss or a refusal is what the Calls badge reports; a normal hang-up is not.
+  try {
+    await recordCallNotifications(toCall(updated));
+  } catch (error) {
+    logger.warn('call notification failed', {
+      callId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
   return updated;
 }
 
@@ -456,6 +466,14 @@ export async function sweepRingingCalls(now: Date = new Date()): Promise<CallDTO
   for (const call of calls) {
     emitCallEnded(call);
     await announceCallMessage(call.id);
+    try {
+      await recordCallNotifications(call);
+    } catch (error) {
+      logger.warn('call notification failed', {
+        callId: call.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
   return calls;
 }

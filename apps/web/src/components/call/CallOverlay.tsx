@@ -6,6 +6,7 @@ import { peerName, useCallStore } from '../../store/call';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
+import { IncomingCallBanner } from './IncomingCallBanner';
 
 function Video({
   stream,
@@ -150,34 +151,11 @@ export function CallOverlay() {
 
   if (phase === 'incoming' && incoming) {
     return (
-      <div className="fixed bottom-5 right-5 z-[75] w-[min(20rem,calc(100vw-2.5rem))]">
-        <div className="glass-heavy chamfer border border-[color:var(--hairline)] p-4 shadow-[var(--shadow-plate)]">
-          <p className="text-inscribed">Incoming {incoming.kind === 'VIDEO' ? 'video' : 'voice'} call</p>
-          <div className="mt-3 flex items-center gap-3">
-            <Avatar
-              name={incoming.from.displayName}
-              src={incoming.from.avatarUrl ?? undefined}
-              size="lg"
-              gem="violet"
-              presence="online"
-            />
-            <div className="min-w-0">
-              <p className="truncate font-display text-lg tracking-[0.05em] text-bone">
-                {incoming.from.displayName}
-              </p>
-              <p className="font-mono text-[0.62rem] text-bone/40">@{incoming.from.username}</p>
-            </div>
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Button variant="primary" size="sm" block onClick={() => void accept()}>
-              Accept
-            </Button>
-            <Button variant="danger" size="sm" block onClick={decline}>
-              Decline
-            </Button>
-          </div>
-        </div>
-      </div>
+      <IncomingCallBanner
+        incoming={incoming}
+        onAccept={() => void accept()}
+        onDecline={decline}
+      />
     );
   }
 

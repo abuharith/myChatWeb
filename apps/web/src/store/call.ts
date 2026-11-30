@@ -17,6 +17,7 @@ import type {
 } from '@voidlink/shared';
 import { api } from '../lib/api';
 import type { SignalingSocket } from '../lib/socket';
+import { useNotificationStore } from './notifications';
 
 export type CallPhase = 'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active' | 'ended';
 
@@ -578,6 +579,7 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
   localUserId = userId;
 
   nextSocket.on('call:incoming', onIncoming);
+  nextSocket.on('call:notification', (event) => useNotificationStore.getState().receive(event));
   nextSocket.on('call:participant', onParticipant);
   nextSocket.on('call:quality', onQuality);
   nextSocket.on('call:ended', onEnded);
@@ -596,6 +598,7 @@ export function resetCallSession(): void {
   dismissTimer = null;
   socket = null;
   localUserId = null;
+  useNotificationStore.getState().reset();
   useCallStore.setState({ ...initialState });
 }
 

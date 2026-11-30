@@ -9,6 +9,7 @@ import type {
   RtcIceCandidate,
   RtcSignalEvent,
 } from './calls';
+import type { CallNotificationDTO } from './notifications';
 import type { SendMessageInput } from './schemas';
 
 export type Presence = 'ONLINE' | 'AWAY' | 'DND' | 'OFFLINE';
@@ -249,6 +250,8 @@ export interface CallAck {
 
 export interface SignalingServerEvents {
   'call:incoming': (event: CallIncomingEvent) => void;
+  /** A missed or declined call recorded for this account, for the Calls badge. */
+  'call:notification': (event: CallNotificationDTO) => void;
   'rtc:signal': (event: RtcSignalEvent) => void;
   'call:participant': (update: CallParticipantUpdate) => void;
   'call:quality': (event: CallQualityEvent) => void;

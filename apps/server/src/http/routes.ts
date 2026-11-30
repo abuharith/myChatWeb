@@ -11,6 +11,7 @@ import * as usersController from './controllers/users.controller';
 import * as conversationController from './controllers/conversations.controller';
 import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
+import * as notificationsController from './controllers/notifications.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 const uploadLimiter = rateLimit({
@@ -98,6 +99,9 @@ export function buildRouter(): Router {
     authGuard,
     asyncHandler(callsController.leave),
   );
+
+  router.get('/notifications', authGuard, asyncHandler(notificationsController.list));
+  router.post('/notifications/read', authGuard, asyncHandler(notificationsController.markRead));
 
   return router;
 }

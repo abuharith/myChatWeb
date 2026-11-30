@@ -1,6 +1,7 @@
 import type { Namespace } from 'socket.io';
 import type {
   CallDTO,
+  CallNotificationDTO,
   ChatClientEvents,
   ChatServerEvents,
   ConversationDTO,
@@ -66,6 +67,11 @@ function callAudience(call: CallDTO) {
     target = target.to(rooms.user(participant.userId));
   }
   return target;
+}
+
+/** A missed-call notification only ever reaches the account it belongs to. */
+export function emitCallNotification(userId: string, notification: CallNotificationDTO) {
+  signalingServer?.to(rooms.user(userId)).emit('call:notification', notification);
 }
 
 /** Fans one participant's state change out to the call and every member's tabs. */

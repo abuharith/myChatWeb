@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '../../lib/cn';
+import { badgeLabel } from '../../lib/unread';
 import { useEffectiveReducedMotion } from '../../store/ui';
 import { GemIcon } from '../ui/GemIcon';
 import type { GemTone } from '../../lib/gems';
@@ -102,13 +103,17 @@ export interface GemDockProps {
   activeId?: string;
   onSelect?: (id: string) => void;
   className?: string;
+  /** Unread counts keyed by dock item; only `calls` shows one today. */
+  badges?: Record<string, number>;
+  /** A call is ringing somewhere in the app. */
+  ringing?: boolean;
 }
 
 /**
  * Six gems set in gold sockets. Vertical on desktop, thumb-friendly bar on mobile.
  * Roving focus with arrow keys; `aria-current` marks the active gem.
  */
-export function GemDock({ activeId, onSelect, className }: GemDockProps) {
+export function GemDock({ activeId, onSelect, className, badges, ringing }: GemDockProps) {
   const [internal, setInternal] = useState('chats');
   const active = activeId ?? internal;
   const reducedMotion = useEffectiveReducedMotion();
@@ -149,6 +154,8 @@ export function GemDock({ activeId, onSelect, className }: GemDockProps) {
       <div className="glass-heavy chamfer-lg flex flex-row items-center gap-1.5 px-2 py-2 md:flex-col md:gap-2 md:px-2 md:py-3">
         {DOCK_ITEMS.map((item, index) => {
           const isActive = item.id === active;
+          const badge = badgeLabel(badges?.[item.id] ?? 0);
+          const isRinging = Boolean(ringing && item.id === 'calls');
           return (
             <button
               key={item.id}
@@ -157,7 +164,11 @@ export function GemDock({ activeId, onSelect, className }: GemDockProps) {
               }}
               type="button"
               title={item.label}
-              aria-label={item.label}
+              aria-label={cn(
+                item.label,
+                badge && `${badges?.[item.id]} unread`,
+                isRinging && 'incoming call',
+              )}
               aria-current={isActive ? 'page' : undefined}
               tabIndex={isActive ? 0 : -1}
               onClick={() => select(item.id)}
@@ -193,6 +204,22 @@ export function GemDock({ activeId, onSelect, className }: GemDockProps) {
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <GemIcon gem={item.gem} size={26} active={isActive} className="opacity-40" />
               </span>
+
+              {badge ? (
+                <span
+                  aria-hidden
+                  className="absolute -right-0.5 -top-0.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-[color:var(--gem-crimson)] px-1 font-mono text-[0.55rem] leading-none text-[#0b0710]"
+                >
+                  {badge}
+                </span>
+              ) : null}
+
+              {isRinging ? (
+                <span
+                  aria-hidden
+                  className="absolute -left-0.5 -top-0.5 z-10 h-2 w-2 animate-pulse rounded-full bg-[color:var(--gem-emerald)]"
+                />
+              ) : null}
 
               {isActive && !reducedMotion
                 ? [0, 1, 2].map((particle) => (

@@ -8,6 +8,7 @@ import { cn } from '../lib/cn';
 import { formatDay, formatTime } from '../lib/format';
 import { useAuthStore } from '../store/auth';
 import { useCallStore } from '../store/call';
+import { useNotificationStore } from '../store/notifications';
 
 const PAGE_SIZE = 30;
 
@@ -58,6 +59,8 @@ export function CallsScreen() {
   const phase = useCallStore((state) => state.phase);
   const startCall = useCallStore((state) => state.start);
   const dismissCall = useCallStore((state) => state.dismiss);
+  const unreadCalls = useNotificationStore((state) => state.unreadCount);
+  const markCallsRead = useNotificationStore((state) => state.markAllRead);
   const [calls, setCalls] = useState<CallDTO[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -86,6 +89,12 @@ export function CallsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Opening Calls is reading them; a miss that lands while this tab is open is
+  // cleared too, since its row is already on screen.
+  useEffect(() => {
+    if (unreadCalls > 0) void markCallsRead();
+  }, [unreadCalls, markCallsRead]);
 
   // A finished call belongs in the ledger right away, including one redialed
   // from this screen; reload once the ended screen appears.
