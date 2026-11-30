@@ -14,7 +14,7 @@ import type {
 } from '@voidlink/shared';
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
-import { registerRealtime } from '../lib/realtime';
+import { registerRealtime, registerSignaling } from '../lib/realtime';
 import { attachChat } from './chat';
 import { attachPresence } from './presence';
 import { attachSignaling } from './signaling';
@@ -66,6 +66,7 @@ export function createSocketServers(httpServer: HttpServer) {
   attachPresence(presence);
   attachSignaling(signaling);
   registerRealtime(chat, presence);
+  registerSignaling(signaling);
 
   return { io, chat, presence, signaling };
 }

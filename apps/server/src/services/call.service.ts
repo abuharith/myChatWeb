@@ -16,6 +16,7 @@ import { env } from '../config/env';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
+import { emitCallEnded } from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
 import { callInclude, toCall, type CallRow } from './dto';
 
@@ -387,13 +388,16 @@ export async function assertRelayAllowed(
   }
 }
 
-/** Marks calls whose ring window elapsed without an answer. */
-export async function sweepRingingCalls(now: Date = new Date()): Promise<number> {
+/**
+ * Marks calls whose ring window elapsed without an answer and announces them, so
+ * the caller's overlay closes instead of ringing forever.
+ */
+export async function sweepRingingCalls(now: Date = new Date()): Promise<CallDTO[]> {
   const expired = await prisma.call.findMany({
     where: { status: 'RINGING', ringExpiresAt: { lte: now } },
     select: { id: true },
   });
-  if (expired.length === 0) return 0;
+  if (expired.length === 0) return [];
 
   const ids = expired.map((row) => row.id);
   await prisma.$transaction([
@@ -407,7 +411,103 @@ export async function sweepRingingCalls(now: Date = new Date()): Promise<number>
     }),
   ]);
 
-  return ids.length;
+  const rows = await prisma.call.findMany({
+    where: { id: { in: ids }, status: 'MISSED' },
+    include: callInclude,
+  });
+  const calls = rows.map(toCall);
+  for (const call of calls) emitCallEnded(call);
+  return calls;
+}
+
+const DISCONNECTABLE_STATES = ['INVITED', 'RINGING', 'JOINED'] as const;
+
+/**
+ * Records a dropped socket without closing the call: the participant keeps its
+ * seat until the grace window runs out, so a refresh or a short outage recovers.
+ */
+export async function markDisconnected(
+  userId: string,
+  callId: string,
+): Promise<CallDTO | null> {
+  const call = await callsRepo.findById(callId);
+  if (!call || isTerminal(call.status)) return null;
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant) return null;
+  if (!(DISCONNECTABLE_STATES as readonly string[]).includes(participant.state)) return null;
+
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId, userId } },
+    data: { state: 'DISCONNECTED' },
+  });
+  const refreshed = await callsRepo.findById(callId);
+  return refreshed ? toCall(refreshed) : null;
+}
+
+/** Restores a seat when the account reconnects inside the grace window. */
+async function restoreDisconnected(
+  userId: string,
+  callId: string,
+  state: 'RINGING' | 'JOINED',
+): Promise<CallDTO | null> {
+  const call = await callsRepo.findById(callId);
+  if (!call || isTerminal(call.status)) return null;
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant || participant.state !== 'DISCONNECTED') return null;
+
+  await prisma.callParticipant.update({
+    where: { callId_userId: { callId, userId } },
+    data: { state },
+  });
+  const refreshed = await callsRepo.findById(callId);
+  return refreshed ? toCall(refreshed) : null;
+}
+
+/** Restores every live call this account was dropped from; returns their DTOs. */
+export async function restoreDisconnectedForUser(userId: string): Promise<CallDTO[]> {
+  const rows = await prisma.callParticipant.findMany({
+    where: { userId, state: 'DISCONNECTED', call: { status: { in: ['RINGING', 'ACTIVE'] } } },
+    select: { callId: true, call: { select: { initiatorId: true, status: true } } },
+  });
+
+  const calls: CallDTO[] = [];
+  for (const row of rows) {
+    const state: 'RINGING' | 'JOINED' =
+      row.call.status === 'RINGING' && row.call.initiatorId !== userId ? 'RINGING' : 'JOINED';
+    const call = await restoreDisconnected(userId, row.callId, state);
+    if (call) calls.push(call);
+  }
+  return calls;
+}
+
+/** Grace elapsed with the seat still dropped: leave, which closes a direct call. */
+export async function endIfStillDisconnected(
+  userId: string,
+  callId: string,
+): Promise<CallDTO | null> {
+  const call = await callsRepo.findById(callId);
+  if (!call || isTerminal(call.status)) return null;
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant || participant.state !== 'DISCONNECTED') return null;
+  return leave(userId, callId);
+}
+
+/**
+ * A restart drops every socket and in-memory grace timer, so calls still marked
+ * live at boot are orphans. Left alone they hold the conversation's live-call
+ * slot forever through the partial unique index. This assumes one API process;
+ * with several instances, run the reaper only for calls older than the boot.
+ */
+export async function reapInterruptedCalls(now: Date = new Date()): Promise<number> {
+  const rows = await prisma.call.findMany({
+    where: { status: { in: ['RINGING', 'ACTIVE'] } },
+    select: { id: true, status: true },
+  });
+
+  for (const row of rows) {
+    await close(row.id, row.status === 'RINGING' ? 'MISSED' : 'ENDED', 'NETWORK', null, now);
+  }
+  return rows.length;
 }
 
 let ringTimer: NodeJS.Timeout | null = null;

@@ -1,4 +1,5 @@
 import type { Namespace } from 'socket.io';
+import { env } from '../config/env';
 import {
   callActionSchema,
   callMediaSchema,
@@ -16,7 +17,7 @@ import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { SlidingWindowLimiter } from '../lib/rate-limiter';
-import { rooms } from '../lib/realtime';
+import { emitCallEnded, emitCallParticipant, rooms } from '../lib/realtime';
 import * as callService from '../services/call.service';
 import { toUserSummary, userSummarySelect } from '../services/dto';
 import { authenticateSocket } from './auth';
@@ -45,39 +46,46 @@ function fail(socket: { data: SocketData }, event: string, error: unknown) {
   });
 }
 
-/**
- * Call events reach every participant's tabs (they may not have joined the
- * call room before answering) as well as the call room itself. Socket.IO
- * unions the rooms and delivers once per socket.
- */
-function callAudience(io: SignalingServer, call: CallDTO) {
-  let target = io.to(rooms.call(call.id));
-  for (const participant of call.participants) {
-    target = target.to(rooms.user(participant.userId));
-  }
-  return target;
+function publish(call: CallDTO, changedUserId?: string) {
+  if (changedUserId) emitCallParticipant(call, changedUserId);
+
+  if (TERMINAL.includes(call.status)) emitCallEnded(call);
 }
 
-function publish(io: SignalingServer, call: CallDTO, changedUserId?: string) {
-  if (changedUserId) {
-    const participant = call.participants.find((row) => row.userId === changedUserId);
-    if (participant) {
-      callAudience(io, call).emit('call:participant', {
-        callId: call.id,
-        participant,
-      });
-    }
-  }
+/**
+ * A dropped tab keeps its seat for CALL_DISCONNECT_GRACE_SECONDS so a refresh or
+ * a flaky network does not kill a healthy call. Only when the grace window
+ * elapses without the participant coming back is the call ended.
+ */
+const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  if (TERMINAL.includes(call.status)) {
-    callAudience(io, call).emit('call:ended', {
-      callId: call.id,
-      reason: call.endReason ?? 'HANGUP',
-      durationSeconds: call.durationSeconds,
-    });
-    // The room only exists for this call; free the sockets for the next one.
-    io.socketsLeave(rooms.call(call.id));
-  }
+const disconnectKey = (callId: string, userId: string) => `${callId}:${userId}`;
+
+function cancelDisconnectTimer(callId: string, userId: string): void {
+  const key = disconnectKey(callId, userId);
+  const timer = disconnectTimers.get(key);
+  if (timer) clearTimeout(timer);
+  disconnectTimers.delete(key);
+}
+
+function scheduleDisconnectEnd(callId: string, userId: string): void {
+  cancelDisconnectTimer(callId, userId);
+  const timer = setTimeout(() => {
+    disconnectTimers.delete(disconnectKey(callId, userId));
+    void callService
+      .endIfStillDisconnected(userId, callId)
+      .then((call) => {
+        if (call) publish(call, userId);
+      })
+      .catch((error) =>
+        logger.warn('call disconnect grace failed', {
+          callId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+  }, env.CALL_DISCONNECT_GRACE_SECONDS * 1000);
+  if (typeof timer === 'object') timer.unref();
+  disconnectTimers.set(disconnectKey(callId, userId), timer);
 }
 
 async function loadHandshakeUser(userId: string) {
@@ -106,6 +114,55 @@ export function attachSignaling(io: SignalingServer): void {
         for (const row of rows) void socket.join(rooms.call(row.callId));
       })
       .catch((error) => logger.warn('call room join failed', { error: String(error) }));
+
+    // Coming back inside the grace window undoes the DISCONNECTED state, so a
+    // refresh or a brief network drop never ends a call the user is still on.
+    void callService
+      .restoreDisconnectedForUser(userId)
+      .then((calls) => {
+        for (const call of calls) {
+          cancelDisconnectTimer(call.id, userId);
+          emitCallParticipant(call, userId);
+        }
+      })
+      .catch((error) => logger.warn('call restore failed', { error: String(error) }));
+
+    socket.on('disconnecting', () => {
+      void (async () => {
+        const rows = await prisma.callParticipant.findMany({
+          where: {
+            userId,
+            state: { in: ['INVITED', 'RINGING', 'JOINED'] },
+            call: { status: { in: ['RINGING', 'ACTIVE'] } },
+          },
+          select: { callId: true, state: true },
+        });
+        const otherTabs = (await io.in(rooms.user(userId)).fetchSockets()).filter(
+          (peer) => peer.id !== socket.id,
+        );
+
+        for (const row of rows) {
+          // Another tab of the same account holds the seat: in the call room for
+          // a joined participant, or anywhere at all while the call rings.
+          const stillSeated = otherTabs.some(
+            (peer) =>
+              peer.data.userId === userId &&
+              (row.state !== 'JOINED' || peer.rooms.has(rooms.call(row.callId))),
+          );
+          if (stillSeated) continue;
+
+          const updated = await callService.markDisconnected(userId, row.callId);
+          if (!updated) continue;
+          publish(updated, userId);
+          scheduleDisconnectEnd(row.callId, userId);
+        }
+      })().catch((error) =>
+        logger.warn('call disconnect handling failed', {
+          userId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    });
 
     socket.on('call:invite', async (input, ack) => {
       try {
@@ -170,7 +227,7 @@ export function attachSignaling(io: SignalingServer): void {
           call = await callService.end(userId, callId);
         }
 
-        publish(io, call, userId);
+        publish(call, userId);
         ack?.({ ok: true, call });
       } catch (error) {
         fail(socket, event, error);
@@ -187,6 +244,7 @@ export function attachSignaling(io: SignalingServer): void {
       const parsed = callActionSchema.safeParse(input);
       if (!parsed.success) return;
       try {
+        cancelDisconnectTimer(parsed.data.callId, userId);
         const { call } = await callService.get(userId, parsed.data.callId);
         await socket.join(rooms.call(call.id));
       } catch (error) {
@@ -227,7 +285,7 @@ export function attachSignaling(io: SignalingServer): void {
         const parsed = callMediaSchema.safeParse(input);
         if (!parsed.success) return;
         const call = await callService.setMedia(userId, parsed.data);
-        publish(io, call, userId);
+        publish(call, userId);
       } catch (error) {
         fail(socket, 'call:media', error);
       }
@@ -238,7 +296,7 @@ export function attachSignaling(io: SignalingServer): void {
         const parsed = callQualitySchema.safeParse(input);
         if (!parsed.success) return;
         const call = await callService.setQuality(userId, parsed.data);
-        publish(io, call, userId);
+        publish(call, userId);
         io.to(rooms.call(call.id)).emit('call:quality', {
           callId: call.id,
           userId,

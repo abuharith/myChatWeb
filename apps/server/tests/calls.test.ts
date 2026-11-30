@@ -11,7 +11,8 @@ process.env.STUN_URLS = 'stun:127.0.0.1:3478';
 const { default: request } = await import('supertest');
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
-const { decline, sweepRingingCalls } = await import('../src/services/call.service');
+const { accept, create: createCall, decline, reapInterruptedCalls, sweepRingingCalls } =
+  await import('../src/services/call.service');
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
@@ -260,7 +261,7 @@ describe('calls service and routes', () => {
     });
 
     const swept = await sweepRingingCalls();
-    expect(swept).toBeGreaterThanOrEqual(1);
+    expect(swept.map((call) => call.id)).toContain(callId);
 
     const missed = await request(app)
       .get(`/v1/calls/${callId}`)
@@ -270,6 +271,25 @@ describe('calls service and routes', () => {
       status: 'MISSED',
       endReason: 'TIMEOUT',
     });
+  });
+
+  it('reaps calls left over from a restart', async () => {
+    // Seed through the service: the REST invite route is rate limited per suite run.
+    const ringing = await createCall(userAId, { conversationId: convAB, kind: 'AUDIO' });
+    const active = await createCall(userBId, { conversationId: convABC, kind: 'VIDEO' });
+    await accept(userCId, active.id);
+
+    const reaped = await reapInterruptedCalls();
+    expect(reaped).toBeGreaterThanOrEqual(2);
+
+    const ringingRow = await prisma.call.findUniqueOrThrow({
+      where: { id: ringing.id },
+    });
+    expect(ringingRow).toMatchObject({ status: 'MISSED', endReason: 'NETWORK' });
+
+    const activeRow = await prisma.call.findUniqueOrThrow({ where: { id: active.id } });
+    expect(activeRow).toMatchObject({ status: 'ENDED', endReason: 'NETWORK' });
+    expect(activeRow.durationSeconds).toBeTypeOf('number');
   });
 
   it('reports group calls as SFU and refuses a token when LiveKit is unset', async () => {

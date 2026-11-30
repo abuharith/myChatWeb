@@ -4,12 +4,16 @@ import type { Server as HttpServer } from 'node:http';
 import type { Socket } from 'socket.io-client';
 import type { CallAck, CallDTO, CallIncomingEvent, CallParticipantUpdate, RtcSignalEvent } from '@voidlink/shared';
 
+// The grace window is a real timer; keep it observable without slowing the suite.
+process.env.CALL_DISCONNECT_GRACE_SECONDS = '1';
+
 const { default: request } = await import('supertest');
 const { createServer } = await import('node:http');
 const { io: ioClient } = await import('socket.io-client');
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
 const { createSocketServers } = await import('../src/sockets');
+const { sweepRingingCalls } = await import('../src/services/call.service');
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
@@ -69,6 +73,28 @@ async function connect(token: string): Promise<Socket> {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits for a specific participant transition, ignoring earlier ones on the same socket. */
+function waitForParticipant(
+  socket: Socket,
+  callId: string,
+  state: string,
+  timeoutMs = 5_000,
+): Promise<CallParticipantUpdate> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off('call:participant', handler);
+      reject(new Error(`timed out waiting for participant ${state}`));
+    }, timeoutMs);
+    const handler = (update: CallParticipantUpdate) => {
+      if (update.callId !== callId || update.participant.state !== state) return;
+      clearTimeout(timer);
+      socket.off('call:participant', handler);
+      resolve(update);
+    };
+    socket.on('call:participant', handler);
+  });
+}
 
 describe('/signaling namespace', () => {
   beforeAll(async () => {
@@ -226,5 +252,95 @@ describe('/signaling namespace', () => {
     expect(declined.ok).toBe(true);
     expect(declined.call).toMatchObject({ status: 'DECLINED', endReason: 'DECLINED' });
     expect(await ended).toMatchObject({ callId: call.id, reason: 'DECLINED' });
+  }, 30_000);
+
+  it('publishes call:ended when the ring window expires', async () => {
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const incoming = once<CallIncomingEvent>(socketB, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+    await incoming;
+
+    const endedA = once<{ callId: string; reason: string }>(socketA, 'call:ended');
+    const endedB = once<{ callId: string; reason: string }>(socketB, 'call:ended');
+
+    // Backdate the ring so the sweep closes it without waiting for the interval.
+    await prisma.call.update({
+      where: { id: call.id },
+      data: { ringExpiresAt: new Date(Date.now() - 1_000) },
+    });
+
+    const swept = await sweepRingingCalls();
+    expect(swept.map((row) => row.id)).toContain(call.id);
+    expect(await endedA).toMatchObject({ callId: call.id, reason: 'TIMEOUT' });
+    expect(await endedB).toMatchObject({ callId: call.id, reason: 'TIMEOUT' });
+
+    const row = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(row).toMatchObject({ status: 'MISSED', endReason: 'TIMEOUT' });
+  }, 30_000);
+
+  it('marks a dropped participant DISCONNECTED and ends the call after the grace window', async () => {
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const incoming = once<CallIncomingEvent>(socketB, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+    await incoming;
+    const accepted = await ack<CallAck>(socketB, 'call:accept', { callId: call.id });
+    expect(accepted.call).toMatchObject({ status: 'ACTIVE' });
+
+    const dropped = waitForParticipant(socketA, call.id, 'DISCONNECTED');
+    const ended = once<{ callId: string; reason: string; durationSeconds: number | null }>(
+      socketA,
+      'call:ended',
+      8_000,
+    );
+    socketB.disconnect();
+
+    expect((await dropped).participant.state).toBe('DISCONNECTED');
+    expect(await ended).toMatchObject({ callId: call.id, reason: 'HANGUP' });
+
+    const row = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(row.status).toBe('ENDED');
+  }, 30_000);
+
+  it('keeps the call alive when the participant reconnects inside the grace window', async () => {
+    const socketA = await connect(tokenA);
+    const socketB = await connect(tokenB);
+
+    const incoming = once<CallIncomingEvent>(socketB, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+    await incoming;
+    await ack<CallAck>(socketB, 'call:accept', { callId: call.id });
+
+    let endedCount = 0;
+    const countEnded = () => {
+      endedCount += 1;
+    };
+    socketA.on('call:ended', countEnded);
+
+    const dropped = waitForParticipant(socketA, call.id, 'DISCONNECTED');
+    socketB.disconnect();
+    expect((await dropped).participant.state).toBe('DISCONNECTED');
+
+    const restored = waitForParticipant(socketA, call.id, 'JOINED');
+    await connect(tokenB);
+    expect((await restored).participant.state).toBe('JOINED');
+
+    // Wait out the grace window: the timer must not fire for a restored seat.
+    await sleep(1_800);
+    expect(endedCount).toBe(0);
+    const row = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(row.status).toBe('ACTIVE');
+
+    socketA.off('call:ended', countEnded);
+    const ended = once<{ callId: string; reason: string }>(socketA, 'call:ended');
+    const endAck = await ack<CallAck>(socketA, 'call:end', { callId: call.id });
+    expect(endAck.ok).toBe(true);
+    expect(await ended).toMatchObject({ callId: call.id, reason: 'HANGUP' });
   }, 30_000);
 });

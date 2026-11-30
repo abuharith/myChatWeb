@@ -1,5 +1,6 @@
 import type { Namespace } from 'socket.io';
 import type {
+  CallDTO,
   ChatClientEvents,
   ChatServerEvents,
   ConversationDTO,
@@ -9,6 +10,8 @@ import type {
   PresenceServerEvents,
   PresenceUpdate,
   ReceiptUpdate,
+  SignalingClientEvents,
+  SignalingServerEvents,
   SocketData,
   TypingUpdate,
 } from '@voidlink/shared';
@@ -25,13 +28,24 @@ type PresenceServer = Namespace<
   Record<string, never>,
   SocketData
 >;
+type SignalingServer = Namespace<
+  SignalingClientEvents,
+  SignalingServerEvents,
+  Record<string, never>,
+  SocketData
+>;
 
 let chatServer: ChatServer | null = null;
 let presenceServer: PresenceServer | null = null;
+let signalingServer: SignalingServer | null = null;
 
 export function registerRealtime(chat: ChatServer, presence: PresenceServer) {
   chatServer = chat;
   presenceServer = presence;
+}
+
+export function registerSignaling(signaling: SignalingServer) {
+  signalingServer = signaling;
 }
 
 export const rooms = {
@@ -39,6 +53,40 @@ export const rooms = {
   user: (userId: string) => `user:${userId}`,
   call: (callId: string) => `call:${callId}`,
 };
+
+/**
+ * Call events reach every participant's tabs (they may not have joined the call
+ * room before answering) as well as the call room itself. Socket.IO unions the
+ * rooms and delivers once per socket.
+ */
+function callAudience(call: CallDTO) {
+  if (!signalingServer) return null;
+  let target = signalingServer.to(rooms.call(call.id));
+  for (const participant of call.participants) {
+    target = target.to(rooms.user(participant.userId));
+  }
+  return target;
+}
+
+/** Fans one participant's state change out to the call and every member's tabs. */
+export function emitCallParticipant(call: CallDTO, userId: string) {
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant) return;
+  callAudience(call)?.emit('call:participant', { callId: call.id, participant });
+}
+
+/**
+ * Announces a finished call and releases its room. Background jobs (ring sweep,
+ * disconnect grace, boot reaper) use this so a client never keeps a dead call.
+ */
+export function emitCallEnded(call: CallDTO) {
+  callAudience(call)?.emit('call:ended', {
+    callId: call.id,
+    reason: call.endReason ?? 'HANGUP',
+    durationSeconds: call.durationSeconds,
+  });
+  signalingServer?.socketsLeave(rooms.call(call.id));
+}
 
 /** Best-effort fan-out: REST writes still succeed when no socket server is attached (tests). */
 export function emitMessage(conversationId: string, message: MessageDTO) {

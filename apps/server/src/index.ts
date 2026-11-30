@@ -6,12 +6,24 @@ import { prisma } from './lib/prisma';
 import { ensureBucket } from './lib/storage';
 import { createSocketServers } from './sockets';
 import { startMediaSweep } from './services/media-lifecycle.service';
-import { startCallSweep } from './services/call.service';
+import { reapInterruptedCalls, startCallSweep } from './services/call.service';
 
 const app = createApp();
 const httpServer = createServer(app);
 createSocketServers(httpServer);
-startCallSweep();
+
+// Calls cannot outlive the process that rang them: close orphans before clients
+// reconnect and find a dead call holding their conversation.
+void reapInterruptedCalls()
+  .then((count) => {
+    if (count > 0) logger.info('closed calls interrupted by a restart', { count });
+  })
+  .catch((error) =>
+    logger.warn('call reaper failed', {
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  )
+  .finally(() => startCallSweep());
 
 const storageReady = env.S3_EMBEDDED
   ? import('./lib/embedded-s3').then((module) => module.startEmbeddedS3()).then(() => ensureBucket())
