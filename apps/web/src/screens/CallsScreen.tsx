@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CallDTO, CallHistoryPage } from '@voidlink/shared';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDay, formatTime } from '../lib/format';
 import { useAuthStore } from '../store/auth';
+import { useCallStore } from '../store/call';
 
 const PAGE_SIZE = 30;
 
@@ -26,9 +27,9 @@ function durationOf(seconds: number | null): string | null {
   return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
 }
 
-function KindIcon({ kind }: { kind: CallDTO['kind'] }) {
+function KindIcon({ kind, size = 11 }: { kind: CallDTO['kind']; size?: number }) {
   return (
-    <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       {kind === 'VIDEO' ? (
         <path
           d="M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3"
@@ -54,6 +55,9 @@ function KindIcon({ kind }: { kind: CallDTO['kind'] }) {
 
 export function CallsScreen() {
   const me = useAuthStore((state) => state.user);
+  const phase = useCallStore((state) => state.phase);
+  const startCall = useCallStore((state) => state.start);
+  const dismissCall = useCallStore((state) => state.dismiss);
   const [calls, setCalls] = useState<CallDTO[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -82,6 +86,14 @@ export function CallsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A finished call belongs in the ledger right away, including one redialed
+  // from this screen; reload once the ended screen appears.
+  const previousPhase = useRef(phase);
+  useEffect(() => {
+    if (previousPhase.current !== phase && phase === 'ended') void load();
+    previousPhase.current = phase;
+  }, [phase, load]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -148,49 +160,84 @@ export function CallsScreen() {
               const outcome = outcomeOf(call, me?.id);
               const duration = durationOf(call.durationSeconds);
               const missed = call.status === 'MISSED';
+              const busy = phase !== 'idle' && phase !== 'ended';
+              const group = call.scope === 'GROUP';
+              const callable = !group && !busy;
+              const unavailableReason = group
+                ? 'Group calls are not available in this client yet'
+                : busy
+                  ? 'Finish the current call first'
+                  : null;
+              const kindLabel = call.kind === 'VIDEO' ? 'video' : 'audio';
 
               return (
-                <li
-                  key={call.id}
-                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.02] sm:px-5"
-                >
-                  <div className="relative shrink-0">
-                    <Avatar
-                      name={name}
-                      src={peer?.avatarUrl ?? undefined}
-                      size="md"
-                      gem={outgoing ? 'amber' : 'azure'}
-                    />
+                <li key={call.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!callable) return;
+                      if (phase === 'ended') dismissCall();
+                      void startCall(call.conversationId, call.kind);
+                    }}
+                    aria-disabled={!callable}
+                    title={unavailableReason ?? undefined}
+                    aria-label={
+                      unavailableReason
+                        ? `${name}, ${kindLabel} call: ${unavailableReason}`
+                        : `Call back ${name}, ${kindLabel} call, ${outcome}`
+                    }
+                    className={cn(
+                      'group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors sm:px-5',
+                      callable ? 'hover:bg-white/[0.03]' : 'cursor-not-allowed opacity-50',
+                    )}
+                  >
+                    <div className="relative shrink-0">
+                      <Avatar
+                        name={name}
+                        src={peer?.avatarUrl ?? undefined}
+                        size="md"
+                        gem={outgoing ? 'amber' : 'azure'}
+                      />
+                      <span
+                        className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-[#0b0710] text-bone/55"
+                        role="img"
+                        aria-label={call.kind === 'VIDEO' ? 'Video call' : 'Audio call'}
+                      >
+                        <KindIcon kind={call.kind} />
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-bone/85">{name}</p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-bone/40">
+                        <span className={cn(missed && 'text-[color:var(--ember)]')}>
+                          {outcome}
+                        </span>
+                        {duration ? (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span>{duration}</span>
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono text-[0.6rem] text-bone/30">
+                        {formatTime(call.startedAt)}
+                      </p>
+                      <p className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/25">
+                        {formatDay(call.startedAt)}
+                      </p>
+                    </div>
+
                     <span
-                      className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-[#0b0710] text-bone/55"
-                      role="img"
-                      aria-label={call.kind === 'VIDEO' ? 'Video call' : 'Audio call'}
+                      aria-hidden
+                      className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/55 transition-colors group-hover:border-[color:var(--titan-gold-500)] group-hover:text-[color:var(--titan-gold-300)]"
                     >
-                      <KindIcon kind={call.kind} />
+                      <KindIcon kind={call.kind} size={14} />
                     </span>
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-bone/85">{name}</p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-bone/40">
-                      <span className={cn(missed && 'text-[color:var(--ember)]')}>{outcome}</span>
-                      {duration ? (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span>{duration}</span>
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-[0.6rem] text-bone/30">
-                      {formatTime(call.startedAt)}
-                    </p>
-                    <p className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/25">
-                      {formatDay(call.startedAt)}
-                    </p>
-                  </div>
+                  </button>
                 </li>
               );
             })}
