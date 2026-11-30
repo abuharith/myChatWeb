@@ -210,7 +210,14 @@ export function decline(userId: string, callId: string): Promise<CallDTO> {
   return reject(userId, callId, 'DECLINED');
 }
 
-export function busy(userId: string, callId: string): Promise<CallDTO> {
+export async function busy(userId: string, callId: string): Promise<CallDTO> {
+  const { call, participant } = await loadCallForUser(callId, userId);
+  if (isTerminal(call.status)) return toCall(call);
+
+  // Every tab of the callee rings, so the one that answered owns the call. A
+  // busy from another tab of the same joined participant must not end it.
+  if (participant.state === 'JOINED') return toCall(call);
+
   return reject(userId, callId, 'BUSY');
 }
 

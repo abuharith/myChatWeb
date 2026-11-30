@@ -370,6 +370,44 @@ describe('/signaling namespace', () => {
     expect(await ended).toMatchObject({ callId: call.id, reason: 'HANGUP' });
   }, 30_000);
 
+  it('ignores call:busy from a second tab of the callee who already joined', async () => {
+    const socketA = await connect(tokenA);
+    const tab1 = await connect(tokenB);
+    const tab2 = await connect(tokenB);
+
+    const incoming1 = once<CallIncomingEvent>(tab1, 'call:incoming');
+    const incoming2 = once<CallIncomingEvent>(tab2, 'call:incoming');
+    const invited = await ack<CallAck>(socketA, 'call:invite', { conversationId, kind: 'AUDIO' });
+    const call = invited.call as CallDTO;
+    await Promise.all([incoming1, incoming2]);
+
+    const accepted = await ack<CallAck>(tab1, 'call:accept', { callId: call.id });
+    expect(accepted.call).toMatchObject({ status: 'ACTIVE' });
+
+    let endedCount = 0;
+    const countEnded = () => {
+      endedCount += 1;
+    };
+    socketA.on('call:ended', countEnded);
+
+    const busy = await ack<CallAck>(tab2, 'call:busy', { callId: call.id });
+    expect(busy.ok).toBe(true);
+    expect(busy.call).toMatchObject({ status: 'ACTIVE' });
+    expect(
+      busy.call?.participants.find((row) => row.userId !== call.initiatorId)?.state,
+    ).toBe('JOINED');
+
+    await sleep(200);
+    expect(endedCount).toBe(0);
+    const row = await prisma.call.findUniqueOrThrow({ where: { id: call.id } });
+    expect(row.status).toBe('ACTIVE');
+
+    socketA.off('call:ended', countEnded);
+    const ended = once<{ callId: string; reason: string }>(socketA, 'call:ended');
+    await ack<CallAck>(socketA, 'call:end', { callId: call.id });
+    await ended;
+  }, 30_000);
+
   it('broadcasts the CALL timeline message to the conversation', async () => {
     const chatA = await connect(tokenA, 'chat');
     const chatB = await connect(tokenB, 'chat');
