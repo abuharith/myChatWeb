@@ -332,6 +332,20 @@ function onIncoming(event: CallIncomingEvent): void {
 function onParticipant(update: CallParticipantUpdate): void {
   const state = useCallStore.getState();
   const call = state.call;
+
+  // Another tab of this account answered: this tab's invitation is stale, so
+  // drop it (and stop ringing) instead of leaving a banner beside the call.
+  if (
+    update.participant.userId === localUserId &&
+    update.participant.state === 'JOINED' &&
+    state.phase === 'incoming' &&
+    state.incoming?.callId === update.callId
+  ) {
+    attempt += 1;
+    useCallStore.setState({ ...initialState });
+    return;
+  }
+
   if (!call || update.callId !== call.id) return;
 
   const next = mergeParticipant(call, update.participant);
@@ -594,11 +608,17 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
 
   nextSocket.on('call:incoming', onIncoming);
   nextSocket.on('call:notification', (event) => useNotificationStore.getState().receive(event));
+  nextSocket.on('notification:read', (event) =>
+    useNotificationStore.getState().applyRemoteRead(event.readAt, event.unreadCount),
+  );
   nextSocket.on('call:participant', onParticipant);
   nextSocket.on('call:quality', onQuality);
   nextSocket.on('call:ended', onEnded);
   nextSocket.on('rtc:signal', (event) => void handleSignal(event));
   nextSocket.on('connect', () => {
+    // Whatever happened while this tab was offline (a miss, or a read from
+    // another tab) only exists on the server; reconcile the badge on reconnect.
+    void useNotificationStore.getState().load();
     const call = useCallStore.getState().call;
     if (call) nextSocket.emit('call:reconnect', { callId: call.id });
   });

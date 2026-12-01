@@ -10,7 +10,11 @@ vi.mock('../lib/api', () => ({
 
 import { useNotificationStore } from './notifications';
 
-function notification(id: string, readAt: string | null = null): CallNotificationDTO {
+function notification(
+  id: string,
+  readAt: string | null = null,
+  createdAt = new Date().toISOString(),
+): CallNotificationDTO {
   return {
     id,
     callId: `call-${id}`,
@@ -18,7 +22,7 @@ function notification(id: string, readAt: string | null = null): CallNotificatio
     kind: 'AUDIO',
     outcome: 'MISSED',
     from: { id: 'peer', displayName: 'Peer', avatarUrl: null },
-    createdAt: new Date().toISOString(),
+    createdAt,
     readAt,
   };
 }
@@ -81,6 +85,67 @@ describe('notification store', () => {
     const state = useNotificationStore.getState();
     expect(state.notifications.map((row) => row.id)).toEqual(['live', 'stored']);
     expect(state.unreadCount).toBe(2);
+  });
+
+  it('drops rows another tab read while this tab was offline', async () => {
+    // The server feed is unread-only: a row that is no longer in it was read
+    // elsewhere, so a reconnect must not keep counting it.
+    useNotificationStore
+      .getState()
+      .receive(notification('stale', null, new Date(Date.now() - 60_000).toISOString()));
+    apiGet.mockResolvedValue({ notifications: [], unreadCount: 0 });
+
+    await useNotificationStore.getState().load();
+
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+    expect(useNotificationStore.getState().unreadCount).toBe(0);
+  });
+
+  it('clears only the rows the other tab marked read', () => {
+    const readAt = new Date(Date.now() - 30_000).toISOString();
+    useNotificationStore
+      .getState()
+      .receive(notification('before', null, new Date(Date.now() - 60_000).toISOString()));
+    useNotificationStore
+      .getState()
+      .receive(notification('after', null, new Date(Date.now() - 1_000).toISOString()));
+    expect(useNotificationStore.getState().unreadCount).toBe(2);
+
+    useNotificationStore.getState().applyRemoteRead(readAt, 1);
+
+    const state = useNotificationStore.getState();
+    expect(state.unreadCount).toBe(1);
+    expect(state.notifications.find((row) => row.id === 'before')?.readAt).toBe(readAt);
+    expect(state.notifications.find((row) => row.id === 'after')?.readAt).toBeNull();
+  });
+
+  it('clears a badge above the 20-row feed cap to the server count exactly', () => {
+    for (let index = 0; index < 20; index += 1) {
+      useNotificationStore.getState().receive(notification(`row-${index}`));
+    }
+    // The feed stops at 20 rows while the badge counts every unread miss, so a
+    // few of these were never in this tab's list.
+    useNotificationStore.setState({ unreadCount: 25 });
+    const readAt = new Date().toISOString();
+
+    useNotificationStore.getState().applyRemoteRead(readAt, 0);
+
+    const state = useNotificationStore.getState();
+    expect(state.unreadCount).toBe(0);
+    expect(state.notifications.every((row) => row.readAt === readAt)).toBe(true);
+  });
+
+  it('keeps the rows and count the server still reports after a partial read', () => {
+    useNotificationStore
+      .getState()
+      .receive(notification('kept', null, new Date(Date.now() - 1_000).toISOString()));
+    const readAt = new Date(Date.now() - 60_000).toISOString();
+
+    useNotificationStore.getState().applyRemoteRead(readAt, 1);
+
+    const state = useNotificationStore.getState();
+    expect(state.unreadCount).toBe(1);
+    expect(state.notifications[0]?.readAt).toBeNull();
   });
 
   it('clears the badge and stamps the rows read when Calls opens', async () => {

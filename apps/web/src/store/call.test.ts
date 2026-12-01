@@ -216,6 +216,36 @@ describe('call store cancellation during the permission prompt', () => {
     useCallStore.getState().dismiss();
   });
 
+  it('drops this tab\'s invitation when another tab answers the call', () => {
+    const { handlers } = setup();
+    handlers.get('call:incoming')!({
+      callId: 'call-1',
+      from: {
+        id: 'caller',
+        username: 'rune',
+        displayName: 'Rune Kael',
+        avatarUrl: null,
+        presence: 'ONLINE',
+        lastSeenAt: null,
+      },
+      kind: 'AUDIO',
+      scope: 'DIRECT',
+      conversationId: 'conv-1',
+      expiresAt: new Date(Date.now() + 45_000).toISOString(),
+    });
+    expect(useCallStore.getState().phase).toBe('incoming');
+
+    // The account's own JOINED state reaches every tab; the tab that answered
+    // holds a call by then, so only the still-ringing tab is dismissed.
+    handlers.get('call:participant')!({
+      callId: 'call-1',
+      participant: { ...participant('JOINED'), userId: 'me' },
+    });
+
+    expect(useCallStore.getState().phase).toBe('idle');
+    expect(useCallStore.getState().incoming).toBeNull();
+  });
+
   it('dismisses a ringing invitation when the call rings out unanswered', () => {
     const { handlers } = setup();
     handlers.get('call:incoming')!({

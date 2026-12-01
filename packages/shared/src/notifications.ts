@@ -27,3 +27,18 @@ export interface NotificationFeedDTO {
   notifications: CallNotificationDTO[];
   unreadCount: number;
 }
+
+/**
+ * Broadcast to every tab of the account that marked its calls read, so a badge
+ * cleared on one device clears on the others without a reload.
+ */
+export interface NotificationReadEvent {
+  /** Rows created at or before this instant were marked read. */
+  readAt: string;
+  /**
+   * What the server has left unread after the write. The feed stops at 20 rows,
+   * so a tab holding fewer rows than the badge must take this number rather
+   * than subtract the rows it knows about.
+   */
+  unreadCount: number;
+}

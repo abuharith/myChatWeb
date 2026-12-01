@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConnectionQuality } from '@voidlink/shared';
 import { formatElapsed } from '../../lib/format';
+import { claimRingtone } from '../../lib/ringLeader';
 import { startRingtone, stopRingtone } from '../../lib/ringtone';
 import { peerName, useCallStore } from '../../store/call';
 import { Avatar } from '../ui/Avatar';
@@ -138,12 +139,23 @@ export function CallOverlay() {
   // a decline or the ring expiring all leave this phase and stop the sound.
   useEffect(() => {
     if (phase !== 'incoming' || !incoming) return;
-    startRingtone();
-    const remaining = Date.parse(incoming.expiresAt) - Date.now();
-    const expiry = Number.isFinite(remaining)
-      ? setTimeout(stopRingtone, Math.max(0, remaining))
-      : null;
+    let cancelled = false;
+    let expiry: ReturnType<typeof setTimeout> | null = null;
+
+    // Every tab shows the banner; only the tab holding the call's Web Lock
+    // rings, and silence on the others keeps a second tab from doubling it.
+    const lease = claimRingtone(incoming.callId, () => {
+      if (cancelled) return;
+      startRingtone();
+      const remaining = Date.parse(incoming.expiresAt) - Date.now();
+      if (Number.isFinite(remaining)) {
+        expiry = setTimeout(stopRingtone, Math.max(0, remaining));
+      }
+    });
+
     return () => {
+      cancelled = true;
+      lease.release();
       if (expiry) clearTimeout(expiry);
       stopRingtone();
     };

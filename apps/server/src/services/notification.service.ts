@@ -6,7 +6,7 @@ import type {
   NotificationFeedDTO,
 } from '@voidlink/shared';
 import type { Notification } from '@prisma/client';
-import { emitCallNotification } from '../lib/realtime';
+import { emitCallNotification, emitNotificationRead } from '../lib/realtime';
 import * as notificationsRepo from '../repositories/notifications.repo';
 
 const CALL_NOTIFICATION_TYPES = ['CALL_MISSED'] as const;
@@ -136,6 +136,13 @@ export async function feed(userId: string): Promise<NotificationFeedDTO> {
 }
 
 export async function markAllRead(userId: string): Promise<NotificationFeedDTO> {
-  await notificationsRepo.markRead(userId, CALL_NOTIFICATION_TYPES);
+  const readAt = new Date();
+  await notificationsRepo.markRead(userId, CALL_NOTIFICATION_TYPES, readAt);
+  // Other tabs and devices clear their badge from this. The timestamp lets a
+  // notification that lands after the write stay unread there, and the count is
+  // authoritative: the feed is capped at 20 rows, so a tab holding fewer rows
+  // than the badge would otherwise keep a phantom remainder.
+  const unreadCount = await notificationsRepo.unreadCount(userId, CALL_NOTIFICATION_TYPES);
+  emitNotificationRead(userId, { readAt: readAt.toISOString(), unreadCount });
   return feed(userId);
 }

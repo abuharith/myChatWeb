@@ -7,6 +7,7 @@ import type {
   ConversationDTO,
   MessageDTO,
   MessageDeletedUpdate,
+  NotificationReadEvent,
   PresenceClientEvents,
   PresenceServerEvents,
   PresenceUpdate,
@@ -72,6 +73,11 @@ function callAudience(call: CallDTO) {
 /** A missed-call notification only ever reaches the account it belongs to. */
 export function emitCallNotification(userId: string, notification: CallNotificationDTO) {
   signalingServer?.to(rooms.user(userId)).emit('call:notification', notification);
+}
+
+/** Tells every tab of the account that its call notifications were read. */
+export function emitNotificationRead(userId: string, event: NotificationReadEvent) {
+  signalingServer?.to(rooms.user(userId)).emit('notification:read', event);
 }
 
 /** Fans one participant's state change out to the call and every member's tabs. */
