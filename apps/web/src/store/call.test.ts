@@ -216,6 +216,34 @@ describe('call store cancellation during the permission prompt', () => {
     useCallStore.getState().dismiss();
   });
 
+  it('dismisses a ringing invitation when the call rings out unanswered', () => {
+    const { handlers } = setup();
+    handlers.get('call:incoming')!({
+      callId: 'call-1',
+      from: {
+        id: 'caller',
+        username: 'rune',
+        displayName: 'Rune Kael',
+        avatarUrl: null,
+        presence: 'ONLINE',
+        lastSeenAt: null,
+      },
+      kind: 'AUDIO',
+      scope: 'DIRECT',
+      conversationId: 'conv-1',
+      expiresAt: new Date(Date.now() + 45_000).toISOString(),
+    });
+    expect(useCallStore.getState().phase).toBe('incoming');
+
+    // Only the invitation that rang out comes down; other calls are ignored.
+    handlers.get('call:ended')!({ callId: 'call-2', reason: 'MISSED', durationSeconds: null });
+    expect(useCallStore.getState().phase).toBe('incoming');
+
+    handlers.get('call:ended')!({ callId: 'call-1', reason: 'MISSED', durationSeconds: null });
+    expect(useCallStore.getState().phase).toBe('idle');
+    expect(useCallStore.getState().incoming).toBeNull();
+  });
+
   it('maps measured latency and loss onto the shared quality scale', () => {
     expect(qualityLevel(40, 0)).toBe('EXCELLENT');
     expect(qualityLevel(200, 0.02)).toBe('GOOD');

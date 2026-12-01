@@ -353,7 +353,21 @@ function onParticipant(update: CallParticipantUpdate): void {
 }
 
 function onEnded(event: CallEndedEvent): void {
-  const call = useCallStore.getState().call;
+  const state = useCallStore.getState();
+  const call = state.call;
+
+  // A ring-out reaches a callee who never accepted: no call was ever adopted
+  // here, only the invitation the banner is showing, so dismiss it.
+  if (state.incoming?.callId === event.callId) {
+    attempt += 1;
+    closePeer();
+    stopLocalStream();
+    if (dismissTimer) clearTimeout(dismissTimer);
+    dismissTimer = null;
+    useCallStore.setState({ ...initialState });
+    return;
+  }
+
   // Our own hangup/decline already cleared the call; a late broadcast must not
   // resurrect an ended overlay for it.
   if (!call || call.id !== event.callId) return;
