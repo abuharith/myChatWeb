@@ -25,17 +25,17 @@ export function IncomingCallBanner({
   const kind = incoming.kind === 'VIDEO' ? 'video' : 'voice';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[85] flex justify-center p-3 sm:p-4">
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[85] flex justify-center px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pb-4 sm:pt-[max(1rem,env(safe-area-inset-top))]">
       <motion.div
         role="alertdialog"
         aria-label={`Incoming ${kind} call from ${incoming.from.displayName}`}
         initial={reducedMotion ? false : { y: -18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        className="glass-heavy chamfer pointer-events-auto w-full max-w-xl border px-3 py-2.5 shadow-[var(--shadow-plate)] sm:px-4 sm:py-3"
+        className="glass-heavy chamfer pointer-events-auto w-full max-w-xl border px-3 py-2.5 shadow-[var(--shadow-plate)] sm:max-w-2xl sm:px-4 sm:py-3"
         style={{ borderColor: 'rgba(52, 211, 153, 0.42)' }}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <span
             aria-hidden
             className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center"
@@ -64,11 +64,24 @@ export function IncomingCallBanner({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="primary" size="sm" onClick={onAccept}>
+          {/* On a phone the caller keeps the top row to itself and the answer
+              controls take a full-width row: side by side there, the name was
+              squeezed to a handful of characters. */}
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+            <Button
+              variant="primary"
+              size="sm"
+              className="min-h-10 flex-1 sm:min-h-0 sm:flex-none"
+              onClick={onAccept}
+            >
               Accept
             </Button>
-            <Button variant="danger" size="sm" onClick={onDecline}>
+            <Button
+              variant="danger"
+              size="sm"
+              className="min-h-10 flex-1 sm:min-h-0 sm:flex-none"
+              onClick={onDecline}
+            >
               Decline
             </Button>
           </div>
