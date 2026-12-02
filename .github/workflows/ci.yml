@@ -56,3 +56,14 @@ jobs:
 
       - name: Call flow tests
         run: npm run test:e2e
+
+      # A failed call is hard to reason about from the log line alone: keep the
+      # Playwright trace (DOM, network and media timeline) and the recorded video.
+      - name: Upload traces and video
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: call-flow-traces
+          path: apps/web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
