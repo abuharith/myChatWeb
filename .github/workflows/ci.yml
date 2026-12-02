@@ -2,6 +2,10 @@ name: CI
 
 on:
   pull_request:
+  # Pushes matter too: the call flow only proves itself in a real browser, and a
+  # review-less branch would otherwise never run it.
+  push:
+    branches: [main, 'feat/**']
 
 jobs:
   verify:
