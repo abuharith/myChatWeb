@@ -59,8 +59,10 @@ jobs:
 
       # A failed call is hard to reason about from the log line alone: keep the
       # Playwright trace (DOM, network and media timeline) and the recorded video.
+      # A job that times out is cancelled rather than failed, and that is exactly
+      # the case where the partial trace is the only evidence left.
       - name: Upload traces and video
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: call-flow-traces
