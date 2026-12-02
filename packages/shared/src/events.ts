@@ -1,0 +1,299 @@
+import type {
+  CallDTO,
+  CallEndReason,
+  CallKind,
+  CallMessageSummary,
+  CallScope,
+  CallParticipantDTO,
+  ConnectionQuality,
+  RtcIceCandidate,
+  RtcSignalEvent,
+} from './calls';
+import type { CallNotificationDTO, NotificationReadEvent } from './notifications';
+import type { SendMessageInput } from './schemas';
+
+export type Presence = 'ONLINE' | 'AWAY' | 'DND' | 'OFFLINE';
+export type ReceiptState = 'SENT' | 'DELIVERED' | 'READ';
+export type MessageType =
+  | 'TEXT'
+  | 'IMAGE'
+  | 'VIDEO'
+  | 'AUDIO'
+  | 'VOICE'
+  | 'FILE'
+  | 'SYSTEM'
+  | 'CALL'
+  | 'STORY_REPLY';
+
+export interface UserSummaryDTO {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  presence: Presence;
+  lastSeenAt: string | null;
+}
+
+export interface AuthUserDTO {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
+export interface AuthResponse {
+  user: AuthUserDTO;
+  accessToken: string;
+}
+
+export interface ReceiptDTO {
+  userId: string;
+  state: ReceiptState;
+}
+
+export type AttachmentKind = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'VOICE' | 'FILE';
+
+export interface AttachmentDTO {
+  id: string;
+  kind: AttachmentKind;
+  mimeType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  blurhash: string | null;
+  waveform: number[] | null;
+  /** Signed, time-limited media URL. Null for view-once media until it is opened. */
+  url: string | null;
+  thumbnailUrl: string | null;
+  viewOnce: boolean;
+  openedAt: string | null;
+}
+
+export interface PresignedUploadDTO {
+  uploadId: string;
+  key: string;
+  url: string;
+  expiresIn: number;
+  headers: Record<string, string>;
+}
+
+export interface CompletedUploadDTO {
+  uploadId: string;
+  attachment: AttachmentDTO;
+}
+
+/** Fresh signed delivery URLs for an attachment whose previous URLs expired. */
+export interface AttachmentUrlsDTO {
+  url: string;
+  thumbnailUrl: string | null;
+  expiresAt: string;
+}
+
+export interface OpenViewOnceDTO {
+  url: string;
+  expiresAt: string;
+}
+
+export interface MessageDTO {
+  id: string;
+  clientId: string;
+  conversationId: string;
+  seq: string;
+  type: MessageType;
+  body: string | null;
+  encrypted: boolean;
+  sender: UserSummaryDTO | null;
+  replyToId: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedForEveryone: boolean;
+  receipts: ReceiptDTO[];
+  attachments: AttachmentDTO[];
+  viewOnce: boolean;
+  viewedAt: string | null;
+  /** Convenience aggregate for own messages: the weakest recipient state. */
+  status: 'SENT' | 'DELIVERED' | 'READ' | null;
+  /** Call context for `type: 'CALL'` timeline messages, null otherwise. */
+  call: CallMessageSummary | null;
+}
+
+export interface ConversationDTO {
+  id: string;
+  type: 'DIRECT' | 'GROUP';
+  title: string | null;
+  avatarUrl: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  participants: UserSummaryDTO[];
+  /** The other participant in a DIRECT conversation. */
+  peer: UserSummaryDTO | null;
+  lastMessage: {
+    body: string | null;
+    type: MessageType;
+    senderId: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface ReceiptUpdate {
+  conversationId: string;
+  userId: string;
+  messageIds: string[];
+  state: ReceiptState;
+}
+
+export interface MessageDeletedUpdate {
+  conversationId: string;
+  messageId: string;
+  scope: 'me' | 'everyone';
+  deletedBy: string;
+  /** Tombstone for everyone; null when the message was only hidden for the caller. */
+  message: MessageDTO | null;
+}
+
+export interface TypingUpdate {
+  conversationId: string;
+  userId: string;
+  displayName: string;
+  until: number;
+}
+
+export interface PresenceUpdate {
+  userId: string;
+  presence: Presence;
+  lastSeenAt: string | null;
+}
+
+export interface MessagePage {
+  messages: MessageDTO[];
+  hasMore: boolean;
+}
+
+export interface SendAck {
+  ok: boolean;
+  message?: MessageDTO;
+  error?: string;
+}
+
+/** /chat namespace */
+export interface ChatServerEvents {
+  'message:new': (message: MessageDTO) => void;
+  /** A stored message whose server-side state changed, e.g. a CALL's status. */
+  'message:update': (message: MessageDTO) => void;
+  'message:deleted': (update: MessageDeletedUpdate) => void;
+  'receipt:update': (update: ReceiptUpdate) => void;
+  typing: (update: TypingUpdate) => void;
+  'conversation:new': (conversation: ConversationDTO) => void;
+}
+
+export interface ChatClientEvents {
+  'message:send': (input: SendMessageInput, ack: (result: SendAck) => void) => void;
+  'message:delivered': (input: { conversationId: string; messageIds: string[] }) => void;
+  'message:read': (input: { conversationId: string; messageIds?: string[] }) => void;
+  'typing:start': (input: { conversationId: string }) => void;
+  'typing:stop': (input: { conversationId: string }) => void;
+  'conversation:join': (input: { conversationId: string }) => void;
+}
+
+/** /presence namespace */
+export interface PresenceServerEvents {
+  'presence:snapshot': (entries: PresenceUpdate[]) => void;
+  'presence:update': (update: PresenceUpdate) => void;
+}
+
+export interface PresenceClientEvents {
+  'presence:set': (input: { status: 'ONLINE' | 'AWAY' | 'DND' }) => void;
+}
+
+/** /signaling namespace */
+export interface CallIncomingEvent {
+  callId: string;
+  from: UserSummaryDTO;
+  kind: CallKind;
+  scope: CallScope;
+  conversationId: string;
+  expiresAt: string;
+}
+
+export interface CallParticipantUpdate {
+  callId: string;
+  participant: CallParticipantDTO;
+}
+
+export interface CallEndedEvent {
+  callId: string;
+  reason: CallEndReason;
+  durationSeconds: number | null;
+}
+
+export interface CallQualityEvent {
+  callId: string;
+  userId: string;
+  rtt: number;
+  loss: number;
+  level: ConnectionQuality;
+}
+
+export interface CallReactionEvent {
+  callId: string;
+  userId: string;
+  emoji: string;
+}
+
+export interface CallAck {
+  ok: boolean;
+  call?: CallDTO;
+  error?: string;
+}
+
+export interface SignalingServerEvents {
+  'call:incoming': (event: CallIncomingEvent) => void;
+  /** A missed or declined call recorded for this account, for the Calls badge. */
+  'call:notification': (event: CallNotificationDTO) => void;
+  /** Another tab or device read the call notifications. */
+  'notification:read': (event: NotificationReadEvent) => void;
+  'rtc:signal': (event: RtcSignalEvent) => void;
+  'call:participant': (update: CallParticipantUpdate) => void;
+  'call:quality': (event: CallQualityEvent) => void;
+  'call:reaction': (event: CallReactionEvent) => void;
+  'call:ended': (event: CallEndedEvent) => void;
+}
+
+export interface SignalingClientEvents {
+  'call:invite': (
+    input: { conversationId: string; kind: CallKind },
+    ack: (result: CallAck) => void,
+  ) => void;
+  'call:accept': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:decline': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:busy': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:end': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  'call:reconnect': (input: { callId: string }) => void;
+  /** Server relays these to one user; the event keeps the peer-directed target. */
+  'rtc:offer': (input: { callId: string; toUserId: string; sdp: string }) => void;
+  'rtc:answer': (input: { callId: string; toUserId: string; sdp: string }) => void;
+  'rtc:ice': (input: { callId: string; toUserId: string; candidate: RtcIceCandidate }) => void;
+  'call:media': (input: {
+    callId: string;
+    muted?: boolean;
+    cameraOn?: boolean;
+    screenSharing?: boolean;
+  }) => void;
+  'call:hand': (input: { callId: string; raised: boolean }) => void;
+  'call:reaction': (input: { callId: string; emoji: string }) => void;
+  'call:quality': (input: {
+    callId: string;
+    rtt: number;
+    loss: number;
+    level: ConnectionQuality;
+  }) => void;
+}
+
+/** Inter-server socket data attached after handshake authentication. */
+export interface SocketData {
+  userId: string;
+  username: string;
+  displayName: string;
+}

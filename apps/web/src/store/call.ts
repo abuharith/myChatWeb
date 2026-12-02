@@ -1,0 +1,639 @@
+import { create } from 'zustand';
+import type {
+  CallAck,
+  CallCredentialsDTO,
+  CallDTO,
+  CallEndedEvent,
+  CallIncomingEvent,
+  CallKind,
+  CallParticipantDTO,
+  CallParticipantUpdate,
+  CallQualityEvent,
+  ConnectionQuality,
+  RtcIceCandidate,
+  RtcSignalEvent,
+  SignalingClientEvents,
+  TurnCredentialsDTO,
+} from '@voidlink/shared';
+import { api } from '../lib/api';
+import type { SignalingSocket } from '../lib/socket';
+import { useNotificationStore } from './notifications';
+
+export type CallPhase = 'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active' | 'ended';
+
+interface CallState {
+  phase: CallPhase;
+  call: CallDTO | null;
+  incoming: CallIncomingEvent | null;
+  localStream: MediaStream | null;
+  remoteStream: MediaStream | null;
+  muted: boolean;
+  cameraOn: boolean;
+  /** When the call was answered, for the overlay's elapsed timer. */
+  answeredAtMs: number | null;
+  /** The remote participant's latest reported connection quality. */
+  quality: ConnectionQuality;
+  error: string | null;
+  endedReason: string | null;
+  start: (conversationId: string, kind: CallKind) => Promise<void>;
+  accept: () => Promise<void>;
+  decline: () => void;
+  hangup: () => void;
+  dismiss: () => void;
+  toggleMute: () => void;
+  toggleCamera: () => void;
+}
+
+let socket: SignalingSocket | null = null;
+let localUserId: string | null = null;
+let pc: RTCPeerConnection | null = null;
+let pendingCandidates: RTCIceCandidateInit[] = [];
+let offerSent = false;
+let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+let qualityTimer: ReturnType<typeof setInterval> | null = null;
+/**
+ * Bumped whenever a pending start/accept is abandoned. Media acquisition can
+ * take seconds (permission prompt), so every continuation re-checks this token
+ * before creating or accepting a call.
+ */
+let attempt = 0;
+
+const initialState = {
+  phase: 'idle' as CallPhase,
+  call: null as CallDTO | null,
+  incoming: null as CallIncomingEvent | null,
+  localStream: null as MediaStream | null,
+  remoteStream: null as MediaStream | null,
+  muted: false,
+  cameraOn: false,
+  answeredAtMs: null as number | null,
+  quality: 'UNKNOWN' as ConnectionQuality,
+  error: null as string | null,
+  endedReason: null as string | null,
+};
+
+function peerId(call: CallDTO | null): string | null {
+  if (!call) return null;
+  return call.participants.find((row) => row.userId !== localUserId)?.userId ?? null;
+}
+
+function peerName(call: CallDTO | null): string {
+  if (!call) return 'Unknown';
+  return (
+    call.participants.find((row) => row.userId !== localUserId)?.displayName ?? 'Unknown'
+  );
+}
+
+const QUALITY_INTERVAL_MS = 5000;
+
+/** Maps round-trip time (ms) and packet loss (0–1) to the shared quality scale. */
+export function qualityLevel(rttMs: number, loss: number): ConnectionQuality {
+  if (!Number.isFinite(rttMs) || rttMs <= 0) return 'UNKNOWN';
+  if (rttMs <= 120 && loss <= 0.01) return 'EXCELLENT';
+  if (rttMs <= 250 && loss <= 0.03) return 'GOOD';
+  if (rttMs <= 500 && loss <= 0.08) return 'FAIR';
+  return 'POOR';
+}
+
+function iceServers(turn: TurnCredentialsDTO | null | undefined): RTCIceServer[] {
+  if (!turn) return [{ urls: 'stun:stun.l.google.com:19302' }];
+  return [{ urls: turn.urls, username: turn.username, credential: turn.credential }];
+}
+
+function stopStream(stream: MediaStream | null): void {
+  for (const track of stream?.getTracks() ?? []) track.stop();
+}
+
+function stopLocalStream(): void {
+  stopStream(useCallStore.getState().localStream);
+}
+
+function stopQualityReporting(): void {
+  if (qualityTimer) clearInterval(qualityTimer);
+  qualityTimer = null;
+}
+
+function closePeer(): void {
+  stopQualityReporting();
+  if (!pc) return;
+  pc.onicecandidate = null;
+  pc.ontrack = null;
+  pc.onconnectionstatechange = null;
+  pc.close();
+  pc = null;
+  pendingCandidates = [];
+  offerSent = false;
+}
+
+function emit(event: keyof SignalingClientEvents, payload: unknown): void {
+  if (!socket?.connected) return;
+  (socket.emit as (name: string, body: unknown) => void)(event, payload);
+}
+
+async function emitSignal(kind: RtcSignalEvent['kind'], body: Omit<RtcSignalEvent, 'kind' | 'fromUserId'>): Promise<void> {
+  const call = useCallStore.getState().call;
+  const target = peerId(call);
+  if (!call || !target) return;
+
+  if (kind === 'ice') {
+    emit('rtc:ice', { callId: call.id, toUserId: target, candidate: body.candidate });
+    return;
+  }
+  emit(kind === 'offer' ? 'rtc:offer' : 'rtc:answer', {
+    callId: call.id,
+    toUserId: target,
+    sdp: body.sdp,
+  });
+}
+
+async function flushCandidates(): Promise<void> {
+  if (!pc) return;
+  const queued = pendingCandidates;
+  pendingCandidates = [];
+  for (const candidate of queued) {
+    await pc.addIceCandidate(candidate).catch(() => undefined);
+  }
+}
+
+function createPeer(turn: TurnCredentialsDTO | null | undefined): RTCPeerConnection {
+  closePeer();
+  const peer = new RTCPeerConnection({ iceServers: iceServers(turn) });
+  pc = peer;
+
+  const stream = useCallStore.getState().localStream;
+  if (stream) {
+    for (const track of stream.getTracks()) peer.addTrack(track, stream);
+  }
+
+  peer.ontrack = (event) => {
+    const remote = event.streams[0] ?? new MediaStream([event.track]);
+    useCallStore.setState({ remoteStream: remote });
+  };
+
+  peer.onicecandidate = (event) => {
+    if (!event.candidate) return;
+    const candidate: RtcIceCandidate = {
+      candidate: event.candidate.candidate,
+      sdpMid: event.candidate.sdpMid,
+      sdpMLineIndex: event.candidate.sdpMLineIndex,
+      usernameFragment: event.candidate.usernameFragment,
+    };
+    void emitSignal('ice', {
+      callId: useCallStore.getState().call?.id ?? '',
+      candidate,
+    });
+  };
+
+  peer.onconnectionstatechange = () => {
+    if (pc !== peer) return;
+    if (peer.connectionState === 'connected') {
+      useCallStore.setState((state) => ({
+        phase: 'active',
+        error: null,
+        answeredAtMs: state.answeredAtMs ?? Date.now(),
+      }));
+      startQualityReporting();
+    } else if (peer.connectionState === 'disconnected') {
+      useCallStore.setState({ phase: 'connecting' });
+    } else if (peer.connectionState === 'failed') {
+      useCallStore.setState({ error: 'The peer connection failed' });
+    }
+  };
+
+  // The callee can answer while the caller is still fetching TURN credentials; in
+  // that case the JOINED event arrived before this connection existed.
+  const call = useCallStore.getState().call;
+  const calleeJoined = call?.participants.some(
+    (participant) => participant.userId !== localUserId && participant.state === 'JOINED',
+  );
+  if (call && calleeJoined && call.initiatorId === localUserId) void makeOffer();
+
+  return peer;
+}
+
+/**
+ * Samples the live peer connection so the other side can show a quality dot.
+ * The server persists the level and fans it back out as `call:quality` to the
+ * rest of the call.
+ */
+async function sampleQuality(): Promise<void> {
+  const call = useCallStore.getState().call;
+  const connection = pc;
+  if (!connection || !call || call.status !== 'ACTIVE') return;
+
+  let rttMs = 0;
+  let lost = 0;
+  let received = 0;
+  try {
+    const stats = await connection.getStats();
+    stats.forEach((report: Record<string, unknown>) => {
+      if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+        const rtt = report.currentRoundTripTime;
+        if (typeof rtt === 'number' && rtt > 0) rttMs = rtt * 1000;
+      }
+      if (report.type === 'inbound-rtp') {
+        if (typeof report.packetsLost === 'number') lost += report.packetsLost;
+        if (typeof report.packetsReceived === 'number') received += report.packetsReceived;
+      }
+    });
+  } catch {
+    return;
+  }
+
+  const total = lost + received;
+  const loss = total > 0 ? lost / total : 0;
+  emit('call:quality', {
+    callId: call.id,
+    rtt: Math.round(rttMs),
+    loss,
+    level: qualityLevel(rttMs, loss),
+  });
+}
+
+function startQualityReporting(): void {
+  stopQualityReporting();
+  void sampleQuality();
+  qualityTimer = setInterval(() => void sampleQuality(), QUALITY_INTERVAL_MS);
+}
+
+async function makeOffer(): Promise<void> {
+  const call = useCallStore.getState().call;
+  if (!pc || !call || offerSent || call.initiatorId !== localUserId) return;
+  if (pc.signalingState !== 'stable') return;
+
+  offerSent = true;
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    if (pc.localDescription?.sdp) {
+      await emitSignal('offer', { callId: call.id, sdp: pc.localDescription.sdp });
+    }
+  } catch (error) {
+    offerSent = false;
+    useCallStore.setState({ error: errorMessage(error, 'Could not start the connection') });
+  }
+}
+
+async function handleSignal(event: RtcSignalEvent): Promise<void> {
+  const call = useCallStore.getState().call;
+  if (!call || event.callId !== call.id || !pc) return;
+
+  try {
+    if (event.kind === 'offer' && event.sdp) {
+      await pc.setRemoteDescription({ type: 'offer', sdp: event.sdp });
+      await flushCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (pc.localDescription?.sdp) {
+        await emitSignal('answer', { callId: call.id, sdp: pc.localDescription.sdp });
+      }
+      return;
+    }
+
+    if (event.kind === 'answer' && event.sdp) {
+      await pc.setRemoteDescription({ type: 'answer', sdp: event.sdp });
+      await flushCandidates();
+      return;
+    }
+
+    if (event.kind === 'ice' && event.candidate) {
+      if (pc.remoteDescription) await pc.addIceCandidate(event.candidate);
+      else pendingCandidates.push(event.candidate);
+    }
+  } catch (error) {
+    useCallStore.setState({ error: errorMessage(error, 'The call signal could not be applied') });
+  }
+}
+
+function mergeParticipant(call: CallDTO, participant: CallParticipantDTO): CallDTO {
+  const exists = call.participants.some((row) => row.userId === participant.userId);
+  return {
+    ...call,
+    participants: exists
+      ? call.participants.map((row) => (row.userId === participant.userId ? participant : row))
+      : [...call.participants, participant],
+  };
+}
+
+function onIncoming(event: CallIncomingEvent): void {
+  const state = useCallStore.getState();
+  if (state.phase !== 'idle') {
+    emit('call:busy', { callId: event.callId });
+    return;
+  }
+  useCallStore.setState({
+    phase: 'incoming',
+    incoming: event,
+    error: null,
+    endedReason: null,
+  });
+}
+
+function onParticipant(update: CallParticipantUpdate): void {
+  const state = useCallStore.getState();
+  const call = state.call;
+
+  // Another tab of this account answered: this tab's invitation is stale, so
+  // drop it (and stop ringing) instead of leaving a banner beside the call.
+  if (
+    update.participant.userId === localUserId &&
+    update.participant.state === 'JOINED' &&
+    state.phase === 'incoming' &&
+    state.incoming?.callId === update.callId
+  ) {
+    attempt += 1;
+    useCallStore.setState({ ...initialState });
+    return;
+  }
+
+  if (!call || update.callId !== call.id) return;
+
+  const next = mergeParticipant(call, update.participant);
+  const remoteJoined =
+    update.participant.userId !== localUserId && update.participant.state === 'JOINED';
+
+  useCallStore.setState({
+    call:
+      call.status === 'RINGING' && remoteJoined
+        ? { ...next, status: 'ACTIVE', answeredAt: new Date().toISOString() }
+        : next,
+    // The callee answering is the moment the timer starts, even before the
+    // media path finishes connecting.
+    answeredAtMs: remoteJoined && state.answeredAtMs === null ? Date.now() : state.answeredAtMs,
+    phase: remoteJoined && state.phase === 'outgoing' ? 'connecting' : state.phase,
+  });
+
+  if (remoteJoined && call.initiatorId === localUserId) void makeOffer();
+}
+
+function onEnded(event: CallEndedEvent): void {
+  const state = useCallStore.getState();
+  const call = state.call;
+
+  // A ring-out reaches a callee who never accepted: no call was ever adopted
+  // here, only the invitation the banner is showing, so dismiss it.
+  if (state.incoming?.callId === event.callId) {
+    attempt += 1;
+    closePeer();
+    stopLocalStream();
+    if (dismissTimer) clearTimeout(dismissTimer);
+    dismissTimer = null;
+    useCallStore.setState({ ...initialState });
+    return;
+  }
+
+  // Our own hangup/decline already cleared the call; a late broadcast must not
+  // resurrect an ended overlay for it.
+  if (!call || call.id !== event.callId) return;
+
+  attempt += 1;
+  closePeer();
+  stopLocalStream();
+  if (dismissTimer) clearTimeout(dismissTimer);
+  useCallStore.setState({
+    phase: 'ended',
+    localStream: null,
+    remoteStream: null,
+    muted: false,
+    cameraOn: false,
+    answeredAtMs: null,
+    quality: 'UNKNOWN',
+    endedReason: event.reason,
+  });
+  dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
+}
+
+function onQuality(event: CallQualityEvent): void {
+  const call = useCallStore.getState().call;
+  if (!call || event.callId !== call.id) return;
+  // The overlay reports the other side; our own stats say nothing about them.
+  if (event.userId === localUserId) return;
+  useCallStore.setState({ quality: event.level });
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof DOMException && error.name === 'NotAllowedError') {
+    return 'Camera or microphone permission was denied';
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
+async function acquireMedia(kind: CallKind): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('This browser cannot access camera or microphone');
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: kind === 'VIDEO' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+  });
+}
+
+export const useCallStore = create<CallState>((set, get) => ({
+  ...initialState,
+
+  start: async (conversationId, kind) => {
+    const state = get();
+    if (state.phase !== 'idle') return;
+    if (!socket?.connected) {
+      set({ error: 'Realtime is offline; try again when reconnected' });
+      return;
+    }
+
+    const attemptId = ++attempt;
+    set({
+      phase: 'outgoing',
+      answeredAtMs: null,
+      quality: 'UNKNOWN',
+      error: null,
+      endedReason: null,
+      incoming: null,
+    });
+    try {
+      const stream = await acquireMedia(kind);
+      if (attemptId !== attempt) {
+        // Hung up or dismissed while the permission prompt was open.
+        stopStream(stream);
+        return;
+      }
+
+      set({ localStream: stream, muted: false, cameraOn: kind === 'VIDEO' });
+      socket.emit('call:invite', { conversationId, kind }, async (ack: CallAck) => {
+        if (attemptId !== attempt) {
+          // The invite landed after a local cancel: end it instead of leaving a
+          // hidden call ringing on the callee's side.
+          if (ack.ok && ack.call) socket?.emit('call:end', { callId: ack.call.id });
+          stopStream(stream);
+          return;
+        }
+
+        if (!ack.ok || !ack.call) {
+          stopStream(stream);
+          set({ ...initialState, error: ack.error ?? 'The call could not be started' });
+          return;
+        }
+
+        set({ call: ack.call });
+        try {
+          const credentials = await api.get<CallCredentialsDTO>(`/v1/calls/${ack.call.id}`);
+          if (attemptId !== attempt) {
+            // Hangup already ended the call and cleared the store; only end it
+            // here if it is somehow still the current call.
+            if (useCallStore.getState().call?.id === ack.call.id) {
+              socket?.emit('call:end', { callId: ack.call.id });
+            }
+            stopStream(stream);
+            return;
+          }
+          createPeer(credentials.turn);
+        } catch (error) {
+          if (attemptId !== attempt) return;
+          socket?.emit('call:end', { callId: ack.call.id });
+          stopLocalStream();
+          closePeer();
+          set({ ...initialState, error: errorMessage(error, 'Could not prepare the call') });
+        }
+      });
+    } catch (error) {
+      if (attemptId !== attempt) return;
+      stopLocalStream();
+      set({ ...initialState, error: errorMessage(error, 'Could not start the call') });
+    }
+  },
+
+  accept: async () => {
+    const incoming = get().incoming;
+    if (!incoming || !socket?.connected) return;
+
+    const attemptId = ++attempt;
+    if (!get().call) set({ phase: 'connecting', quality: 'UNKNOWN', error: null });
+    try {
+      const stream = await acquireMedia(incoming.kind);
+      if (attemptId !== attempt) {
+        stopStream(stream);
+        return;
+      }
+
+      set({
+        localStream: stream,
+        muted: false,
+        cameraOn: incoming.kind === 'VIDEO',
+      });
+
+      // Build the peer before answering so the caller's offer cannot arrive
+      // while the connection still lacks a local description target.
+      const credentials = await api.get<CallCredentialsDTO>(`/v1/calls/${incoming.callId}`);
+      if (attemptId !== attempt) {
+        stopStream(stream);
+        return;
+      }
+
+      set({ call: credentials.call });
+      createPeer(credentials.turn);
+
+      socket.emit('call:accept', { callId: incoming.callId }, (ack: CallAck) => {
+        if (attemptId !== attempt) {
+          if (ack.ok && ack.call) socket?.emit('call:end', { callId: ack.call.id });
+          return;
+        }
+        if (!ack.ok || !ack.call) {
+          closePeer();
+          stopLocalStream();
+          set({ ...initialState, error: ack.error ?? 'The call is no longer available' });
+          return;
+        }
+        set({
+          call: ack.call,
+          incoming: null,
+          phase: 'connecting',
+          answeredAtMs: ack.call.answeredAt ? Date.parse(ack.call.answeredAt) : Date.now(),
+        });
+      });
+    } catch (error) {
+      if (attemptId !== attempt) return;
+      closePeer();
+      stopLocalStream();
+      set({ ...initialState, error: errorMessage(error, 'Could not join the call') });
+    }
+  },
+
+  decline: () => {
+    attempt += 1;
+    const incoming = get().incoming;
+    if (incoming) emit('call:decline', { callId: incoming.callId });
+    closePeer();
+    stopLocalStream();
+    set({ ...initialState });
+  },
+
+  hangup: () => {
+    attempt += 1;
+    const call = get().call;
+    if (call) emit('call:end', { callId: call.id });
+    closePeer();
+    stopLocalStream();
+    set({ ...initialState });
+  },
+
+  dismiss: () => {
+    attempt += 1;
+    if (dismissTimer) clearTimeout(dismissTimer);
+    dismissTimer = null;
+    closePeer();
+    stopLocalStream();
+    set({ ...initialState });
+  },
+
+  toggleMute: () => {
+    const muted = !get().muted;
+    for (const track of get().localStream?.getAudioTracks() ?? []) track.enabled = !muted;
+    set({ muted });
+    const call = get().call;
+    if (call) emit('call:media', { callId: call.id, muted });
+  },
+
+  toggleCamera: () => {
+    const cameraOn = !get().cameraOn;
+    for (const track of get().localStream?.getVideoTracks() ?? []) track.enabled = cameraOn;
+    set({ cameraOn });
+    const call = get().call;
+    if (call) emit('call:media', { callId: call.id, cameraOn });
+  },
+}));
+
+/** Called once per authenticated session, after the sockets are created. */
+export function bindCallSocket(userId: string, nextSocket: SignalingSocket): void {
+  socket = nextSocket;
+  localUserId = userId;
+
+  nextSocket.on('call:incoming', onIncoming);
+  nextSocket.on('call:notification', (event) => useNotificationStore.getState().receive(event));
+  nextSocket.on('notification:read', (event) =>
+    useNotificationStore.getState().applyRemoteRead(event.readAt, event.unreadCount),
+  );
+  nextSocket.on('call:participant', onParticipant);
+  nextSocket.on('call:quality', onQuality);
+  nextSocket.on('call:ended', onEnded);
+  nextSocket.on('rtc:signal', (event) => void handleSignal(event));
+  nextSocket.on('connect', () => {
+    // Whatever happened while this tab was offline (a miss, or a read from
+    // another tab) only exists on the server; reconcile the badge on reconnect.
+    void useNotificationStore.getState().load();
+    const call = useCallStore.getState().call;
+    if (call) nextSocket.emit('call:reconnect', { callId: call.id });
+  });
+}
+
+export function resetCallSession(): void {
+  attempt += 1;
+  closePeer();
+  stopLocalStream();
+  if (dismissTimer) clearTimeout(dismissTimer);
+  dismissTimer = null;
+  socket = null;
+  localUserId = null;
+  useNotificationStore.getState().reset();
+  useCallStore.setState({ ...initialState });
+}
+
+export { peerName };

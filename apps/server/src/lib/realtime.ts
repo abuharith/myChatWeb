@@ -1,0 +1,162 @@
+import type { Namespace } from 'socket.io';
+import type {
+  CallDTO,
+  CallNotificationDTO,
+  ChatClientEvents,
+  ChatServerEvents,
+  ConversationDTO,
+  MessageDTO,
+  MessageDeletedUpdate,
+  NotificationReadEvent,
+  PresenceClientEvents,
+  PresenceServerEvents,
+  PresenceUpdate,
+  ReceiptUpdate,
+  SignalingClientEvents,
+  SignalingServerEvents,
+  SocketData,
+  TypingUpdate,
+} from '@voidlink/shared';
+
+type ChatServer = Namespace<
+  ChatClientEvents,
+  ChatServerEvents,
+  Record<string, never>,
+  SocketData
+>;
+type PresenceServer = Namespace<
+  PresenceClientEvents,
+  PresenceServerEvents,
+  Record<string, never>,
+  SocketData
+>;
+type SignalingServer = Namespace<
+  SignalingClientEvents,
+  SignalingServerEvents,
+  Record<string, never>,
+  SocketData
+>;
+
+let chatServer: ChatServer | null = null;
+let presenceServer: PresenceServer | null = null;
+let signalingServer: SignalingServer | null = null;
+
+export function registerRealtime(chat: ChatServer, presence: PresenceServer) {
+  chatServer = chat;
+  presenceServer = presence;
+}
+
+export function registerSignaling(signaling: SignalingServer) {
+  signalingServer = signaling;
+}
+
+export const rooms = {
+  conversation: (conversationId: string) => `conv:${conversationId}`,
+  user: (userId: string) => `user:${userId}`,
+  call: (callId: string) => `call:${callId}`,
+};
+
+/**
+ * Call events reach every participant's tabs (they may not have joined the call
+ * room before answering) as well as the call room itself. Socket.IO unions the
+ * rooms and delivers once per socket.
+ */
+function callAudience(call: CallDTO) {
+  if (!signalingServer) return null;
+  let target = signalingServer.to(rooms.call(call.id));
+  for (const participant of call.participants) {
+    target = target.to(rooms.user(participant.userId));
+  }
+  return target;
+}
+
+/** A missed-call notification only ever reaches the account it belongs to. */
+export function emitCallNotification(userId: string, notification: CallNotificationDTO) {
+  signalingServer?.to(rooms.user(userId)).emit('call:notification', notification);
+}
+
+/** Tells every tab of the account that its call notifications were read. */
+export function emitNotificationRead(userId: string, event: NotificationReadEvent) {
+  signalingServer?.to(rooms.user(userId)).emit('notification:read', event);
+}
+
+/** Fans one participant's state change out to the call and every member's tabs. */
+export function emitCallParticipant(call: CallDTO, userId: string) {
+  const participant = call.participants.find((row) => row.userId === userId);
+  if (!participant) return;
+  callAudience(call)?.emit('call:participant', { callId: call.id, participant });
+}
+
+/**
+ * Whether any node still holds a socket for this call: a socket in the call room,
+ * or — while the call is still ringing — any participant online at all. Uses the
+ * adapter, so with the Redis adapter this sees sockets on every instance.
+ */
+export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
+  if (!signalingServer) return false;
+  const sockets = await signalingServer.fetchSockets();
+  if (sockets.some((socket) => socket.rooms.has(rooms.call(call.id)))) return true;
+  if (call.status !== 'RINGING') return false;
+
+  const participants = new Set(call.participants.map((row) => row.userId));
+  return sockets.some((socket) => participants.has(socket.data.userId));
+}
+
+/**
+ * Announces a finished call and releases its room. Background jobs (ring sweep,
+ * disconnect grace, boot reaper) use this so a client never keeps a dead call.
+ */
+export function emitCallEnded(call: CallDTO) {
+  callAudience(call)?.emit('call:ended', {
+    callId: call.id,
+    reason: call.endReason ?? 'HANGUP',
+    durationSeconds: call.durationSeconds,
+  });
+  signalingServer?.socketsLeave(rooms.call(call.id));
+}
+
+/** Best-effort fan-out: REST writes still succeed when no socket server is attached (tests). */
+export function emitMessage(conversationId: string, message: MessageDTO) {
+  chatServer?.to(rooms.conversation(conversationId)).emit('message:new', message);
+}
+
+export function emitMessageUpdate(message: MessageDTO) {
+  chatServer
+    ?.to(rooms.conversation(message.conversationId))
+    .emit('message:update', message);
+}
+
+export function emitMessageDeleted(conversationId: string, update: MessageDeletedUpdate) {
+  chatServer?.to(rooms.conversation(conversationId)).emit('message:deleted', update);
+}
+
+/** A per-user hide only reaches that account's own tabs. */
+export function emitMessageDeletedToUser(userId: string, update: MessageDeletedUpdate) {
+  chatServer?.to(rooms.user(userId)).emit('message:deleted', update);
+}
+
+export function emitReceipts(update: ReceiptUpdate) {
+  chatServer?.to(rooms.conversation(update.conversationId)).emit('receipt:update', update);
+}
+
+export function emitTyping(update: TypingUpdate, exceptSocketId?: string) {
+  if (!chatServer) return;
+  const target = chatServer.to(rooms.conversation(update.conversationId));
+  if (exceptSocketId) target.except(exceptSocketId).emit('typing', update);
+  else target.emit('typing', update);
+}
+
+export function emitConversationToUser(userId: string, conversation: ConversationDTO) {
+  chatServer?.to(rooms.user(userId)).emit('conversation:new', conversation);
+}
+
+export function emitPresence(userIds: string[], update: PresenceUpdate) {
+  if (!presenceServer) return;
+  for (const userId of userIds) {
+    presenceServer.to(rooms.user(userId)).emit('presence:update', update);
+  }
+}
+
+export function emitPresenceSnapshot(userId: string, entries: PresenceUpdate[]) {
+  presenceServer?.to(rooms.user(userId)).emit('presence:snapshot', entries);
+}
