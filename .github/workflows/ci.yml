@@ -54,7 +54,11 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate --schema apps/server/prisma/schema.prisma
 
+      # A call that hangs must not hold the job for its full 25 minutes: this
+      # step gets its own budget, and the upload below still fires on the
+      # resulting failure. A clean run takes about a minute.
       - name: Call flow tests
+        timeout-minutes: 6
         run: npm run test:e2e
 
       # A failed call is hard to reason about from the log line alone: keep the
