@@ -98,6 +98,19 @@ async function callFromChat(page: Page, peerName: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Hang up' })).toBeVisible();
 }
 
+/**
+ * Waits for the call to leave the signaling phase and checks the timer is
+ * running. "Connecting…" is shown until the peer connection reports connected
+ * and the overlay switches to the elapsed clock; a second tick proves the clock
+ * is live rather than frozen at 0:00.
+ */
+async function expectActiveCall(page: Page): Promise<void> {
+  const timer = page.getByTestId('call-timer');
+  await expect(timer).toHaveText(/^\d+:\d{2}$/);
+  const first = (await timer.textContent()) ?? '';
+  await expect(timer).not.toHaveText(first, { timeout: 5_000 });
+}
+
 async function ringingCallId(conversationId: string): Promise<string> {
   const call = await prisma.call.findFirst({
     where: { conversationId, status: 'RINGING' },
@@ -212,6 +225,11 @@ test.describe('calls in Chromium', () => {
     // Answering in one tab drops the stale invitation in the other.
     await expect(bannerOne).toBeHidden();
     await expect(bannerTwo).toBeHidden();
+
+    // Both sides have to negotiate the media path, not just hide the banner:
+    // the overlay shows a running clock only once the peer connection is up.
+    await expectActiveCall(calleeTabOne);
+    await expectActiveCall(callerTab);
 
     // Hanging up an answered call closes our own overlay; the peer's tab is the
     // one that sees an ended screen.

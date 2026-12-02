@@ -42,7 +42,12 @@ export default defineConfig({
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
     },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The full Chromium build (new headless) rather than the stripped headless
+  // shell: the call flow needs the real WebRTC stack, and only this build ships
+  // it with the media and ICE code paths a person's browser uses.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } },
+  ],
   webServer: [
     {
       command: 'node ../server/scripts/dev-db.mjs',

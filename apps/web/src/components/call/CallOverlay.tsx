@@ -242,7 +242,7 @@ export function CallOverlay() {
             <div className="text-center">
               <h2 className="font-display text-2xl tracking-[0.08em] text-bone">{name}</h2>
               <p className="mt-1 flex flex-wrap items-center justify-center gap-2 font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/45">
-                {status ? <span>{status}</span> : null}
+                {status ? <span data-testid="call-timer">{status}</span> : null}
                 {phase === 'active' ? <QualityBadge quality={quality} /> : null}
               </p>
             </div>
@@ -251,7 +251,7 @@ export function CallOverlay() {
           <div className="absolute left-4 top-4 border border-[color:var(--hairline)] bg-black/40 px-3 py-1.5">
             <p className="font-display text-sm tracking-[0.06em] text-bone">{name}</p>
             <p className="flex items-center gap-2 font-mono text-[0.58rem] uppercase tracking-[0.14em] text-bone/50">
-              {status ? <span>{status}</span> : null}
+              {status ? <span data-testid="call-timer">{status}</span> : null}
               {phase === 'active' ? <QualityBadge quality={quality} /> : null}
             </p>
           </div>
