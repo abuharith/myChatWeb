@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { RATE_LIMITS } from '@voidlink/shared';
+import { isTest } from '../config/env';
 import { asyncHandler } from './async-handler';
 import { unauthorized } from '../lib/errors';
 import { authGuard } from './middleware/auth';
@@ -37,6 +38,9 @@ const authLimiter = rateLimit({
   limit: RATE_LIMITS.auth,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  // The browser suite registers and signs in several accounts from one IP, so
+  // the per-IP sign-in limit is off while the server runs as a test server.
+  skip: () => isTest,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
 });
 

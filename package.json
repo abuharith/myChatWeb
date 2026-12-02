@@ -12,10 +12,12 @@
     "preview": "npm run preview -w @voidlink/web",
     "typecheck": "npm run typecheck -w @voidlink/web",
     "verify": "node scripts/verify.mjs",
+    "test:e2e": "npm run test:e2e -w @voidlink/web",
     "prisma:validate": "cd apps/server && prisma validate",
     "prisma:generate": "cd apps/server && prisma generate"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "embedded-postgres": "^19.0.0-beta.20",
     "prettier": "^3.3.3",
     "prisma": "^6.19.3",
