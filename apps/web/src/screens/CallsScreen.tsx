@@ -170,13 +170,10 @@ export function CallsScreen() {
               const duration = durationOf(call.durationSeconds);
               const missed = call.status === 'MISSED';
               const busy = phase !== 'idle' && phase !== 'ended';
-              const group = call.scope === 'GROUP';
-              const callable = !group && !busy;
-              const unavailableReason = group
-                ? 'Group calls are not available in this client yet'
-                : busy
-                  ? 'Finish the current call first'
-                  : null;
+              // The call's own scope says which transport to use: groups go to
+              // LiveKit, direct calls to the peer connection.
+              const callable = !busy;
+              const unavailableReason = busy ? 'Finish the current call first' : null;
               const kindLabel = call.kind === 'VIDEO' ? 'video' : 'audio';
 
               return (
@@ -186,7 +183,7 @@ export function CallsScreen() {
                     onClick={() => {
                       if (!callable) return;
                       if (phase === 'ended') dismissCall();
-                      void startCall(call.conversationId, call.kind);
+                      void startCall(call.conversationId, call.kind, call.scope);
                     }}
                     aria-disabled={!callable}
                     title={unavailableReason ?? undefined}

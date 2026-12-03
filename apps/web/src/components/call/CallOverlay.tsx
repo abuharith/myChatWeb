@@ -8,6 +8,7 @@ import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
 import { IncomingCallBanner } from './IncomingCallBanner';
+import { GroupCallOverlay } from './GroupCallOverlay';
 
 function Video({
   stream,
@@ -261,6 +262,12 @@ export function CallOverlay() {
         </div>
       </div>
     );
+  }
+
+  // A group call has no single remote stream or peer connection: LiveKit owns
+  // the participants and their tracks, so it renders its own surface.
+  if (call?.scope === 'GROUP') {
+    return <GroupCallOverlay />;
   }
 
   // Resolve against the local user: excluding the initiator showed the callee

@@ -28,7 +28,9 @@ function ChatHeader() {
   const status = peer ? (presence[peer.id]?.presence ?? peer.presence) : undefined;
   const lastSeen = peer ? (presence[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
   const isGroup = conversation.type === 'GROUP';
-  const canCall = !isGroup && callPhase === 'idle';
+  // Direct calls use the peer connection; groups use the LiveKit room. Both are
+  // available from here now, so the buttons no longer differ in enablement.
+  const canCall = callPhase === 'idle';
 
   return (
     <header className="flex items-center gap-3 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md md:px-5">
@@ -39,7 +41,14 @@ function ChatHeader() {
         className="flex h-8 w-8 items-center justify-center text-bone/50 transition-colors hover:text-bone md:hidden"
       >
         <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
-          <path d="M14 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M14 5l-7 7 7 7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </button>
 
@@ -62,7 +71,9 @@ function ChatHeader() {
       />
 
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-display text-base tracking-[0.05em] text-bone">{title}</h1>
+        <h1 className="truncate font-display text-base tracking-[0.05em] text-bone">
+          {title}
+        </h1>
         <p className="truncate font-mono text-[0.62rem] text-bone/40">
           {isGroup
             ? `${conversation.participants.length} titans`
@@ -78,10 +89,12 @@ function ChatHeader() {
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => void startCall(conversation.id, 'AUDIO')}
+          onClick={() =>
+            void startCall(conversation.id, 'AUDIO', isGroup ? 'GROUP' : 'DIRECT')
+          }
           disabled={!canCall}
-          title={isGroup ? 'Group calls use LiveKit (coming next)' : 'Start a voice call'}
-          aria-label={isGroup ? 'Group calls are not available yet' : 'Start a voice call'}
+          title={isGroup ? 'Start a group voice call' : 'Start a voice call'}
+          aria-label={isGroup ? 'Start a group voice call' : 'Start a voice call'}
           className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
         >
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
@@ -97,10 +110,12 @@ function ChatHeader() {
         </button>
         <button
           type="button"
-          onClick={() => void startCall(conversation.id, 'VIDEO')}
+          onClick={() =>
+            void startCall(conversation.id, 'VIDEO', isGroup ? 'GROUP' : 'DIRECT')
+          }
           disabled={!canCall}
-          title={isGroup ? 'Group calls use LiveKit (coming next)' : 'Start a video call'}
-          aria-label={isGroup ? 'Group calls are not available yet' : 'Start a video call'}
+          title={isGroup ? 'Start a group video call' : 'Start a video call'}
+          aria-label={isGroup ? 'Start a group video call' : 'Start a video call'}
           className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
@@ -130,7 +145,9 @@ function EmptyChannel() {
         <div
           aria-hidden
           className="absolute inset-0 -z-10 blur-2xl"
-          style={{ background: 'radial-gradient(circle, rgba(155,92,255,0.22), transparent 70%)' }}
+          style={{
+            background: 'radial-gradient(circle, rgba(155,92,255,0.22), transparent 70%)',
+          }}
         />
         <GemIcon gem="violet" size={54} socket active />
       </div>
@@ -138,8 +155,9 @@ function EmptyChannel() {
         Choose a channel, {me?.displayName.split(' ')[0] ?? 'titan'}
       </h2>
       <p className="mt-2 max-w-sm text-sm leading-relaxed text-bone/40">
-        Every link is a thread in the dark. Select a conversation, or open a new one with the{" "}
-        <span className="text-[color:var(--titan-gold-300)]">+</span> in the channel list.
+        Every link is a thread in the dark. Select a conversation, or open a new one with
+        the <span className="text-[color:var(--titan-gold-300)]">+</span> in the channel
+        list.
       </p>
       <p className="mt-6 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-bone/25">
         typing · presence · read receipts are live

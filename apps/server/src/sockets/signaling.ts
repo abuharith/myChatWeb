@@ -99,7 +99,10 @@ function scheduleDisconnectEnd(io: SignalingServer, callId: string, userId: stri
 }
 
 async function loadHandshakeUser(userId: string) {
-  const row = await prisma.user.findUnique({ where: { id: userId }, select: userSummarySelect });
+  const row = await prisma.user.findUnique({
+    where: { id: userId },
+    select: userSummarySelect,
+  });
   return row ? toUserSummary(row) : null;
 }
 
@@ -213,7 +216,7 @@ export function attachSignaling(io: SignalingServer): void {
     });
 
     const handleAction = async (
-      event: 'call:accept' | 'call:decline' | 'call:busy' | 'call:end',
+      event: 'call:accept' | 'call:decline' | 'call:busy' | 'call:end' | 'call:leave',
       input: unknown,
       ack?: (result: CallAck) => void,
     ) => {
@@ -233,6 +236,8 @@ export function attachSignaling(io: SignalingServer): void {
           call = await callService.decline(userId, callId);
         } else if (event === 'call:busy') {
           call = await callService.busy(userId, callId);
+        } else if (event === 'call:leave') {
+          call = await callService.leave(userId, callId);
         } else {
           call = await callService.end(userId, callId);
         }
@@ -246,9 +251,13 @@ export function attachSignaling(io: SignalingServer): void {
     };
 
     socket.on('call:accept', (input, ack) => void handleAction('call:accept', input, ack));
-    socket.on('call:decline', (input, ack) => void handleAction('call:decline', input, ack));
+    socket.on(
+      'call:decline',
+      (input, ack) => void handleAction('call:decline', input, ack),
+    );
     socket.on('call:busy', (input, ack) => void handleAction('call:busy', input, ack));
     socket.on('call:end', (input, ack) => void handleAction('call:end', input, ack));
+    socket.on('call:leave', (input, ack) => void handleAction('call:leave', input, ack));
 
     socket.on('call:reconnect', async (input) => {
       const parsed = callActionSchema.safeParse(input);

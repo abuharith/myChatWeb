@@ -9,6 +9,8 @@ import type {
   CallParticipantDTO,
   CallParticipantUpdate,
   CallQualityEvent,
+  CallScope,
+  CallTokenDTO,
   ConnectionQuality,
   RtcIceCandidate,
   RtcSignalEvent,
@@ -17,6 +19,7 @@ import type {
 } from '@voidlink/shared';
 import { api } from '../lib/api';
 import type { SignalingSocket } from '../lib/socket';
+import { useGroupCallStore } from './groupCall';
 import { useNotificationStore } from './notifications';
 
 export type CallPhase =
@@ -41,7 +44,7 @@ interface CallState {
   qualityStats: { rtt: number; loss: number } | null;
   error: string | null;
   endedReason: string | null;
-  start: (conversationId: string, kind: CallKind) => Promise<void>;
+  start: (conversationId: string, kind: CallKind, scope?: CallScope) => Promise<void>;
   accept: () => Promise<void>;
   decline: () => void;
   hangup: () => void;
@@ -392,7 +395,9 @@ function onParticipant(update: CallParticipantUpdate): void {
     phase: remoteJoined && state.phase === 'outgoing' ? 'connecting' : state.phase,
   });
 
-  if (remoteJoined && call.initiatorId === localUserId) void makeOffer();
+  if (remoteJoined && call.initiatorId === localUserId && call.scope !== 'GROUP') {
+    void makeOffer();
+  }
 }
 
 function onEnded(event: CallEndedEvent): void {
@@ -416,6 +421,7 @@ function onEnded(event: CallEndedEvent): void {
   if (!call || call.id !== event.callId) return;
 
   attempt += 1;
+  if (call.scope === 'GROUP') useGroupCallStore.getState().leave();
   closePeer();
   stopLocalStream();
   if (dismissTimer) clearTimeout(dismissTimer);
@@ -454,6 +460,18 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * A group call's media never touches the peer connection: the server issues a
+ * LiveKit token and the room publishes the tracks. Failures propagate so the
+ * caller can end the call it just invited everyone to.
+ */
+async function connectGroupCall(call: CallDTO, kind: CallKind): Promise<void> {
+  const token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
+  await useGroupCallStore
+    .getState()
+    .join(token, kind, () => useCallStore.getState().dismiss());
+}
+
 async function acquireMedia(kind: CallKind): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser cannot access camera or microphone');
@@ -467,11 +485,52 @@ async function acquireMedia(kind: CallKind): Promise<MediaStream> {
 export const useCallStore = create<CallState>((set, get) => ({
   ...initialState,
 
-  start: async (conversationId, kind) => {
+  start: async (conversationId, kind, scope = 'DIRECT') => {
     const state = get();
     if (state.phase !== 'idle') return;
     if (!socket?.connected) {
       set({ error: 'Realtime is offline; try again when reconnected' });
+      return;
+    }
+
+    // A group call acquires its microphone inside the LiveKit room, so it skips
+    // the getUserMedia/peer-connection path entirely: one capture, not two.
+    if (scope === 'GROUP') {
+      const groupAttempt = ++attempt;
+      set({
+        phase: 'outgoing',
+        answeredAtMs: null,
+        quality: 'UNKNOWN',
+        error: null,
+        endedReason: null,
+        incoming: null,
+      });
+      socket.emit('call:invite', { conversationId, kind }, async (ack: CallAck) => {
+        if (groupAttempt !== attempt) {
+          if (ack.ok && ack.call) socket?.emit('call:end', { callId: ack.call.id });
+          return;
+        }
+        if (!ack.ok || !ack.call) {
+          set({ ...initialState, error: ack.error ?? 'The call could not be started' });
+          return;
+        }
+
+        const groupCall = ack.call;
+        set({ call: groupCall });
+        try {
+          await connectGroupCall(groupCall, kind);
+          if (groupAttempt !== attempt) return;
+          set({ phase: 'active', answeredAtMs: get().answeredAtMs ?? Date.now() });
+        } catch (error) {
+          if (groupAttempt !== attempt) return;
+          socket?.emit('call:end', { callId: groupCall.id });
+          useGroupCallStore.getState().leave();
+          set({
+            ...initialState,
+            error: errorMessage(error, 'Could not join the group call'),
+          });
+        }
+      });
       return;
     }
 
@@ -545,6 +604,58 @@ export const useCallStore = create<CallState>((set, get) => ({
 
     const attemptId = ++attempt;
     if (!get().call) set({ phase: 'connecting', quality: 'UNKNOWN', error: null });
+
+    if (incoming.scope === 'GROUP') {
+      try {
+        const credentials = await api.get<CallCredentialsDTO>(
+          `/v1/calls/${incoming.callId}`,
+        );
+        if (attemptId !== attempt) return;
+        set({ call: credentials.call });
+
+        socket.emit('call:accept', { callId: incoming.callId }, async (ack: CallAck) => {
+          if (attemptId !== attempt) {
+            if (ack.ok && ack.call) socket?.emit('call:end', { callId: ack.call.id });
+            return;
+          }
+          if (!ack.ok || !ack.call) {
+            set({ ...initialState, error: ack.error ?? 'The call is no longer available' });
+            return;
+          }
+
+          const groupCall = ack.call;
+          set({
+            call: groupCall,
+            incoming: null,
+            phase: 'connecting',
+            answeredAtMs: groupCall.answeredAt
+              ? Date.parse(groupCall.answeredAt)
+              : Date.now(),
+          });
+          try {
+            await connectGroupCall(groupCall, incoming.kind);
+            if (attemptId !== attempt) return;
+            set({ phase: 'active', answeredAtMs: get().answeredAtMs ?? Date.now() });
+          } catch (error) {
+            if (attemptId !== attempt) return;
+            socket?.emit('call:end', { callId: groupCall.id });
+            useGroupCallStore.getState().leave();
+            set({
+              ...initialState,
+              error: errorMessage(error, 'Could not join the group call'),
+            });
+          }
+        });
+      } catch (error) {
+        if (attemptId !== attempt) return;
+        set({
+          ...initialState,
+          error: errorMessage(error, 'Could not join the group call'),
+        });
+      }
+      return;
+    }
+
     try {
       const stream = await acquireMedia(incoming.kind);
       if (attemptId !== attempt) {
@@ -607,7 +718,14 @@ export const useCallStore = create<CallState>((set, get) => ({
   hangup: () => {
     attempt += 1;
     const call = get().call;
-    if (call) emit('call:end', { callId: call.id });
+    if (call?.scope === 'GROUP') {
+      // Leaving a group is not ending it: the server closes the call only when
+      // its last participant is gone.
+      emit('call:leave', { callId: call.id });
+      useGroupCallStore.getState().leave();
+    } else if (call) {
+      emit('call:end', { callId: call.id });
+    }
     closePeer();
     stopLocalStream();
     set({ ...initialState });
@@ -615,6 +733,7 @@ export const useCallStore = create<CallState>((set, get) => ({
 
   dismiss: () => {
     attempt += 1;
+    useGroupCallStore.getState().leave();
     if (dismissTimer) clearTimeout(dismissTimer);
     dismissTimer = null;
     closePeer();
@@ -790,6 +909,7 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
 
 export function resetCallSession(): void {
   attempt += 1;
+  useGroupCallStore.getState().leave();
   closePeer();
   stopLocalStream();
   if (dismissTimer) clearTimeout(dismissTimer);

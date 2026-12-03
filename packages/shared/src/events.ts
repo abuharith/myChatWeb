@@ -270,11 +270,17 @@ export interface SignalingClientEvents {
   'call:decline': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
   'call:busy': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
   'call:end': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
+  /** Leaves a group call without ending it for the remaining participants. */
+  'call:leave': (input: { callId: string }, ack?: (result: CallAck) => void) => void;
   'call:reconnect': (input: { callId: string }) => void;
   /** Server relays these to one user; the event keeps the peer-directed target. */
   'rtc:offer': (input: { callId: string; toUserId: string; sdp: string }) => void;
   'rtc:answer': (input: { callId: string; toUserId: string; sdp: string }) => void;
-  'rtc:ice': (input: { callId: string; toUserId: string; candidate: RtcIceCandidate }) => void;
+  'rtc:ice': (input: {
+    callId: string;
+    toUserId: string;
+    candidate: RtcIceCandidate;
+  }) => void;
   'call:media': (input: {
     callId: string;
     muted?: boolean;
