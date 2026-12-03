@@ -86,6 +86,8 @@ test.describe('group calls over LiveKit', () => {
       await expect(page.getByTestId('group-timer')).toHaveText(/^\d+:\d{2}$/, {
         timeout: 30_000,
       });
+      // Name the failure if a tab refused itself on the room lock.
+      await expect(page.getByText('This call is already open in another tab')).toHaveCount(0);
       await expect(page.getByTestId('group-tile')).toHaveCount(3, { timeout: 30_000 });
     }
 
