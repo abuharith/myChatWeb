@@ -19,7 +19,8 @@ import { api } from '../lib/api';
 import type { SignalingSocket } from '../lib/socket';
 import { useNotificationStore } from './notifications';
 
-export type CallPhase = 'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active' | 'ended';
+export type CallPhase =
+  'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active' | 'ended';
 
 interface CallState {
   phase: CallPhase;
@@ -27,12 +28,17 @@ interface CallState {
   incoming: CallIncomingEvent | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** The display capture, while one is being published instead of the camera. */
+  screenStream: MediaStream | null;
   muted: boolean;
   cameraOn: boolean;
+  screenSharing: boolean;
   /** When the call was answered, for the overlay's elapsed timer. */
   answeredAtMs: number | null;
   /** The remote participant's latest reported connection quality. */
   quality: ConnectionQuality;
+  /** The numbers behind that level, for the overlay's quality tooltip. */
+  qualityStats: { rtt: number; loss: number } | null;
   error: string | null;
   endedReason: string | null;
   start: (conversationId: string, kind: CallKind) => Promise<void>;
@@ -42,6 +48,9 @@ interface CallState {
   dismiss: () => void;
   toggleMute: () => void;
   toggleCamera: () => void;
+  startScreenShare: () => Promise<void>;
+  stopScreenShare: () => void;
+  toggleScreenShare: () => void;
 }
 
 let socket: SignalingSocket | null = null;
@@ -51,6 +60,8 @@ let pendingCandidates: RTCIceCandidateInit[] = [];
 let offerSent = false;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 let qualityTimer: ReturnType<typeof setInterval> | null = null;
+/** The camera track to restore when a screen share stops. */
+let cameraTrack: MediaStreamTrack | null = null;
 /**
  * Bumped whenever a pending start/accept is abandoned. Media acquisition can
  * take seconds (permission prompt), so every continuation re-checks this token
@@ -64,10 +75,13 @@ const initialState = {
   incoming: null as CallIncomingEvent | null,
   localStream: null as MediaStream | null,
   remoteStream: null as MediaStream | null,
+  screenStream: null as MediaStream | null,
   muted: false,
   cameraOn: false,
+  screenSharing: false,
   answeredAtMs: null as number | null,
   quality: 'UNKNOWN' as ConnectionQuality,
+  qualityStats: null as { rtt: number; loss: number } | null,
   error: null as string | null,
   endedReason: null as string | null,
 };
@@ -113,8 +127,15 @@ function stopQualityReporting(): void {
   qualityTimer = null;
 }
 
+/** Drops the display capture without touching the connection. */
+function stopScreenShareTracks(): void {
+  for (const track of useCallStore.getState().screenStream?.getTracks() ?? []) track.stop();
+  cameraTrack = null;
+}
+
 function closePeer(): void {
   stopQualityReporting();
+  stopScreenShareTracks();
   if (!pc) return;
   pc.onicecandidate = null;
   pc.ontrack = null;
@@ -130,7 +151,10 @@ function emit(event: keyof SignalingClientEvents, payload: unknown): void {
   (socket.emit as (name: string, body: unknown) => void)(event, payload);
 }
 
-async function emitSignal(kind: RtcSignalEvent['kind'], body: Omit<RtcSignalEvent, 'kind' | 'fromUserId'>): Promise<void> {
+async function emitSignal(
+  kind: RtcSignalEvent['kind'],
+  body: Omit<RtcSignalEvent, 'kind' | 'fromUserId'>,
+): Promise<void> {
   const call = useCallStore.getState().call;
   const target = peerId(call);
   if (!call || !target) return;
@@ -301,7 +325,9 @@ async function handleSignal(event: RtcSignalEvent): Promise<void> {
       else pendingCandidates.push(event.candidate);
     }
   } catch (error) {
-    useCallStore.setState({ error: errorMessage(error, 'The call signal could not be applied') });
+    useCallStore.setState({
+      error: errorMessage(error, 'The call signal could not be applied'),
+    });
   }
 }
 
@@ -310,7 +336,9 @@ function mergeParticipant(call: CallDTO, participant: CallParticipantDTO): CallD
   return {
     ...call,
     participants: exists
-      ? call.participants.map((row) => (row.userId === participant.userId ? participant : row))
+      ? call.participants.map((row) =>
+          row.userId === participant.userId ? participant : row,
+        )
       : [...call.participants, participant],
   };
 }
@@ -359,7 +387,8 @@ function onParticipant(update: CallParticipantUpdate): void {
         : next,
     // The callee answering is the moment the timer starts, even before the
     // media path finishes connecting.
-    answeredAtMs: remoteJoined && state.answeredAtMs === null ? Date.now() : state.answeredAtMs,
+    answeredAtMs:
+      remoteJoined && state.answeredAtMs === null ? Date.now() : state.answeredAtMs,
     phase: remoteJoined && state.phase === 'outgoing' ? 'connecting' : state.phase,
   });
 
@@ -394,10 +423,13 @@ function onEnded(event: CallEndedEvent): void {
     phase: 'ended',
     localStream: null,
     remoteStream: null,
+    screenStream: null,
     muted: false,
     cameraOn: false,
+    screenSharing: false,
     answeredAtMs: null,
     quality: 'UNKNOWN',
+    qualityStats: null,
     endedReason: event.reason,
   });
   dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
@@ -408,7 +440,10 @@ function onQuality(event: CallQualityEvent): void {
   if (!call || event.callId !== call.id) return;
   // The overlay reports the other side; our own stats say nothing about them.
   if (event.userId === localUserId) return;
-  useCallStore.setState({ quality: event.level });
+  useCallStore.setState({
+    quality: event.level,
+    qualityStats: { rtt: event.rtt, loss: event.loss },
+  });
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -491,7 +526,10 @@ export const useCallStore = create<CallState>((set, get) => ({
           socket?.emit('call:end', { callId: ack.call.id });
           stopLocalStream();
           closePeer();
-          set({ ...initialState, error: errorMessage(error, 'Could not prepare the call') });
+          set({
+            ...initialState,
+            error: errorMessage(error, 'Could not prepare the call'),
+          });
         }
       });
     } catch (error) {
@@ -599,7 +637,131 @@ export const useCallStore = create<CallState>((set, get) => ({
     const call = get().call;
     if (call) emit('call:media', { callId: call.id, cameraOn });
   },
+
+  /**
+   * Publishes a display capture in place of the camera track. The peer keeps the
+   * same video m-line, so the remote side swaps the picture without a renegotiation.
+   */
+  startScreenShare: async () => {
+    const state = get();
+    if (state.screenSharing || !pc) return;
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      set({ error: 'This browser cannot share a screen' });
+      return;
+    }
+
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: false,
+      });
+      const share = display.getVideoTracks()[0];
+      if (!share) {
+        stopStream(display);
+        set({ error: 'The screen could not be captured' });
+        return;
+      }
+      // A call may have ended while the picker was open.
+      if (pc !== null && get().phase !== 'active' && get().phase !== 'connecting') {
+        stopStream(display);
+        return;
+      }
+
+      const sender = pc?.getSenders().find((row) => row.track?.kind === 'video');
+      // Replacing the send track keeps the negotiated m-line; adding one would
+      // need a second offer, so screen sharing stays a video-call feature.
+      if (!sender) {
+        stopStream(display);
+        set({ error: 'Screen sharing needs a video call' });
+        return;
+      }
+      cameraTrack = sender.track;
+      await sender.replaceTrack(share);
+
+      // The browser's own "stop sharing" control ends the track, not a click on
+      // our button, so mirror that into the store as well.
+      share.addEventListener('ended', () => useCallStore.getState().stopScreenShare());
+      set({ screenSharing: true, screenStream: display });
+      const call = get().call;
+      if (call) emit('call:media', { callId: call.id, screenSharing: true });
+    } catch (error) {
+      set({ error: errorMessage(error, 'Could not share the screen') });
+    }
+  },
+
+  stopScreenShare: () => {
+    if (!get().screenSharing) return;
+    const sender = pc?.getSenders().find((row) => row.track?.kind === 'video');
+    if (sender)
+      void sender.replaceTrack(
+        cameraTrack && cameraTrack.readyState === 'live' ? cameraTrack : null,
+      );
+    stopScreenShareTracks();
+    set({ screenSharing: false, screenStream: null });
+    const call = get().call;
+    if (call) emit('call:media', { callId: call.id, screenSharing: false });
+  },
+
+  toggleScreenShare: () => {
+    if (get().screenSharing) get().stopScreenShare();
+    else void get().startScreenShare();
+  },
 }));
+
+/**
+ * A snapshot of the live peer connection, used by the browser suite to prove
+ * media actually flows (a running timer only proves the signaling finished).
+ */
+export interface CallDiagnostics {
+  connectionState: RTCPeerConnectionState | 'closed' | 'none';
+  iceConnectionState: RTCIceConnectionState | 'none';
+  inboundAudioBytes: number;
+  inboundVideoBytes: number;
+  inboundVideoFrames: number;
+  outboundAudioBytes: number;
+}
+
+export async function readCallDiagnostics(): Promise<CallDiagnostics | null> {
+  const connection = pc;
+  if (!connection) return null;
+
+  const snapshot: CallDiagnostics = {
+    connectionState: connection.connectionState,
+    iceConnectionState: connection.iceConnectionState,
+    inboundAudioBytes: 0,
+    inboundVideoBytes: 0,
+    inboundVideoFrames: 0,
+    outboundAudioBytes: 0,
+  };
+
+  try {
+    const stats = await connection.getStats();
+    stats.forEach((report: Record<string, unknown>) => {
+      if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+        snapshot.inboundAudioBytes = Number(report.bytesReceived ?? 0);
+      }
+      if (report.type === 'inbound-rtp' && report.kind === 'video') {
+        snapshot.inboundVideoBytes = Number(report.bytesReceived ?? 0);
+        snapshot.inboundVideoFrames = Number(report.framesDecoded ?? 0);
+      }
+      if (report.type === 'outbound-rtp' && report.kind === 'audio') {
+        snapshot.outboundAudioBytes = Number(report.bytesSent ?? 0);
+      }
+    });
+  } catch {
+    return null;
+  }
+
+  return snapshot;
+}
+
+// Development and the browser suite only: exposes the peer connection's live
+// numbers to the page, so a test can tell a connected call from a silent one.
+if (import.meta.env.DEV) {
+  (
+    globalThis as unknown as { __voidlinkCallDiagnostics?: typeof readCallDiagnostics }
+  ).__voidlinkCallDiagnostics = readCallDiagnostics;
+}
 
 /** Called once per authenticated session, after the sockets are created. */
 export function bindCallSocket(userId: string, nextSocket: SignalingSocket): void {
@@ -607,7 +769,9 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
   localUserId = userId;
 
   nextSocket.on('call:incoming', onIncoming);
-  nextSocket.on('call:notification', (event) => useNotificationStore.getState().receive(event));
+  nextSocket.on('call:notification', (event) =>
+    useNotificationStore.getState().receive(event),
+  );
   nextSocket.on('notification:read', (event) =>
     useNotificationStore.getState().applyRemoteRead(event.readAt, event.unreadCount),
   );

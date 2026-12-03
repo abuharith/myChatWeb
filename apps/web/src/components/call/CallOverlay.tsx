@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ConnectionQuality } from '@voidlink/shared';
 import { formatElapsed } from '../../lib/format';
 import { claimRingtone } from '../../lib/ringLeader';
@@ -14,13 +14,18 @@ function Video({
   muted,
   mirrored,
   className,
+  elementRef,
+  testId,
 }: {
   stream: MediaStream | null;
   muted: boolean;
   mirrored?: boolean;
   className?: string;
+  /** Lets the parent drive picture-in-picture on this element. */
+  elementRef?: MutableRefObject<HTMLVideoElement | null>;
+  testId?: string;
 }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const ref = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     const element = ref.current;
@@ -33,7 +38,11 @@ function Video({
 
   return (
     <video
-      ref={ref}
+      ref={(element) => {
+        ref.current = element;
+        if (elementRef) elementRef.current = element;
+      }}
+      data-testid={testId}
       autoPlay
       playsInline
       muted={muted}
@@ -61,9 +70,13 @@ function Icon({ path, size = 18 }: { path: string; size?: number }) {
 const PHONE =
   'M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z';
 const VIDEO = 'M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3';
-const MIC = 'M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5ZM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20';
-const MIC_OFF = 'M4 4l16 16M9.5 6.5V6a2.5 2.5 0 0 1 5 0v5a2.5 2.5 0 0 1-.7 1.8M6.5 11a5.5 5.5 0 0 0 8.4 4.7M12 16.5V20';
+const MIC =
+  'M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5ZM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20';
+const MIC_OFF =
+  'M4 4l16 16M9.5 6.5V6a2.5 2.5 0 0 1 5 0v5a2.5 2.5 0 0 1-.7 1.8M6.5 11a5.5 5.5 0 0 0 8.4 4.7M12 16.5V20';
 const CAM_OFF = 'M4 4l16 16M3.5 7.5h9v2M14.5 10.5l3-2v7l-3-1.5M12.5 16.5h-9v-9';
+const SCREEN = 'M3.5 5.5h17v11h-17zM8.5 20h7M12 16.5V20';
+const PIP = 'M3.5 5.5h17v13h-17zM12.5 12.5h6v4h-6z';
 
 function statusLabel(phase: string): string {
   if (phase === 'outgoing') return 'Ringing…';
@@ -86,10 +99,7 @@ function useElapsed(answeredAtMs: number | null): number {
   return Math.max(0, Math.floor((now - answeredAtMs) / 1000));
 }
 
-const QUALITY_TONES: Record<
-  ConnectionQuality,
-  { label: string; color: string } | null
-> = {
+const QUALITY_TONES: Record<ConnectionQuality, { label: string; color: string } | null> = {
   EXCELLENT: { label: 'Excellent', color: 'var(--gem-emerald)' },
   GOOD: { label: 'Good', color: 'var(--gem-emerald)' },
   FAIR: { label: 'Fair', color: 'var(--gem-amber)' },
@@ -97,13 +107,22 @@ const QUALITY_TONES: Record<
   UNKNOWN: null,
 };
 
-function QualityBadge({ quality }: { quality: ConnectionQuality }) {
+function QualityBadge({
+  quality,
+  stats,
+}: {
+  quality: ConnectionQuality;
+  stats: { rtt: number; loss: number } | null;
+}) {
   const tone = QUALITY_TONES[quality];
   if (!tone) return null;
+  const detail = stats
+    ? ` · ${Math.round(stats.rtt)} ms · ${(stats.loss * 100).toFixed(1)}% loss`
+    : '';
   return (
     <span
       className="inline-flex items-center gap-1.5"
-      title={`Connection quality: ${tone.label}`}
+      title={`Connection quality: ${tone.label}${detail}`}
     >
       <span
         aria-hidden
@@ -121,12 +140,15 @@ export function CallOverlay() {
   const incoming = useCallStore((state) => state.incoming);
   const localStream = useCallStore((state) => state.localStream);
   const remoteStream = useCallStore((state) => state.remoteStream);
+  const screenStream = useCallStore((state) => state.screenStream);
+  const screenSharing = useCallStore((state) => state.screenSharing);
   const muted = useCallStore((state) => state.muted);
   const cameraOn = useCallStore((state) => state.cameraOn);
   const error = useCallStore((state) => state.error);
   const endedReason = useCallStore((state) => state.endedReason);
   const answeredAtMs = useCallStore((state) => state.answeredAtMs);
   const quality = useCallStore((state) => state.quality);
+  const qualityStats = useCallStore((state) => state.qualityStats);
   const elapsed = useElapsed(answeredAtMs);
   const accept = useCallStore((state) => state.accept);
   const decline = useCallStore((state) => state.decline);
@@ -134,6 +156,35 @@ export function CallOverlay() {
   const dismiss = useCallStore((state) => state.dismiss);
   const toggleMute = useCallStore((state) => state.toggleMute);
   const toggleCamera = useCallStore((state) => state.toggleCamera);
+  const toggleScreenShare = useCallStore((state) => state.toggleScreenShare);
+
+  // Picture-in-picture only exists for a real remote video track; the element is
+  // mounted hidden for audio calls, so the button follows hasRemoteVideo below.
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const [pipActive, setPipActive] = useState(false);
+  useEffect(() => {
+    const element = remoteVideoRef.current;
+    if (!element) return;
+    const enter = () => setPipActive(true);
+    const leave = () => setPipActive(false);
+    element.addEventListener('enterpictureinpicture', enter);
+    element.addEventListener('leavepictureinpicture', leave);
+    return () => {
+      element.removeEventListener('enterpictureinpicture', enter);
+      element.removeEventListener('leavepictureinpicture', leave);
+    };
+  }, [remoteStream]);
+
+  const togglePip = async () => {
+    const element = remoteVideoRef.current;
+    if (!element) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await element.requestPictureInPicture();
+    } catch {
+      // Firefox and older Safari do not expose the API; the button stays hidden.
+    }
+  };
 
   // Ring only while the invitation is on screen; a late call:ended, an accept,
   // a decline or the ring expiring all leave this phase and stop the sound.
@@ -174,10 +225,15 @@ export function CallOverlay() {
   if (phase === 'ended') {
     return (
       <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-[rgba(5,3,10,0.72)] backdrop-blur-sm" aria-hidden />
+        <div
+          className="absolute inset-0 bg-[rgba(5,3,10,0.72)] backdrop-blur-sm"
+          aria-hidden
+        />
         <div className="glass-heavy chamfer relative z-10 w-full max-w-sm border border-[color:var(--hairline)] p-6 text-center">
           <GemIcon gem="crimson" size={34} className="mx-auto opacity-80" />
-          <h2 className="mt-3 font-display text-xl tracking-[0.08em] text-bone">Call ended</h2>
+          <h2 className="mt-3 font-display text-xl tracking-[0.08em] text-bone">
+            Call ended
+          </h2>
           <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-bone/40">
             {endedReason?.toLowerCase() ?? 'hangup'}
           </p>
@@ -221,6 +277,8 @@ export function CallOverlay() {
           <Video
             stream={remoteStream}
             muted={false}
+            elementRef={remoteVideoRef}
+            testId="remote-video"
             className={
               hasRemoteVideo
                 ? 'h-full w-full object-cover'
@@ -235,7 +293,10 @@ export function CallOverlay() {
               <div
                 aria-hidden
                 className="absolute inset-0 -z-10 animate-pulse blur-2xl"
-                style={{ background: 'radial-gradient(circle, rgba(155,92,255,0.28), transparent 70%)' }}
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(155,92,255,0.28), transparent 70%)',
+                }}
               />
               <Avatar name={name} size="xl" gem="violet" />
             </div>
@@ -243,7 +304,9 @@ export function CallOverlay() {
               <h2 className="font-display text-2xl tracking-[0.08em] text-bone">{name}</h2>
               <p className="mt-1 flex flex-wrap items-center justify-center gap-2 font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/45">
                 {status ? <span data-testid="call-timer">{status}</span> : null}
-                {phase === 'active' ? <QualityBadge quality={quality} /> : null}
+                {phase === 'active' ? (
+                  <QualityBadge quality={quality} stats={qualityStats} />
+                ) : null}
               </p>
             </div>
           </div>
@@ -252,17 +315,33 @@ export function CallOverlay() {
             <p className="font-display text-sm tracking-[0.06em] text-bone">{name}</p>
             <p className="flex items-center gap-2 font-mono text-[0.58rem] uppercase tracking-[0.14em] text-bone/50">
               {status ? <span data-testid="call-timer">{status}</span> : null}
-              {phase === 'active' ? <QualityBadge quality={quality} /> : null}
+              {phase === 'active' ? (
+                <QualityBadge quality={quality} stats={qualityStats} />
+              ) : null}
             </p>
           </div>
         )}
 
-        {isVideo && localStream ? (
+        {hasRemoteVideo ? (
+          <button
+            type="button"
+            onClick={() => void togglePip()}
+            aria-label={pipActive ? 'Exit picture in picture' : 'Picture in picture'}
+            aria-pressed={pipActive}
+            data-testid="pip-toggle"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-black/50 text-bone/75 hover:text-bone"
+          >
+            <Icon path={PIP} size={18} />
+          </button>
+        ) : null}
+
+        {(isVideo || screenSharing) && (localStream || screenStream) ? (
           <div className="absolute bottom-24 right-4 w-32 overflow-hidden border border-[color:var(--hairline-strong)] bg-black/60 shadow-[var(--shadow-plate)] sm:w-44">
             <Video
-              stream={localStream}
+              stream={screenStream ?? localStream}
               muted
-              mirrored
+              mirrored={!screenSharing}
+              testId="local-video"
               className="aspect-video w-full object-cover"
             />
           </div>
@@ -289,6 +368,23 @@ export function CallOverlay() {
         >
           <Icon path={muted ? MIC_OFF : MIC} size={19} />
         </button>
+
+        {isVideo ? (
+          <button
+            type="button"
+            onClick={toggleScreenShare}
+            aria-label={screenSharing ? 'Stop sharing screen' : 'Share screen'}
+            aria-pressed={screenSharing}
+            data-testid="screen-share-toggle"
+            className={
+              screenSharing
+                ? 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:rgba(155,92,255,0.55)] bg-[rgba(155,92,255,0.16)] text-[color:var(--gem-violet)]'
+                : 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-white/[0.04] text-bone/75 hover:text-bone'
+            }
+          >
+            <Icon path={SCREEN} size={19} />
+          </button>
+        ) : null}
 
         {isVideo ? (
           <button
