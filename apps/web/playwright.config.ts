@@ -23,8 +23,15 @@ const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 // cluster the API uses.
 process.env.DATABASE_URL = DATABASE_URL;
 
+/**
+ * Group calls need a LiveKit server, which the ordinary job does not run: the
+ * group spec only joins a run that opts in (the CI group-call job).
+ */
+const LIVEKIT = Boolean(process.env.E2E_LIVEKIT);
+
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: LIVEKIT ? undefined : /group-call/,
   timeout: 120_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -80,6 +87,15 @@ export default defineConfig({
         WEB_ORIGIN,
         NODE_ENV: 'test',
         LOG_LEVEL: 'warn',
+        // Group-call tests start a real LiveKit server and point the API at it;
+        // without these the token route reports the feature as unconfigured.
+        ...(process.env.LIVEKIT_URL
+          ? {
+              LIVEKIT_URL: process.env.LIVEKIT_URL,
+              LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY ?? '',
+              LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET ?? '',
+            }
+          : {}),
       },
     },
     {

@@ -6,10 +6,11 @@ TURN relay. This page covers the pieces that make that testable.
 
 ## What runs where
 
-| Piece                                                                                           | Where                                                           |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `npm run test:e2e` (accept, decline, ring-out, badge, live media, signaling drop, screen share) | Chromium in `ci.yml` on every PR and push to `main` / `feat/**` |
-| Postgres + coturn + LiveKit                                                                     | `docker-compose.yml`                                            |
+| Piece                                                                                           | Where                                                            |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `npm run test:e2e` (accept, decline, ring-out, badge, live media, signaling drop, screen share) | Chromium in `ci.yml` on every PR and push to `main` / `feat/**`  |
+| `npm run test:e2e` on the group spec (real LiveKit room, three accounts)                        | `group-call` job in `ci.yml`, with a downloaded `livekit-server` |
+| Postgres + coturn + LiveKit                                                                     | `docker-compose.yml`                                             |
 
 ## Media assertions
 
@@ -65,12 +66,26 @@ browser's own "stop sharing" control is mirrored into the store through the
 track's `ended` event. Picture-in-picture is a button on the remote video,
 hidden where `document.pictureInPictureEnabled` is false.
 
-## Still absent: group calls
+## Group calls
 
-The server side is ready (`POST /v1/calls/:id/token` issues a LiveKit grant, and
-`scope: 'GROUP'` calls carry an `sfuRoom`), and `docker-compose.yml` now provides
-a LiveKit server. What is missing is the client: a group call has to connect the
-room, publish local tracks, render every participant and map mute/camera/screen
-state through LiveKit rather than the two-peer signaling path. The group call
-buttons in `ChatsScreen` remain disabled until that exists, and no browser
-suite covers SFU calls.
+A direct call stays peer to peer; a call in a group conversation is created with
+`scope: 'GROUP'` and an `sfuRoom`, and every participant joins it through
+`POST /v1/calls/:id/token` (a LiveKit grant scoped to that room, valid for an
+hour). The client keeps the same ring/accept flow, but once the call is accepted
+it connects `livekit-client` to the room instead of creating an
+`RTCPeerConnection`: `apps/web/src/store/groupCall.ts` publishes the microphone
+(and camera on a video call) and turns the room's participants and tracks into
+tiles, which `GroupCallOverlay` renders as a grid.
+
+Hanging up sends `call:leave`, not `call:end`: the server marks only that
+participant `LEFT` and closes the call when nobody live remains. Mute, camera and
+screen share are published as room track state, so LiveKit fans them out rather
+than the app's own signaling.
+
+`livekit-client` is a dependency of the web app, but no LiveKit runtime is
+required for the ordinary suite. `docker-compose.yml` runs one locally, and the
+`group-call` CI job downloads the `livekit-server` release binary and starts it
+before running `apps/web/e2e/group-call.spec.ts`: three accounts join one room,
+assert each page decodes the other two cameras, and check that one participant
+leaving does not end the call for the others. Locally, the spec is skipped unless
+`E2E_LIVEKIT=1` and the `LIVEKIT_*` variables point at a running server.
