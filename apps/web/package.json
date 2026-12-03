@@ -9,8 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test",
-    "test:e2e:resilience": "E2E_RESILIENCE=1 playwright test"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@react-three/fiber": "^8.17.10",

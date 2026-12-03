@@ -6,13 +6,10 @@ TURN relay. This page covers the pieces that make that testable.
 
 ## What runs where
 
-| Piece                                                              | Where                                                           |
-| ------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `npm run test:e2e` (accept, decline, ring-out, badge, video media) | Chromium in `ci.yml` on every PR and push to `main` / `feat/**` |
-| `npm run test:e2e:resilience` (signaling drop, screen share)       | `.github/workflows/call-flow-nightly.yml`                       |
-| Five repeated runs of the suite, for a flakiness number            | `call-flow-nightly.yml` (daily 03:17 UTC)                       |
-| Video call in Firefox and WebKit                                   | `call-flow-cross-browser.yml` (weekly, advisory)                |
-| Postgres + coturn + LiveKit                                        | `docker-compose.yml`                                            |
+| Piece                                                                                           | Where                                                           |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `npm run test:e2e` (accept, decline, ring-out, badge, live media, signaling drop, screen share) | Chromium in `ci.yml` on every PR and push to `main` / `feat/**` |
+| Postgres + coturn + LiveKit                                                                     | `docker-compose.yml`                                            |
 
 ## Media assertions
 
@@ -75,5 +72,5 @@ The server side is ready (`POST /v1/calls/:id/token` issues a LiveKit grant, and
 a LiveKit server. What is missing is the client: a group call has to connect the
 room, publish local tracks, render every participant and map mute/camera/screen
 state through LiveKit rather than the two-peer signaling path. The group call
-buttons in `ChatsScreen` remain disabled until that exists, and
-`call-flow-cross-browser.yml` does not cover SFU calls.
+buttons in `ChatsScreen` remain disabled until that exists, and no browser
+suite covers SFU calls.
