@@ -1,13 +1,12 @@
-import {
+import type {
+  LocalAudioTrack,
+  LocalParticipant,
+  LocalVideoTrack,
+  RemoteAudioTrack,
+  RemoteParticipant,
+  RemoteVideoTrack,
   Room,
-  RoomEvent,
-  Track,
-  type LocalAudioTrack,
-  type LocalParticipant,
-  type LocalVideoTrack,
-  type RemoteAudioTrack,
-  type RemoteParticipant,
-  type RemoteVideoTrack,
+  Track as LiveKitTrack,
 } from 'livekit-client';
 import { create } from 'zustand';
 import type { CallKind, CallTokenDTO } from '@voidlink/shared';
@@ -58,9 +57,21 @@ const initialState = {
   answeredAtMs: null as number | null,
 };
 
+type LiveKitModule = typeof import('livekit-client');
+
 let room: Room | null = null;
 /** Called when the room drops by itself, so the overlay does not linger. */
 let closedHandler: (() => void) | null = null;
+/**
+ * The SFU SDK is a sizeable dependency that a direct call never needs, so it is
+ * fetched on the first group join and kept for later calls in this tab.
+ */
+let liveKit: LiveKitModule | null = null;
+
+async function loadLiveKit(): Promise<LiveKitModule> {
+  liveKit ??= await import('livekit-client');
+  return liveKit;
+}
 
 function message(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -69,8 +80,10 @@ function message(error: unknown, fallback: string): string {
 function toTile(
   participant: LocalParticipant | RemoteParticipant,
   isLocal: boolean,
+  Track: LiveKitModule['Track'],
 ): GroupTile {
-  const publication = (source: Track.Source) => participant.getTrackPublication(source);
+  const publication = (source: LiveKitTrack.Source) =>
+    participant.getTrackPublication(source);
   const screen = publication(Track.Source.ScreenShare)?.videoTrack ?? null;
   const camera = publication(Track.Source.Camera)?.videoTrack ?? null;
   return {
@@ -86,34 +99,19 @@ function toTile(
 }
 
 /** The room's participants, local first, in the shape the overlay renders. */
-export function groupTiles(active: Room): GroupTile[] {
+export function groupTiles(active: Room, Track: LiveKitModule['Track']): GroupTile[] {
   return [
-    toTile(active.localParticipant, true),
+    toTile(active.localParticipant, true, Track),
     ...[...active.remoteParticipants.values()].map((participant) =>
-      toTile(participant, false),
+      toTile(participant, false, Track),
     ),
   ];
 }
 
-/**
- * Room events that change what a tile shows. A published or subscribed track,
- * a mute and a participant join/leave all rebuild the snapshot; LiveKit owns
- * the media path itself, so there is nothing else to reconcile.
- */
-const TILE_EVENTS = [
-  RoomEvent.ParticipantConnected,
-  RoomEvent.ParticipantDisconnected,
-  RoomEvent.TrackSubscribed,
-  RoomEvent.TrackUnsubscribed,
-  RoomEvent.TrackUnpublished,
-  RoomEvent.TrackMuted,
-  RoomEvent.TrackUnmuted,
-  RoomEvent.LocalTrackPublished,
-  RoomEvent.LocalTrackUnpublished,
-] as const;
-
 function refresh(): void {
-  if (room) useGroupCallStore.setState({ tiles: groupTiles(room) });
+  if (room && liveKit) {
+    useGroupCallStore.setState({ tiles: groupTiles(room, liveKit.Track) });
+  }
 }
 
 /** Drops the room and its tracks without running the closed handler. */
@@ -129,13 +127,28 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
   ...initialState,
 
   join: async (credentials, kind, onClosed) => {
+    const sdk = await loadLiveKit();
+    const { Room, RoomEvent, Track } = sdk;
     if (room) teardown();
 
     const next = new Room({ adaptiveStream: true, dynacast: true });
     room = next;
     closedHandler = onClosed ?? null;
 
-    for (const event of TILE_EVENTS) next.on(event, refresh);
+    // Events that change what a tile shows: a published or subscribed track, a
+    // mute and a participant join/leave all rebuild the snapshot.
+    const tileEvents = [
+      RoomEvent.ParticipantConnected,
+      RoomEvent.ParticipantDisconnected,
+      RoomEvent.TrackSubscribed,
+      RoomEvent.TrackUnsubscribed,
+      RoomEvent.TrackUnpublished,
+      RoomEvent.TrackMuted,
+      RoomEvent.TrackUnmuted,
+      RoomEvent.LocalTrackPublished,
+      RoomEvent.LocalTrackUnpublished,
+    ] as const;
+    for (const event of tileEvents) next.on(event, refresh);
     next.on(RoomEvent.Disconnected, () => {
       const handler = closedHandler;
       teardown();
@@ -157,7 +170,7 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
         muted: false,
         cameraOn: kind === 'VIDEO',
         answeredAtMs: Date.now(),
-        tiles: groupTiles(next),
+        tiles: groupTiles(next, Track),
       });
     } catch (error) {
       if (room === next) teardown();
@@ -171,12 +184,13 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
 
   toggleMute: () => {
     const active = room;
-    if (!active) return;
+    const sdk = liveKit;
+    if (!active || !sdk) return;
     const muted = !get().muted;
     void active.localParticipant
       .setMicrophoneEnabled(!muted)
       .then(() => {
-        if (room === active) set({ muted, tiles: groupTiles(active) });
+        if (room === active) set({ muted, tiles: groupTiles(active, sdk.Track) });
       })
       .catch((error) => {
         if (room === active)
@@ -186,12 +200,13 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
 
   toggleCamera: () => {
     const active = room;
-    if (!active) return;
+    const sdk = liveKit;
+    if (!active || !sdk) return;
     const cameraOn = !get().cameraOn;
     void active.localParticipant
-      .setTrackEnabled(Track.Source.Camera, cameraOn)
+      .setTrackEnabled(sdk.Track.Source.Camera, cameraOn)
       .then(() => {
-        if (room === active) set({ cameraOn, tiles: groupTiles(active) });
+        if (room === active) set({ cameraOn, tiles: groupTiles(active, sdk.Track) });
       })
       .catch((error) => {
         if (room === active) set({ error: message(error, 'Could not change the camera') });
@@ -200,12 +215,13 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
 
   toggleScreenShare: () => {
     const active = room;
-    if (!active) return;
+    const sdk = liveKit;
+    if (!active || !sdk) return;
     const screenSharing = !get().screenSharing;
     void active.localParticipant
-      .setTrackEnabled(Track.Source.ScreenShare, screenSharing)
+      .setTrackEnabled(sdk.Track.Source.ScreenShare, screenSharing)
       .then(() => {
-        if (room === active) set({ screenSharing, tiles: groupTiles(active) });
+        if (room === active) set({ screenSharing, tiles: groupTiles(active, sdk.Track) });
       })
       .catch((error) => {
         if (room === active) set({ error: message(error, 'Could not share the screen') });
