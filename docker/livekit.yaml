@@ -1,0 +1,18 @@
+# Development LiveKit. The API key/secret pair must match the server's
+# LIVEKIT_API_KEY / LIVEKIT_API_SECRET, because the app signs join tokens.
+port: 7880
+bind_addresses:
+  - ''
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # Containers publish ports explicitly, so do not advertise an external IP.
+  use_external_ip: false
+keys:
+  devkey: devsecret-devkey-32-characters
+room:
+  auto_create: false
+  empty_timeout: 60
+logging:
+  level: info

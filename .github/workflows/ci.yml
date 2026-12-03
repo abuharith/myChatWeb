@@ -29,8 +29,9 @@ jobs:
         run: npm run verify
 
   # The call flow in a real browser: banner, accept, decline, ring-out and the
-  # Calls badge across two tabs of one profile. Playwright starts the embedded
-  # PostgreSQL, migrates it and boots the API and Vite itself.
+  # Calls badge across two tabs of one profile, plus a signaling drop and screen
+  # sharing. Playwright starts the embedded PostgreSQL, migrates it and boots the
+  # API and Vite itself.
   call-flow:
     name: Call flow in Chromium
     runs-on: ubuntu-latest
@@ -56,9 +57,9 @@ jobs:
 
       # A call that hangs must not hold the job for its full 25 minutes: this
       # step gets its own budget, and the upload below still fires on the
-      # resulting failure. A clean run takes about a minute.
+      # resulting failure. A clean run takes about two minutes.
       - name: Call flow tests
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: npm run test:e2e
 
       # A failed call is hard to reason about from the log line alone: keep the
@@ -70,6 +71,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: call-flow-traces
-          path: apps/web/test-results
+          # Traces, videos and screenshots, plus the HTML report that ties them
+          # together; a bare trace zip is hard to read without the failure text.
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
           retention-days: 7
           if-no-files-found: ignore

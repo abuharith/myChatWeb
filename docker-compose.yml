@@ -1,0 +1,60 @@
+# The media stack a real call needs. The app itself still runs with `npm run dev`;
+# this file only supplies the pieces that cannot be faked: a TURN relay for NAT
+# traversal and a LiveKit SFU for group calls.
+#
+#   docker compose up -d
+#   TURN_URL=turn:127.0.0.1:3478 TURN_SECRET=dev-turn-secret \
+#   LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey \
+#   LIVEKIT_API_SECRET=devsecret-devkey-32-characters npm run dev -w @voidlink/server
+#
+# The credentials below are development defaults and deliberately not secret.
+name: voidlink
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: voidlink
+      POSTGRES_PASSWORD: voidlink
+      POSTGRES_DB: voidlink
+    ports:
+      - '55432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U voidlink -d voidlink']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # coturn serves both STUN and TURN. The app issues short-lived HMAC credentials
+  # with the same shared secret (static-auth-secret), so no long-lived user list
+  # exists here.
+  coturn:
+    image: coturn/coturn:4.6.2
+    command: ['-c', '/etc/coturn/turnserver.conf']
+    volumes:
+      - ./docker/coturn.conf:/etc/coturn/turnserver.conf:ro
+    ports:
+      - '3478:3478'
+      - '3478:3478/udp'
+      - '5349:5349'
+      - '5349:5349/udp'
+      # Relay range advertised by turnserver.conf.
+      - '49160-49200:49160-49200/udp'
+
+  # LiveKit is the SFU for group calls; direct calls stay peer to peer.
+  livekit:
+    image: livekit/livekit-server:v1.8.4
+    command: ['--config', '/etc/livekit.yaml']
+    volumes:
+      - ./docker/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '50000-50100:50000-50100/udp'
+    depends_on:
+      - coturn
+
+volumes:
+  postgres-data:

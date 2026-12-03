@@ -195,7 +195,11 @@ describe('call store cancellation during the permission prompt', () => {
     const { handlers } = setup();
     useCallStore.setState({
       phase: 'active',
-      call: { ...fakeCall, status: 'ACTIVE', participants: [participant('JOINED')] } as CallDTO,
+      call: {
+        ...fakeCall,
+        status: 'ACTIVE',
+        participants: [participant('JOINED')],
+      } as CallDTO,
     });
 
     const qualityReport = (callId: string, userId: string, level: string) =>
@@ -211,12 +215,16 @@ describe('call store cancellation during the permission prompt', () => {
     qualityReport('call-2', 'callee', 'EXCELLENT');
     expect(useCallStore.getState().quality).toBe('FAIR');
 
-    handlers.get('call:ended')!({ callId: 'call-1', reason: 'HANGUP', durationSeconds: 30 });
+    handlers.get('call:ended')!({
+      callId: 'call-1',
+      reason: 'HANGUP',
+      durationSeconds: 30,
+    });
     expect(useCallStore.getState().quality).toBe('UNKNOWN');
     useCallStore.getState().dismiss();
   });
 
-  it('drops this tab\'s invitation when another tab answers the call', () => {
+  it("drops this tab's invitation when another tab answers the call", () => {
     const { handlers } = setup();
     handlers.get('call:incoming')!({
       callId: 'call-1',
@@ -266,10 +274,18 @@ describe('call store cancellation during the permission prompt', () => {
     expect(useCallStore.getState().phase).toBe('incoming');
 
     // Only the invitation that rang out comes down; other calls are ignored.
-    handlers.get('call:ended')!({ callId: 'call-2', reason: 'MISSED', durationSeconds: null });
+    handlers.get('call:ended')!({
+      callId: 'call-2',
+      reason: 'MISSED',
+      durationSeconds: null,
+    });
     expect(useCallStore.getState().phase).toBe('incoming');
 
-    handlers.get('call:ended')!({ callId: 'call-1', reason: 'MISSED', durationSeconds: null });
+    handlers.get('call:ended')!({
+      callId: 'call-1',
+      reason: 'MISSED',
+      durationSeconds: null,
+    });
     expect(useCallStore.getState().phase).toBe('idle');
     expect(useCallStore.getState().incoming).toBeNull();
   });
@@ -297,5 +313,95 @@ describe('call store cancellation during the permission prompt', () => {
     expect(emitted.map((entry) => entry.event)).not.toContain('call:invite');
     expect(stop).toHaveBeenCalledTimes(2);
     expect(useCallStore.getState().phase).toBe('idle');
+  });
+});
+
+describe('screen sharing', () => {
+  const cameraTrack = {
+    kind: 'video',
+    readyState: 'live',
+    stop: vi.fn(),
+  } as unknown as MediaStreamTrack;
+  const displayTrack = {
+    kind: 'video',
+    readyState: 'live',
+    stop: vi.fn(),
+    addEventListener: vi.fn(),
+  } as unknown as MediaStreamTrack;
+
+  class FakePeerConnection {
+    static last: FakePeerConnection | null = null;
+    senders = [
+      {
+        track: cameraTrack as MediaStreamTrack | null,
+        replaceTrack: vi.fn(async (track: MediaStreamTrack | null) => {
+          this.senders[0]!.track = track;
+        }),
+      },
+    ];
+    signalingState = 'stable';
+    connectionState = 'connected';
+    iceConnectionState = 'connected';
+    onicecandidate: unknown = null;
+    ontrack: unknown = null;
+    onconnectionstatechange: unknown = null;
+    getSenders = () => this.senders;
+    addTrack = vi.fn();
+    addIceCandidate = vi.fn(async () => undefined);
+    getStats = vi.fn(async () => new Map());
+    createOffer = vi.fn(async () => ({ type: 'offer', sdp: 'v=0' }));
+    setLocalDescription = vi.fn(async () => undefined);
+    close = vi.fn();
+    constructor() {
+      FakePeerConnection.last = this;
+    }
+  }
+
+  beforeEach(() => {
+    resetCallSession();
+    FakePeerConnection.last = null;
+    vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
+    const media = deferred<MediaStream>();
+    const { stream } = fakeStream();
+    const getUserMedia = vi.fn(() => media.promise);
+    const getDisplayMedia = vi.fn(async () => ({
+      getTracks: () => [displayTrack],
+      getVideoTracks: () => [displayTrack],
+    }));
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia, getDisplayMedia } });
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({ call: { ...fakeCall, status: 'ACTIVE' }, turn: null });
+    media.resolve(stream);
+  });
+
+  it('replaces the video sender with the display capture and restores the camera', async () => {
+    const { emitted, acks } = setup();
+    await useCallStore.getState().start('conv-1', 'VIDEO');
+    acks.get('call:invite')!({ ok: true, call: fakeCall });
+    await flush();
+    useCallStore.setState({ phase: 'active' });
+
+    const peer = FakePeerConnection.last!;
+    expect(peer.senders[0]!.track).toBe(cameraTrack);
+
+    await useCallStore.getState().startScreenShare();
+
+    expect(useCallStore.getState().screenSharing).toBe(true);
+    expect(peer.senders[0]!.track).toBe(displayTrack);
+    expect(emitted).toContainEqual({
+      event: 'call:media',
+      payload: { callId: 'call-1', screenSharing: true },
+    });
+
+    useCallStore.getState().stopScreenShare();
+
+    // Back to the camera track, and the browser's capture is released.
+    expect(useCallStore.getState().screenSharing).toBe(false);
+    expect(peer.senders[0]!.track).toBe(cameraTrack);
+    expect(displayTrack.stop).toHaveBeenCalled();
+    expect(emitted).toContainEqual({
+      event: 'call:media',
+      payload: { callId: 'call-1', screenSharing: false },
+    });
   });
 });

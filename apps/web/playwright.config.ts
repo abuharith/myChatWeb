@@ -30,7 +30,15 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['github'], ['list']] : 'list',
+  reporter: process.env.CI
+    ? [
+        ['github'],
+        ['list'],
+        // The HTML report is uploaded next to the traces: a trace alone is hard
+        // to read without the failure, its attachments and the console log.
+        ['html', { outputFolder: 'playwright-report', open: 'never' }],
+      ]
+    : 'list',
   use: {
     baseURL: WEB_ORIGIN,
     trace: 'retain-on-failure',
@@ -39,7 +47,13 @@ export default defineConfig({
     // accept path exercises the same store and peer code a person would.
     permissions: ['microphone', 'camera'],
     launchOptions: {
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+      args: [
+        '--use-fake-ui-for-media-stream',
+        '--use-fake-device-for-media-stream',
+        // Screen-share checks pick a source without a desktop picker; a real
+        // browser asks the person, which the resilience run cannot answer.
+        '--auto-select-desktop-capture-source=Entire screen',
+      ],
     },
   },
   // The full Chromium build (new headless) rather than the stripped headless
