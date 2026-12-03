@@ -76,10 +76,12 @@ let cameraTrack: MediaStreamTrack | null = null;
 let attempt = 0;
 /** Held while this tab owns the LiveKit room, so another tab cannot take it. */
 let roomLease: (() => void) | null = null;
+let roomLeaseCallId: string | null = null;
 
 function releaseRoomLease(): void {
   roomLease?.();
   roomLease = null;
+  roomLeaseCallId = null;
 }
 
 const initialState = {
@@ -485,10 +487,15 @@ function errorMessage(error: unknown, fallback: string): string {
  * never leave the call the winning tab is actually in.
  */
 async function claimGroupRoom(callId: string): Promise<void> {
+  // Idempotent: releasing and immediately re-requesting can race the lock's own
+  // asynchronous release and make this tab refuse itself.
+  if (roomLease && roomLeaseCallId === callId) return;
+
   releaseRoomLease();
   const lease = await claimCallRoom(localUserId ?? 'anonymous', callId);
   if (!lease) throw new Error('This call is already open in another tab');
   roomLease = lease.release;
+  roomLeaseCallId = callId;
 }
 
 async function connectGroupCall(call: CallDTO, kind: CallKind): Promise<void> {
