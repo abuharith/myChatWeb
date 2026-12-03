@@ -29,28 +29,28 @@ function setLocks(value: RingLockManager | undefined) {
 describe('call room leadership', () => {
   afterEach(() => setLocks(undefined));
 
-  it('gives the room to one tab and refuses the other', async () => {
+  it('gives a room to one tab of an account and refuses its other tab', async () => {
     setLocks(new FakeLocks());
 
-    const first = await claimCallRoom('call-1');
+    const first = await claimCallRoom('me', 'call-1');
     expect(first).not.toBeNull();
 
-    const second = await claimCallRoom('call-1');
-    expect(second).toBeNull();
+    expect(await claimCallRoom('me', 'call-1')).toBeNull();
 
-    // Another call, another room.
-    expect(await claimCallRoom('call-2')).not.toBeNull();
+    // Another call, another room, and another account in the same room.
+    expect(await claimCallRoom('me', 'call-2')).not.toBeNull();
+    expect(await claimCallRoom('them', 'call-1')).not.toBeNull();
 
     first!.release();
     await flush();
-    const afterRelease = await claimCallRoom('call-1');
+    const afterRelease = await claimCallRoom('me', 'call-1');
     expect(afterRelease).not.toBeNull();
     afterRelease!.release();
   });
 
   it('joins without a lock where the Web Locks API is unavailable', async () => {
     setLocks(undefined);
-    const lease = await claimCallRoom('call-1');
+    const lease = await claimCallRoom('me', 'call-1');
     expect(lease).not.toBeNull();
     lease!.release();
   });

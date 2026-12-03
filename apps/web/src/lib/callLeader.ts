@@ -15,14 +15,19 @@ export interface CallRoomLease {
  * no cross-tab coordination available, so the join proceeds and the store's
  * own phase check still rejects a double join inside one tab.
  */
-export async function claimCallRoom(callId: string): Promise<CallRoomLease | null> {
+export async function claimCallRoom(
+  userId: string,
+  callId: string,
+): Promise<CallRoomLease | null> {
   const locks = lockManager();
   if (!locks) return { release: () => undefined };
 
   let releaseHold: (() => void) | null = null;
   return new Promise<CallRoomLease | null>((resolve) => {
     void locks
-      .request(`voidlink:call-room:${callId}`, { ifAvailable: true }, (lock) => {
+      // Scoped to the account, not just the room: every participant of a call
+      // joins the same room, and each is allowed exactly one tab.
+      .request(`voidlink:call-room:${userId}:${callId}`, { ifAvailable: true }, (lock) => {
         if (!lock) {
           resolve(null);
           return;

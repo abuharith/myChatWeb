@@ -486,7 +486,7 @@ function errorMessage(error: unknown, fallback: string): string {
  */
 async function claimGroupRoom(callId: string): Promise<void> {
   releaseRoomLease();
-  const lease = await claimCallRoom(callId);
+  const lease = await claimCallRoom(localUserId ?? 'anonymous', callId);
   if (!lease) throw new Error('This call is already open in another tab');
   roomLease = lease.release;
 }
