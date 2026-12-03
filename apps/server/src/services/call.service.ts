@@ -71,7 +71,16 @@ async function announceCallMessage(callId: string): Promise<void> {
 async function close(
   callId: string,
   status: 'ENDED' | 'MISSED' | 'DECLINED' | 'BUSY' | 'FAILED',
-  reason: 'HANGUP' | 'DECLINED' | 'MISSED' | 'BUSY' | 'CANCELED' | 'TIMEOUT' | 'NETWORK' | 'KICKED' | 'ERROR',
+  reason:
+    | 'HANGUP'
+    | 'DECLINED'
+    | 'MISSED'
+    | 'BUSY'
+    | 'CANCELED'
+    | 'TIMEOUT'
+    | 'NETWORK'
+    | 'KICKED'
+    | 'ERROR',
   endedById: string | null,
   now: Date = new Date(),
 ): Promise<CallRow> {
@@ -90,7 +99,13 @@ async function close(
     }),
     prisma.call.update({
       where: { id: callId },
-      data: { status, endReason: reason, endedAt: now, durationSeconds: duration, endedById },
+      data: {
+        status,
+        endReason: reason,
+        endedAt: now,
+        durationSeconds: duration,
+        endedById,
+      },
       include: callInclude,
     }),
   ]);
@@ -117,7 +132,8 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
   const calleeIds = conversation.participants
     .map((row) => row.userId)
     .filter((id) => id !== userId);
-  if (calleeIds.length === 0) throw badRequest('There is nobody else in this conversation to call');
+  if (calleeIds.length === 0)
+    throw badRequest('There is nobody else in this conversation to call');
   if (calleeIds.length + 1 > env.MAX_CALL_PARTICIPANTS) {
     throw badRequest(`A call can include at most ${env.MAX_CALL_PARTICIPANTS} people`);
   }
@@ -182,7 +198,13 @@ export async function accept(userId: string, callId: string): Promise<CallDTO> {
   const { call, participant } = await loadCallForUser(callId, userId);
   if (isTerminal(call.status)) throw conflict('This call has already ended');
   if (participant.state === 'JOINED') return toCall(call);
-  if (participant.state !== 'RINGING' && participant.state !== 'INVITED') {
+
+  // A group call is a shared room: a member may join it while it runs, whatever
+  // an earlier invitation, decline or leave did. A direct call only has the
+  // invite handshake its two peers negotiate.
+  const invited = participant.state === 'RINGING' || participant.state === 'INVITED';
+  const lateJoin = call.scope === 'GROUP' && call.status === 'ACTIVE';
+  if (!invited && !lateJoin) {
     throw conflict('You can no longer join this call');
   }
 
@@ -229,7 +251,9 @@ async function reject(
   const refreshed = await callsRepo.findById(callId);
   if (!refreshed) throw notFound('Call not found');
   const othersLive = refreshed.participants.some(
-    (row) => row.userId !== userId && (LIVE_PARTICIPANT_STATES as readonly string[]).includes(row.state),
+    (row) =>
+      row.userId !== userId &&
+      (LIVE_PARTICIPANT_STATES as readonly string[]).includes(row.state),
   );
 
   // A 1-to-1 call has nobody left once the callee refuses.
@@ -303,6 +327,29 @@ export async function leave(userId: string, callId: string): Promise<CallDTO> {
   }
 
   return toCall((await callsRepo.findById(callId)) ?? call);
+}
+
+/**
+ * The group call currently running in a conversation. This is how a tab that
+ * was closed during the ring, a reload, or another device finds a call it can
+ * still join; a direct call is not joinable this way because its two peers
+ * already negotiated a connection.
+ */
+export async function activeForConversation(
+  userId: string,
+  conversationId: string,
+): Promise<CallDTO | null> {
+  const conversation = await loadConversation(conversationId);
+  if (!conversation.participants.some((row) => row.userId === userId)) {
+    throw forbidden('You are not part of this conversation');
+  }
+
+  const live = await callsRepo.findLive(conversationId);
+  if (!live) return null;
+  const call = toCall(live);
+  if (call.scope !== 'GROUP' || call.status !== 'ACTIVE') return null;
+  if (!call.participants.some((row) => row.userId === userId)) return null;
+  return call;
 }
 
 export async function get(userId: string, callId: string): Promise<CallCredentialsDTO> {
@@ -384,7 +431,8 @@ export async function issueToken(userId: string, callId: string): Promise<CallTo
 export async function setMedia(userId: string, input: CallMediaInput): Promise<CallDTO> {
   const { call, participant } = await loadCallForUser(input.callId, userId);
   if (isTerminal(call.status)) throw conflict('This call has already ended');
-  if (participant.state !== 'JOINED') throw conflict('Join the call before changing media state');
+  if (participant.state !== 'JOINED')
+    throw conflict('Join the call before changing media state');
 
   await prisma.callParticipant.update({
     where: { callId_userId: { callId: input.callId, userId } },
@@ -401,10 +449,14 @@ export async function setMedia(userId: string, input: CallMediaInput): Promise<C
 }
 
 /** Stores the latest reported connection quality for a participant. */
-export async function setQuality(userId: string, input: CallQualityInput): Promise<CallDTO> {
+export async function setQuality(
+  userId: string,
+  input: CallQualityInput,
+): Promise<CallDTO> {
   const { call, participant } = await loadCallForUser(input.callId, userId);
   if (isTerminal(call.status)) throw conflict('This call has already ended');
-  if (participant.state !== 'JOINED') throw conflict('Join the call before reporting quality');
+  if (participant.state !== 'JOINED')
+    throw conflict('Join the call before reporting quality');
 
   await prisma.callParticipant.update({
     where: { callId_userId: { callId: input.callId, userId } },
@@ -492,7 +544,8 @@ export async function markDisconnected(
   if (!call || isTerminal(call.status)) return null;
   const participant = call.participants.find((row) => row.userId === userId);
   if (!participant) return null;
-  if (!(DISCONNECTABLE_STATES as readonly string[]).includes(participant.state)) return null;
+  if (!(DISCONNECTABLE_STATES as readonly string[]).includes(participant.state))
+    return null;
 
   await prisma.callParticipant.update({
     where: { callId_userId: { callId, userId } },
@@ -526,7 +579,11 @@ export async function restoreDisconnected(
 /** Restores every live call this account was dropped from; returns their DTOs. */
 export async function restoreDisconnectedForUser(userId: string): Promise<CallDTO[]> {
   const rows = await prisma.callParticipant.findMany({
-    where: { userId, state: 'DISCONNECTED', call: { status: { in: ['RINGING', 'ACTIVE'] } } },
+    where: {
+      userId,
+      state: 'DISCONNECTED',
+      call: { status: { in: ['RINGING', 'ACTIVE'] } },
+    },
     select: { callId: true },
   });
 
@@ -568,7 +625,13 @@ export async function reapInterruptedCalls(now: Date = new Date()): Promise<numb
     const call = toCall(row);
     if (await hasLiveCallSockets(call)) continue;
 
-    await close(call.id, call.status === 'RINGING' ? 'MISSED' : 'ENDED', 'NETWORK', null, now);
+    await close(
+      call.id,
+      call.status === 'RINGING' ? 'MISSED' : 'ENDED',
+      'NETWORK',
+      null,
+      now,
+    );
     reaped += 1;
   }
   return reaped;

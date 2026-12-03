@@ -7,7 +7,14 @@
  * LIVEKIT_API_SECRET, which the Playwright config forwards to the API.
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { cleanupE2eUsers, prisma, register, signIn, type TestUser } from './helpers';
+import {
+  cleanupE2eUsers,
+  openTab,
+  prisma,
+  register,
+  signIn,
+  type TestUser,
+} from './helpers';
 
 test.afterAll(cleanupE2eUsers);
 
@@ -101,6 +108,74 @@ test.describe('group calls over LiveKit', () => {
     }
 
     for (const context of contexts) await context.close();
+  });
+
+  test('rejoins a running call from a reloaded tab and refuses a second tab', async ({
+    browser,
+    request,
+  }) => {
+    const owner = await register(request, 'rejoin-owner');
+    const second = await register(request, 'rejoin-second');
+    const third = await register(request, 'rejoin-third');
+    const title = `E2E rejoin ${owner.id.slice(0, 6)}`;
+    await startGroup(request, owner, [second, third], title);
+
+    const ownerContext = await browser.newContext();
+    const secondContext = await browser.newContext();
+    const thirdContext = await browser.newContext();
+    const ownerTab = await ownerContext.newPage();
+    const secondTab = await secondContext.newPage();
+    const thirdTab = await thirdContext.newPage();
+    await signIn(ownerTab, owner);
+    await signIn(secondTab, second);
+    await signIn(thirdTab, third);
+
+    await startGroupCall(ownerTab, title);
+    for (const page of [secondTab, thirdTab]) {
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Accept', exact: true })
+        .click();
+    }
+    for (const page of [ownerTab, secondTab, thirdTab]) {
+      await expect(page.getByTestId('group-call')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('group-tile')).toHaveCount(3, { timeout: 30_000 });
+    }
+
+    // A reload loses the ring, not the room: the conversation offers a Join.
+    await ownerTab.reload();
+    await expect(ownerTab.getByRole('navigation', { name: 'Primary' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await ownerTab.getByText(title, { exact: true }).first().click();
+    await expect(ownerTab.getByTestId('join-group-call')).toBeVisible({ timeout: 20_000 });
+    await ownerTab.getByTestId('join-group-call').click();
+    await expect(ownerTab.getByTestId('group-call')).toBeVisible({ timeout: 30_000 });
+    await expect(ownerTab.getByTestId('group-tile')).toHaveCount(3, { timeout: 30_000 });
+
+    // The same account must not open the room twice: the second tab is refused
+    // instead of stealing the identity and disconnecting the first tab.
+    const duplicateTab = await openTab(ownerContext);
+    await duplicateTab.getByText(title, { exact: true }).first().click();
+    await expect(duplicateTab.getByTestId('join-group-call')).toBeVisible({
+      timeout: 20_000,
+    });
+    await duplicateTab.getByTestId('join-group-call').click();
+    await expect(
+      duplicateTab.getByText('This call is already open in another tab'),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(duplicateTab.getByTestId('group-call')).toHaveCount(0);
+    await expect(ownerTab.getByTestId('group-call')).toBeVisible();
+
+    for (const page of [ownerTab, secondTab, thirdTab]) {
+      await page.getByTestId('group-hangup').click();
+      await expect(page.getByTestId('group-call')).toBeHidden();
+    }
+
+    await duplicateTab.close();
+    await ownerContext.close();
+    await secondContext.close();
+    await thirdContext.close();
   });
 
   test('records the group call in history when the last participant leaves', async ({
