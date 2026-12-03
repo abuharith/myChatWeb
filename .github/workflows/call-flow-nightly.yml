@@ -78,7 +78,7 @@ jobs:
       # only run here, never in the PR suite.
       - name: Resilience tests
         timeout-minutes: 8
-        run: npm run test:e2e:resilience
+        run: npm run test:e2e:resilience -w @voidlink/web
 
       - name: Upload traces and report
         if: failure() || cancelled()
