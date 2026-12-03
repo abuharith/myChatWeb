@@ -90,12 +90,65 @@ async function expectCallsBadge(
 }
 
 /** Opens the direct conversation from the list and rings the peer. */
-async function callFromChat(page: Page, peerName: string): Promise<void> {
+async function callFromChat(
+  page: Page,
+  peerName: string,
+  kind: 'voice' | 'video' = 'voice',
+): Promise<void> {
   const peer = page.getByText(peerName, { exact: true });
   await expect(peer).toBeVisible();
   await peer.first().click();
-  await page.getByRole('button', { name: 'Start a voice call' }).click();
+  const button = kind === 'video' ? 'Start a video call' : 'Start a voice call';
+  await page.getByRole('button', { name: button }).click();
   await expect(page.getByRole('button', { name: 'Hang up' })).toBeVisible();
+}
+
+interface CallDiagnostics {
+  connectionState: string;
+  inboundAudioBytes: number;
+  inboundVideoBytes: number;
+  inboundVideoFrames: number;
+  outboundAudioBytes: number;
+}
+
+/** Reads the page's live peer connection numbers (development builds only). */
+async function callDiagnostics(page: Page): Promise<CallDiagnostics | null> {
+  return page.evaluate(async () => {
+    const read = (
+      globalThis as unknown as {
+        __voidlinkCallDiagnostics?: () => Promise<CallDiagnostics | null>;
+      }
+    ).__voidlinkCallDiagnostics;
+    return read ? await read() : null;
+  });
+}
+
+/**
+ * Proves RTP is actually flowing. A running timer only says signaling finished;
+ * these numbers come from the peer connection's own stats, so a call that
+ * negotiates but never carries media fails here.
+ */
+async function expectMediaFlowing(
+  page: Page,
+  kind: 'AUDIO' | 'VIDEO' = 'AUDIO',
+): Promise<void> {
+  await expect
+    .poll(async () => (await callDiagnostics(page))?.connectionState ?? 'none', {
+      timeout: 25_000,
+    })
+    .toBe('connected');
+  await expect
+    .poll(async () => (await callDiagnostics(page))?.inboundAudioBytes ?? 0, {
+      timeout: 25_000,
+    })
+    .toBeGreaterThan(0);
+  if (kind === 'VIDEO') {
+    await expect
+      .poll(async () => (await callDiagnostics(page))?.inboundVideoFrames ?? 0, {
+        timeout: 25_000,
+      })
+      .toBeGreaterThan(0);
+  }
 }
 
 /**
@@ -230,6 +283,8 @@ test.describe('calls in Chromium', () => {
     // the overlay shows a running clock only once the peer connection is up.
     await expectActiveCall(calleeTabOne);
     await expectActiveCall(callerTab);
+    await expectMediaFlowing(calleeTabOne);
+    await expectMediaFlowing(callerTab);
 
     // Hanging up an answered call closes our own overlay; the peer's tab is the
     // one that sees an ended screen.
@@ -322,6 +377,39 @@ test.describe('calls in Chromium', () => {
     await expectCallsBadge(calleeTabOne, 'Calls');
     await expectCallsBadge(calleeTabTwo, 'Calls');
 
+    await callerContext.close();
+    await calleeContext.close();
+  });
+
+  test('carries live audio and video frames once a video call is answered', async ({
+    browser,
+    request,
+  }) => {
+    const caller = await register(request, 'video-a');
+    const callee = await register(request, 'video-b');
+    await startDirect(request, caller, callee);
+
+    const callerContext = await browser.newContext();
+    const calleeContext = await browser.newContext();
+    const callerTab = await callerContext.newPage();
+    await signIn(callerTab, caller);
+    const calleeTab = await calleeContext.newPage();
+    await signIn(calleeTab, callee);
+
+    await callFromChat(callerTab, callee.displayName, 'video');
+    await calleeTab
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Accept', exact: true })
+      .click();
+
+    await expectActiveCall(callerTab);
+    await expectActiveCall(calleeTab);
+
+    // Both directions: each side has to decode the other's camera.
+    await expectMediaFlowing(callerTab, 'VIDEO');
+    await expectMediaFlowing(calleeTab, 'VIDEO');
+
+    await callerTab.getByRole('button', { name: 'Hang up' }).click();
     await callerContext.close();
     await calleeContext.close();
   });

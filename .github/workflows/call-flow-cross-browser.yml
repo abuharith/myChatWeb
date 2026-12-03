@@ -1,0 +1,54 @@
+name: Call flow cross-browser
+
+# Chromium proves the call works; this workflow asks whether Firefox and WebKit
+# agree. It is advisory: the media stack in those engines is the thing under
+# test, so a red run is a finding to triage rather than a merge gate.
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  cross-browser:
+    name: Video call in ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema apps/server/prisma/schema.prisma
+
+      - name: Video call with live media
+        working-directory: apps/web
+        timeout-minutes: 6
+        env:
+          E2E_BROWSERS: ${{ matrix.browser }}
+        run: npx playwright test
+
+      - name: Upload traces and report
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: call-flow-${{ matrix.browser }}
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore

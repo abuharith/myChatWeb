@@ -70,6 +70,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: call-flow-traces
-          path: apps/web/test-results
+          # Traces, videos and screenshots, plus the HTML report that ties them
+          # together; a bare trace zip is hard to read without the failure text.
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
           retention-days: 7
           if-no-files-found: ignore
