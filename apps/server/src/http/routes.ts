@@ -87,6 +87,9 @@ export function buildRouter(): Router {
       res.json({ data: { conversation } });
     }),
   );
+  // A group call in progress that this member can still join (late join, reload,
+  // another device); null when there is nothing to join.
+  router.get('/conversations/:id/active-call', authGuard, asyncHandler(callsController.active));
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));

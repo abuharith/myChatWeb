@@ -21,6 +21,13 @@ export async function list(req: Request, res: Response) {
   res.json({ data: page });
 }
 
+export async function active(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const { id } = callParamsSchema.parse(req.params);
+  const call = await callService.activeForConversation(req.auth.userId, id);
+  res.json({ data: { call } });
+}
+
 export async function get(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const { id } = callParamsSchema.parse(req.params);

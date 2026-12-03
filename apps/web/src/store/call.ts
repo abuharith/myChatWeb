@@ -20,6 +20,7 @@ import type {
 import { api } from '../lib/api';
 import type { SignalingSocket } from '../lib/socket';
 import { useGroupCallStore } from './groupCall';
+import { claimCallRoom } from '../lib/callLeader';
 import { useNotificationStore } from './notifications';
 
 export type CallPhase =
@@ -46,6 +47,8 @@ interface CallState {
   endedReason: string | null;
   start: (conversationId: string, kind: CallKind, scope?: CallScope) => Promise<void>;
   accept: () => Promise<void>;
+  /** Joins a group call that is already running (late join, reload, second device). */
+  joinExisting: (call: CallDTO) => Promise<void>;
   decline: () => void;
   hangup: () => void;
   dismiss: () => void;
@@ -71,6 +74,15 @@ let cameraTrack: MediaStreamTrack | null = null;
  * before creating or accepting a call.
  */
 let attempt = 0;
+/** Held while this tab owns the LiveKit room, so another tab cannot take it. */
+let roomLease: (() => void) | null = null;
+let roomLeaseCallId: string | null = null;
+
+function releaseRoomLease(): void {
+  roomLease?.();
+  roomLease = null;
+  roomLeaseCallId = null;
+}
 
 const initialState = {
   phase: 'idle' as CallPhase,
@@ -421,7 +433,10 @@ function onEnded(event: CallEndedEvent): void {
   if (!call || call.id !== event.callId) return;
 
   attempt += 1;
-  if (call.scope === 'GROUP') useGroupCallStore.getState().leave();
+  if (call.scope === 'GROUP') {
+    useGroupCallStore.getState().leave();
+    releaseRoomLease();
+  }
   closePeer();
   stopLocalStream();
   if (dismissTimer) clearTimeout(dismissTimer);
@@ -465,11 +480,35 @@ function errorMessage(error: unknown, fallback: string): string {
  * LiveKit token and the room publishes the tracks. Failures propagate so the
  * caller can end the call it just invited everyone to.
  */
+/**
+ * One room per account per browser profile: the SFU disconnects the earlier
+ * session when the same identity joins twice, which looks like a random drop.
+ * The losing tab throws before it has touched the server, so being refused can
+ * never leave the call the winning tab is actually in.
+ */
+async function claimGroupRoom(callId: string): Promise<void> {
+  // Idempotent: releasing and immediately re-requesting can race the lock's own
+  // asynchronous release and make this tab refuse itself.
+  if (roomLease && roomLeaseCallId === callId) return;
+
+  releaseRoomLease();
+  const lease = await claimCallRoom(localUserId ?? 'anonymous', callId);
+  if (!lease) throw new Error('This call is already open in another tab');
+  roomLease = lease.release;
+  roomLeaseCallId = callId;
+}
+
 async function connectGroupCall(call: CallDTO, kind: CallKind): Promise<void> {
-  const token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
-  await useGroupCallStore
-    .getState()
-    .join(token, kind, () => useCallStore.getState().dismiss());
+  await claimGroupRoom(call.id);
+  try {
+    const token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
+    await useGroupCallStore
+      .getState()
+      .join(token, kind, () => useCallStore.getState().dismiss());
+  } catch (error) {
+    releaseRoomLease();
+    throw error;
+  }
 }
 
 async function acquireMedia(kind: CallKind): Promise<MediaStream> {
@@ -601,6 +640,8 @@ export const useCallStore = create<CallState>((set, get) => ({
   accept: async () => {
     const incoming = get().incoming;
     if (!incoming || !socket?.connected) return;
+    // A double Accept must not request two tokens and open two rooms.
+    if (get().phase === 'connecting' || get().phase === 'active') return;
 
     const attemptId = ++attempt;
     if (!get().call) set({ phase: 'connecting', quality: 'UNKNOWN', error: null });
@@ -612,6 +653,10 @@ export const useCallStore = create<CallState>((set, get) => ({
         );
         if (attemptId !== attempt) return;
         set({ call: credentials.call });
+        // A tab that already owns this room must not accept on the account's
+        // behalf and then fail to join it.
+        await claimGroupRoom(incoming.callId);
+        if (attemptId !== attempt) return;
 
         socket.emit('call:accept', { callId: incoming.callId }, async (ack: CallAck) => {
           if (attemptId !== attempt) {
@@ -619,6 +664,7 @@ export const useCallStore = create<CallState>((set, get) => ({
             return;
           }
           if (!ack.ok || !ack.call) {
+            releaseRoomLease();
             set({ ...initialState, error: ack.error ?? 'The call is no longer available' });
             return;
           }
@@ -638,8 +684,11 @@ export const useCallStore = create<CallState>((set, get) => ({
             set({ phase: 'active', answeredAtMs: get().answeredAtMs ?? Date.now() });
           } catch (error) {
             if (attemptId !== attempt) return;
-            socket?.emit('call:end', { callId: groupCall.id });
+            // This tab accepted, so a failure to reach the room must not end the
+            // call for everyone: leave this participant's seat instead.
+            emit('call:leave', { callId: groupCall.id });
             useGroupCallStore.getState().leave();
+            releaseRoomLease();
             set({
               ...initialState,
               error: errorMessage(error, 'Could not join the group call'),
@@ -706,6 +755,68 @@ export const useCallStore = create<CallState>((set, get) => ({
     }
   },
 
+  joinExisting: async (call) => {
+    const state = get();
+    if (state.phase !== 'idle') return;
+    if (call.scope !== 'GROUP' || call.status !== 'ACTIVE') return;
+    if (!socket?.connected) {
+      set({ error: 'Realtime is offline; try again when reconnected' });
+      return;
+    }
+
+    const attemptId = ++attempt;
+    set({
+      phase: 'connecting',
+      call,
+      incoming: null,
+      answeredAtMs: null,
+      quality: 'UNKNOWN',
+      error: null,
+      endedReason: null,
+    });
+
+    try {
+      await claimGroupRoom(call.id);
+      if (attemptId !== attempt) return;
+
+      // `call:accept` is idempotent on the server for a member already joined,
+      // and re-seats a member who declined or left earlier in the same call.
+      socket.emit('call:accept', { callId: call.id }, async (ack: CallAck) => {
+        if (attemptId !== attempt) return;
+        if (!ack.ok || !ack.call) {
+          releaseRoomLease();
+          set({ ...initialState, error: ack.error ?? 'Could not join the call' });
+          return;
+        }
+
+        const joined = ack.call;
+        set({
+          call: joined,
+          incoming: null,
+          phase: 'connecting',
+          answeredAtMs: joined.answeredAt ? Date.parse(joined.answeredAt) : Date.now(),
+        });
+        try {
+          await connectGroupCall(joined, joined.kind);
+          if (attemptId !== attempt) return;
+          set({ phase: 'active', answeredAtMs: get().answeredAtMs ?? Date.now() });
+        } catch (error) {
+          if (attemptId !== attempt) return;
+          emit('call:leave', { callId: joined.id });
+          useGroupCallStore.getState().leave();
+          releaseRoomLease();
+          set({
+            ...initialState,
+            error: errorMessage(error, 'Could not join the group call'),
+          });
+        }
+      });
+    } catch (error) {
+      if (attemptId !== attempt) return;
+      set({ ...initialState, error: errorMessage(error, 'Could not join the group call') });
+    }
+  },
+
   decline: () => {
     attempt += 1;
     const incoming = get().incoming;
@@ -723,6 +834,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       // its last participant is gone.
       emit('call:leave', { callId: call.id });
       useGroupCallStore.getState().leave();
+      releaseRoomLease();
     } else if (call) {
       emit('call:end', { callId: call.id });
     }
@@ -734,6 +846,7 @@ export const useCallStore = create<CallState>((set, get) => ({
   dismiss: () => {
     attempt += 1;
     useGroupCallStore.getState().leave();
+    releaseRoomLease();
     if (dismissTimer) clearTimeout(dismissTimer);
     dismissTimer = null;
     closePeer();
@@ -910,6 +1023,7 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
 export function resetCallSession(): void {
   attempt += 1;
   useGroupCallStore.getState().leave();
+  releaseRoomLease();
   closePeer();
   stopLocalStream();
   if (dismissTimer) clearTimeout(dismissTimer);

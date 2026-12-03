@@ -9,13 +9,7 @@ import { LIMITS } from './constants';
 export type CallKind = 'AUDIO' | 'VIDEO';
 export type CallScope = 'DIRECT' | 'GROUP';
 export type CallStatus =
-  | 'RINGING'
-  | 'ACTIVE'
-  | 'ENDED'
-  | 'MISSED'
-  | 'DECLINED'
-  | 'BUSY'
-  | 'FAILED';
+  'RINGING' | 'ACTIVE' | 'ENDED' | 'MISSED' | 'DECLINED' | 'BUSY' | 'FAILED';
 export type CallEndReason =
   | 'HANGUP'
   | 'DECLINED'
@@ -27,13 +21,7 @@ export type CallEndReason =
   | 'KICKED'
   | 'ERROR';
 export type CallParticipantState =
-  | 'INVITED'
-  | 'RINGING'
-  | 'JOINED'
-  | 'LEFT'
-  | 'DECLINED'
-  | 'MISSED'
-  | 'DISCONNECTED';
+  'INVITED' | 'RINGING' | 'JOINED' | 'LEFT' | 'DECLINED' | 'MISSED' | 'DISCONNECTED';
 export type ConnectionQuality = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'UNKNOWN';
 export type CallTransport = 'P2P' | 'SFU';
 
@@ -77,6 +65,11 @@ export interface CallDTO {
   endedAt: string | null;
   durationSeconds: number | null;
   ringExpiresAt: string | null;
+}
+
+/** `GET /v1/conversations/:id/active-call` — a group call a member can join. */
+export interface ActiveCallDTO {
+  call: CallDTO | null;
 }
 
 /** LiveKit join credentials for group calls. */
@@ -193,7 +186,12 @@ export const callQualitySchema = z.object({
 
 export const callHistoryQuerySchema = z.object({
   before: z.coerce.string().optional(),
-  limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(LIMITS.pageSizeDefault),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(LIMITS.pageSizeMax)
+    .default(LIMITS.pageSizeDefault),
 });
 
 export type CreateCallInput = z.infer<typeof createCallSchema>;

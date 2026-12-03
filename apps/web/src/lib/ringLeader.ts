@@ -23,7 +23,7 @@ export interface RingLockManager {
   ): Promise<unknown>;
 }
 
-function lockManager(): RingLockManager | null {
+export function lockManager(): RingLockManager | null {
   if (typeof navigator === 'undefined') return null;
   const locks = (navigator as Navigator & { locks?: RingLockManager }).locks;
   return locks ?? null;

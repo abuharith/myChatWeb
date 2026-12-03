@@ -11,8 +11,15 @@ process.env.STUN_URLS = 'stun:127.0.0.1:3478';
 const { default: request } = await import('supertest');
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
-const { accept, create: createCall, decline, reapInterruptedCalls, sweepRingingCalls } =
-  await import('../src/services/call.service');
+const {
+  accept,
+  activeForConversation,
+  create: createCall,
+  decline,
+  leave,
+  reapInterruptedCalls,
+  sweepRingingCalls,
+} = await import('../src/services/call.service');
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
@@ -81,7 +88,9 @@ describe('calls service and routes', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await prisma.call.deleteMany({ where: { conversationId: { in: createdConversations } } });
+    await prisma.call.deleteMany({
+      where: { conversationId: { in: createdConversations } },
+    });
     await prisma.conversation.deleteMany({ where: { id: { in: createdConversations } } });
     await prisma.user.deleteMany({
       where: { username: { in: [userA.username, userB.username, userC.username] } },
@@ -141,10 +150,7 @@ describe('calls service and routes', () => {
   });
 
   it('allows one live call per conversation and records a hang-up', async () => {
-    const live = await request(app)
-      .get('/v1/calls')
-      .set(auth(tokenA))
-      .expect(200);
+    const live = await request(app).get('/v1/calls').set(auth(tokenA)).expect(200);
     const callId = live.body.data.calls[0].id as string;
 
     const conflict = await request(app)
@@ -341,6 +347,36 @@ describe('calls service and routes', () => {
     expect(denied.body.error.message).toContain('not configured');
   });
 
+  it('lets a member join a running group call after the ring is over', async () => {
+    const group = await request(app)
+      .post('/v1/conversations')
+      .set(auth(tokenA))
+      .send({ type: 'GROUP', title: `Late join ${suffix}`, memberIds: [userBId, userCId] })
+      .expect(201);
+    const conversationId = group.body.data.conversation.id as string;
+    createdConversations.push(conversationId);
+
+    const call = await createCall(userAId, { conversationId, kind: 'AUDIO' });
+    await accept(userBId, call.id);
+    const declined = await decline(userCId, call.id);
+    expect(declined.status).toBe('ACTIVE');
+
+    // C refused the ring, but the room is still open: the conversation reports
+    // it and accept re-seats the member.
+    expect((await activeForConversation(userCId, conversationId))?.id).toBe(call.id);
+    const joined = await accept(userCId, call.id);
+    expect(joined.participants.find((row) => row.userId === userCId)?.state).toBe('JOINED');
+
+    // A running direct call belongs to its two peers and is not joinable.
+    const direct = await createCall(userAId, { conversationId: convAB, kind: 'AUDIO' });
+    await accept(userBId, direct.id);
+    expect(await activeForConversation(userBId, convAB)).toBeNull();
+
+    await leave(userAId, direct.id);
+    await leave(userBId, direct.id);
+    for (const userId of [userAId, userBId, userCId]) await leave(userId, call.id);
+  });
+
   it('issues short-lived TURN credentials the coturn secret can verify', async () => {
     const list = await request(app).get('/v1/calls').set(auth(tokenA)).expect(200);
     const callId = list.body.data.calls[0].id as string;
@@ -369,10 +405,7 @@ describe('calls service and routes', () => {
   });
 
   it('paginates call history with a cursor', async () => {
-    const first = await request(app)
-      .get('/v1/calls?limit=2')
-      .set(auth(tokenB))
-      .expect(200);
+    const first = await request(app).get('/v1/calls?limit=2').set(auth(tokenB)).expect(200);
     expect(first.body.data.calls).toHaveLength(2);
     expect(first.body.data.hasMore).toBe(true);
     expect(first.body.data.nextCursor).toBeTypeOf('string');
@@ -398,10 +431,7 @@ describe('calls service and routes', () => {
       .expect(201); // kind defaults to AUDIO
 
     await request(app).get('/v1/calls/does-not-exist').set(auth(tokenA)).expect(404);
-    await request(app)
-      .post('/v1/calls/does-not-exist/end')
-      .set(auth(tokenA))
-      .expect(404);
+    await request(app).post('/v1/calls/does-not-exist/end').set(auth(tokenA)).expect(404);
   });
 
   it('exposes unique participant and initiator ids for the client', async () => {

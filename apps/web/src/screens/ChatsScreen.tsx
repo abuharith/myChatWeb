@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import type { ActiveCallDTO, CallDTO } from '@voidlink/shared';
+import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { useAuthStore } from '../store/auth';
 import { useChatStore } from '../store/chat';
@@ -19,7 +22,42 @@ function ChatHeader() {
   const closeActive = useChat((state) => state.closeActive);
   const online = useChat((state) => state.online);
   const startCall = useCallStore((state) => state.start);
+  const joinExisting = useCallStore((state) => state.joinExisting);
   const callPhase = useCallStore((state) => state.phase);
+  const [inProgress, setInProgress] = useState<CallDTO | null>(null);
+  const groupConversationId = conversation?.type === 'GROUP' ? conversation.id : null;
+
+  // A running call has no ring left to catch: a tab that was closed during it,
+  // reloaded, or opened on another device has to ask the server what it can
+  // still join. Refetched when the call ends so a later call is not missed, and
+  // slowly while the conversation is open in case this tab missed the ring.
+  useEffect(() => {
+    if (!groupConversationId) {
+      setInProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      if (useCallStore.getState().phase !== 'idle') {
+        if (!cancelled) setInProgress(null);
+        return;
+      }
+      try {
+        const result = await api.get<ActiveCallDTO>(
+          `/v1/conversations/${groupConversationId}/active-call`,
+        );
+        if (!cancelled) setInProgress(result.call);
+      } catch {
+        if (!cancelled) setInProgress(null);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [groupConversationId, callPhase]);
 
   if (!conversation) return null;
 
@@ -87,48 +125,73 @@ function ChatHeader() {
       </div>
 
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() =>
-            void startCall(conversation.id, 'AUDIO', isGroup ? 'GROUP' : 'DIRECT')
-          }
-          disabled={!canCall}
-          title={isGroup ? 'Start a group voice call' : 'Start a voice call'}
-          aria-label={isGroup ? 'Start a group voice call' : 'Start a voice call'}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
-            <path
-              d="M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            void startCall(conversation.id, 'VIDEO', isGroup ? 'GROUP' : 'DIRECT')
-          }
-          disabled={!canCall}
-          title={isGroup ? 'Start a group video call' : 'Start a video call'}
-          aria-label={isGroup ? 'Start a group video call' : 'Start a video call'}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
-            <path
-              d="M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+        {isGroup && inProgress ? (
+          <button
+            type="button"
+            onClick={() => void joinExisting(inProgress)}
+            data-testid="join-group-call"
+            title="Join the call in progress"
+            aria-label="Join the group call"
+            className="flex h-9 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
+              <path
+                d="M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Join
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                void startCall(conversation.id, 'AUDIO', isGroup ? 'GROUP' : 'DIRECT')
+              }
+              disabled={!canCall}
+              title={isGroup ? 'Start a group voice call' : 'Start a voice call'}
+              aria-label={isGroup ? 'Start a group voice call' : 'Start a voice call'}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+                <path
+                  d="M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void startCall(conversation.id, 'VIDEO', isGroup ? 'GROUP' : 'DIRECT')
+              }
+              disabled={!canCall}
+              title={isGroup ? 'Start a group video call' : 'Start a video call'}
+              aria-label={isGroup ? 'Start a group video call' : 'Start a video call'}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                <path
+                  d="M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </>
+        )}
         <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/30 sm:flex">
           <GemIcon gem="emerald" size={9} active /> live
         </span>

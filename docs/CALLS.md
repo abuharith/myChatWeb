@@ -82,6 +82,15 @@ participant `LEFT` and closes the call when nobody live remains. Mute, camera an
 screen share are published as room track state, so LiveKit fans them out rather
 than the app's own signaling.
 
+A running group call can be joined after the ring is over. The conversation header
+asks `GET /v1/conversations/:id/active-call` and shows a Join button when the
+call is `ACTIVE`; `call:accept` re-seats a member whatever an earlier decline or
+leave did. That is how a reloaded tab, a tab that was closed while the call
+started, or a second device gets in. Within one browser profile, a Web Lock
+(`apps/web/src/lib/callLeader.ts`) lets a single tab own the room: two tabs would
+otherwise join with the same LiveKit identity and the SFU would disconnect the
+first session.
+
 `livekit-client` is a dependency of the web app, but no LiveKit runtime is
 required for the ordinary suite. `docker-compose.yml` runs one locally, and the
 `group-call` CI job downloads the `livekit-server` release binary and starts it
