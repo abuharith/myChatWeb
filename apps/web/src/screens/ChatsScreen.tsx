@@ -24,6 +24,7 @@ function ChatHeader() {
   const startCall = useCallStore((state) => state.start);
   const joinExisting = useCallStore((state) => state.joinExisting);
   const callPhase = useCallStore((state) => state.phase);
+  const callNotice = useCallStore((state) => state.notice);
   const [inProgress, setInProgress] = useState<CallDTO | null>(null);
   const groupConversationId = conversation?.type === 'GROUP' ? conversation.id : null;
 
@@ -125,6 +126,15 @@ function ChatHeader() {
       </div>
 
       <div className="flex items-center gap-1">
+        {callNotice && callNotice.conversationId === conversation.id ? (
+          <p
+            role="status"
+            data-testid="call-notice"
+            className="max-w-[15rem] text-right text-[0.62rem] leading-snug text-[color:var(--titan-gold-300)]"
+          >
+            {callNotice.text}
+          </p>
+        ) : null}
         {isGroup && inProgress ? (
           <button
             type="button"

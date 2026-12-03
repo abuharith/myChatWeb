@@ -1,4 +1,5 @@
 import type {
+  DisconnectReason,
   LocalAudioTrack,
   LocalParticipant,
   LocalVideoTrack,
@@ -38,8 +39,16 @@ interface GroupCallState {
   screenSharing: boolean;
   error: string | null;
   answeredAtMs: number | null;
-  /** Joins the room the server issued the token for. Throws when it cannot. */
-  join: (credentials: CallTokenDTO, kind: CallKind, onClosed?: () => void) => Promise<void>;
+  /**
+   * Joins the room the server issued the token for. Throws when it cannot.
+   * `onClosed` reports a room that dropped by itself, and whether another
+   * device took this account's seat in it.
+   */
+  join: (
+    credentials: CallTokenDTO,
+    kind: CallKind,
+    onClosed?: (takenOver: boolean) => void,
+  ) => Promise<void>;
   leave: () => void;
   toggleMute: () => void;
   toggleCamera: () => void;
@@ -61,7 +70,7 @@ type LiveKitModule = typeof import('livekit-client');
 
 let room: Room | null = null;
 /** Called when the room drops by itself, so the overlay does not linger. */
-let closedHandler: (() => void) | null = null;
+let closedHandler: ((takenOver: boolean) => void) | null = null;
 /**
  * The SFU SDK is a sizeable dependency that a direct call never needs, so it is
  * fetched on the first group join and kept for later calls in this tab.
@@ -149,10 +158,13 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
       RoomEvent.LocalTrackUnpublished,
     ] as const;
     for (const event of tileEvents) next.on(event, refresh);
-    next.on(RoomEvent.Disconnected, () => {
+    next.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
       const handler = closedHandler;
+      // A seat is held per account: another device joining the same room takes
+      // the identity over and the SFU drops this session with this reason.
+      const takenOver = reason === sdk.DisconnectReason.DUPLICATE_IDENTITY;
       teardown();
-      handler?.();
+      handler?.(takenOver);
     });
 
     set({ ...initialState, callId: credentials.callId });

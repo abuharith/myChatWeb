@@ -104,6 +104,7 @@ vi.mock('livekit-client', () => ({
   Track: {
     Source: { Camera: 'camera', Microphone: 'microphone', ScreenShare: 'screen_share' },
   },
+  DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2 },
 }));
 
 import { useGroupCallStore } from './groupCall';
@@ -208,7 +209,21 @@ describe('group call store', () => {
     await flush();
 
     expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledWith(false);
     expect(useGroupCallStore.getState().connected).toBe(false);
+    expect(useGroupCallStore.getState().callId).toBeNull();
+  });
+
+  it('names the seat being taken over by another device', async () => {
+    const onClosed = vi.fn();
+    await useGroupCallStore.getState().join(token, 'AUDIO', onClosed);
+
+    // The SFU serves one session per identity and closes the older one with
+    // this reason when the same account joins from a second device.
+    rooms[0]!.emit('disconnected', 2);
+    await flush();
+
+    expect(onClosed).toHaveBeenCalledWith(true);
     expect(useGroupCallStore.getState().callId).toBeNull();
   });
 

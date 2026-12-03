@@ -45,6 +45,11 @@ interface CallState {
   qualityStats: { rtt: number; loss: number } | null;
   error: string | null;
   endedReason: string | null;
+  /**
+   * Set when another device took this account's seat in a group room, so the
+   * tab that lost it says so instead of the call just vanishing.
+   */
+  notice: { conversationId: string; text: string } | null;
   start: (conversationId: string, kind: CallKind, scope?: CallScope) => Promise<void>;
   accept: () => Promise<void>;
   /** Joins a group call that is already running (late join, reload, second device). */
@@ -99,6 +104,7 @@ const initialState = {
   qualityStats: null as { rtt: number; loss: number } | null,
   error: null as string | null,
   endedReason: null as string | null,
+  notice: null as { conversationId: string; text: string } | null,
 };
 
 function peerId(call: CallDTO | null): string | null {
@@ -502,13 +508,30 @@ async function connectGroupCall(call: CallDTO, kind: CallKind): Promise<void> {
   await claimGroupRoom(call.id);
   try {
     const token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
-    await useGroupCallStore
-      .getState()
-      .join(token, kind, () => useCallStore.getState().dismiss());
+    await useGroupCallStore.getState().join(token, kind, groupRoomClosed);
   } catch (error) {
     releaseRoomLease();
     throw error;
   }
+}
+
+/**
+ * A group room that drops on its own is either an ended call or this account
+ * joining the same room from another device: the SFU serves one session per
+ * identity and hands the seat to the newcomer. The second case used to look
+ * like a silent hang-up, so it is named in the conversation header.
+ */
+function groupRoomClosed(takenOver: boolean): void {
+  const conversationId = useCallStore.getState().call?.conversationId ?? null;
+  releaseRoomLease();
+  useCallStore.getState().dismiss();
+  if (!takenOver || !conversationId) return;
+  useCallStore.setState({
+    notice: {
+      conversationId,
+      text: 'You joined this call on another device, so this tab left it.',
+    },
+  });
 }
 
 async function acquireMedia(kind: CallKind): Promise<MediaStream> {
@@ -543,6 +566,7 @@ export const useCallStore = create<CallState>((set, get) => ({
         error: null,
         endedReason: null,
         incoming: null,
+        notice: null,
       });
       socket.emit('call:invite', { conversationId, kind }, async (ack: CallAck) => {
         if (groupAttempt !== attempt) {
@@ -773,6 +797,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       quality: 'UNKNOWN',
       error: null,
       endedReason: null,
+      notice: null,
     });
 
     try {

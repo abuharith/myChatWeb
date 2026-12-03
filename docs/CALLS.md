@@ -91,6 +91,13 @@ started, or a second device gets in. Within one browser profile, a Web Lock
 otherwise join with the same LiveKit identity and the SFU would disconnect the
 first session.
 
+The lock covers one browser profile, but a seat belongs to the account: joining
+the same room from another device is allowed, and the SFU hands the identity to
+the newcomer, disconnecting the older session with `DUPLICATE_IDENTITY`. The tab
+that lost the room treats that reason as a takeover rather than a hang-up: it
+closes the overlay and says so in the conversation header, leaving the call
+itself running for everyone else.
+
 `livekit-client` is a dependency of the web app, but no LiveKit runtime is
 required for the ordinary suite. `docker-compose.yml` runs one locally, and the
 `group-call` CI job downloads the `livekit-server` release binary and starts it

@@ -87,7 +87,9 @@ test.describe('group calls over LiveKit', () => {
         timeout: 30_000,
       });
       // Name the failure if a tab refused itself on the room lock.
-      await expect(page.getByText('This call is already open in another tab')).toHaveCount(0);
+      await expect(page.getByText('This call is already open in another tab')).toHaveCount(
+        0,
+      );
       await expect(page.getByTestId('group-tile')).toHaveCount(3, { timeout: 30_000 });
     }
 
@@ -178,6 +180,61 @@ test.describe('group calls over LiveKit', () => {
     await ownerContext.close();
     await secondContext.close();
     await thirdContext.close();
+  });
+
+  test('tells the first tab when the account joins the call from another device', async ({
+    browser,
+    request,
+  }) => {
+    const owner = await register(request, 'takeover-owner');
+    const second = await register(request, 'takeover-second');
+    const title = `E2E takeover ${owner.id.slice(0, 6)}`;
+    await startGroup(request, owner, [second], title);
+
+    const ownerContext = await browser.newContext();
+    const secondContext = await browser.newContext();
+    const ownerTab = await ownerContext.newPage();
+    const secondTab = await secondContext.newPage();
+    await signIn(ownerTab, owner);
+    await signIn(secondTab, second);
+
+    await startGroupCall(ownerTab, title);
+    await secondTab
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Accept', exact: true })
+      .click();
+    for (const page of [ownerTab, secondTab]) {
+      await expect(page.getByTestId('group-call')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('group-tile')).toHaveCount(2, { timeout: 30_000 });
+    }
+
+    // A seat belongs to the account, not the machine: opening the same call on
+    // another device takes the room over. The tab that loses it must say so
+    // rather than dropping the call silently.
+    const deviceContext = await browser.newContext();
+    const deviceTab = await deviceContext.newPage();
+    await signIn(deviceTab, owner);
+    await deviceTab.getByText(title, { exact: true }).first().click();
+    await expect(deviceTab.getByTestId('join-group-call')).toBeVisible({ timeout: 20_000 });
+    await deviceTab.getByTestId('join-group-call').click();
+    await expect(deviceTab.getByTestId('group-call')).toBeVisible({ timeout: 30_000 });
+    await expect(deviceTab.getByTestId('group-tile')).toHaveCount(2, { timeout: 30_000 });
+
+    await expect(ownerTab.getByTestId('group-call')).toHaveCount(0, { timeout: 30_000 });
+    await expect(ownerTab.getByTestId('call-notice')).toContainText('another device', {
+      timeout: 30_000,
+    });
+    // The call itself is untouched: the other participant still sees the room.
+    await expect(secondTab.getByTestId('group-tile')).toHaveCount(2);
+
+    for (const page of [deviceTab, secondTab]) {
+      await page.getByTestId('group-hangup').click();
+      await expect(page.getByTestId('group-call')).toBeHidden();
+    }
+
+    await ownerContext.close();
+    await secondContext.close();
+    await deviceContext.close();
   });
 
   test('records the group call in history when the last participant leaves', async ({
