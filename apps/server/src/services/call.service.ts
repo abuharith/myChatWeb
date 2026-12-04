@@ -7,6 +7,7 @@ import type {
   CallHistoryPage,
   CallHistoryQuery,
   CallMediaInput,
+  CallPresenceSnapshot,
   CallQualityInput,
   CallTokenDTO,
   CreateCallInput,
@@ -15,6 +16,7 @@ import type {
 import { env } from '../config/env';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
+import { currentPresenceSeq } from '../lib/presenceSeq';
 import { prisma } from '../lib/prisma';
 import {
   emitCallEnded,
@@ -343,6 +345,30 @@ export async function joinableGroupCalls(userId: string): Promise<CallDTO[]> {
     include: callInclude,
   });
   return rows.map(toCall);
+}
+
+/**
+ * What a freshly connected tab can join, plus the sequence each conversation
+ * was answered at. The clock is read before the queries: a call announced while
+ * they run takes a higher value, so the client keeps that event and this
+ * snapshot cannot drop a call that started after it was asked for.
+ */
+export async function presenceSnapshot(userId: string): Promise<CallPresenceSnapshot> {
+  const stamp = await currentPresenceSeq();
+  const [memberships, calls] = await Promise.all([
+    prisma.participant.findMany({
+      where: { userId, leftAt: null },
+      select: { conversationId: true },
+    }),
+    joinableGroupCalls(userId),
+  ]);
+
+  const seqs: Record<string, number> = {};
+  for (const row of memberships) seqs[row.conversationId] = stamp;
+  // A call is only joinable while its caller is a member, but stamping its
+  // conversation either way keeps the answer authoritative for it.
+  for (const call of calls) seqs[call.conversationId] = stamp;
+  return { calls, seqs };
 }
 
 export async function get(userId: string, callId: string): Promise<CallCredentialsDTO> {

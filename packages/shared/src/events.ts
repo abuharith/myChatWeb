@@ -171,6 +171,19 @@ export interface MessagePage {
   hasMore: boolean;
 }
 
+/** One full-text hit; its body carries `SEARCH_HIGHLIGHT` around the matches. */
+export interface MessageSearchHit {
+  message: MessageDTO;
+  snippet: string;
+}
+
+export interface MessageSearchPage {
+  hits: MessageSearchHit[];
+  hasMore: boolean;
+  /** Rank and sequence of the last hit, for the next page. */
+  nextCursor: string | null;
+}
+
 export interface SendAck {
   ok: boolean;
   message?: MessageDTO;
@@ -248,10 +261,21 @@ export interface CallPresenceEvent {
   /** The running group call a member can still join, or null when none is. */
   call: CallDTO | null;
   /**
-   * The call that just stopped being joinable. A sync asked for before this can
-   * still answer with it, so the client uses this id to drop the dead entry.
+   * Per-conversation sequence. Every answer about a conversation is ordered by
+   * it, so a snapshot read before this event cannot undo it on the client.
    */
-  endedCallId?: string;
+  seq: number;
+}
+
+/** Every joinable group call, with the sequence each answer was read at. */
+export interface CallPresenceSnapshot {
+  calls: CallDTO[];
+  /**
+   * One entry per conversation this account is in, stamped with the sequence
+   * the snapshot was read at. A conversation missing from `calls` had no
+   * joinable call at that stamp.
+   */
+  seqs: Record<string, number>;
 }
 
 export interface CallAck {
@@ -274,7 +298,7 @@ export interface SignalingServerEvents {
   /** A group call started, became joinable or ended, for the conversation list. */
   'call:presence': (event: CallPresenceEvent) => void;
   /** Every group call this account can join right now, answering a sync. */
-  'call:presence:snapshot': (calls: CallDTO[]) => void;
+  'call:presence:snapshot': (snapshot: CallPresenceSnapshot) => void;
 }
 
 export interface SignalingClientEvents {

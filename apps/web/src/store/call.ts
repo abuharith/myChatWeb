@@ -9,6 +9,7 @@ import type {
   CallParticipantDTO,
   CallParticipantUpdate,
   CallPresenceEvent,
+  CallPresenceSnapshot,
   CallQualityEvent,
   CallScope,
   CallTokenDTO,
@@ -469,25 +470,16 @@ function onEnded(event: CallEndedEvent): void {
 }
 
 /**
- * Calls the socket has already reported as over. A sync answers what was true
- * when it was asked for, which can be older than an end that has since landed.
+ * The last presence sequence applied per conversation. A sync answers what was
+ * true when it was asked for, which can be older than an event that has since
+ * landed: the sequence is what decides, not the order the answers arrive in.
  */
-const endedCallIds = new Set<string>();
-
-function rememberEndedCall(callId: string): void {
-  endedCallIds.add(callId);
-  // Only an end a snapshot still in flight could mention has to be kept.
-  if (endedCallIds.size > 64) {
-    const oldest = endedCallIds.values().next().value;
-    if (oldest) endedCallIds.delete(oldest);
-  }
-}
+const presenceSeqs = new Map<string, number>();
 
 /** A group call becoming joinable, or ending, for the conversation list. */
 function onCallPresence(event: CallPresenceEvent): void {
-  // A call that was re-seated after a decline is running again, not over.
-  if (event.call) endedCallIds.delete(event.call.id);
-  else if (event.endedCallId) rememberEndedCall(event.endedCallId);
+  if (event.seq <= (presenceSeqs.get(event.conversationId) ?? 0)) return;
+  presenceSeqs.set(event.conversationId, event.seq);
   useCallStore.setState((state) => {
     const groupCalls = { ...state.groupCalls };
     if (event.call) groupCalls[event.conversationId] = event.call;
@@ -496,15 +488,19 @@ function onCallPresence(event: CallPresenceEvent): void {
   });
 }
 
-function onCallPresenceSnapshot(calls: CallDTO[]): void {
-  useCallStore.setState({
-    groupCalls: Object.fromEntries(
-      // A snapshot is a whole answer, so it replaces the map; a call already
-      // announced as over is left out of it rather than revived.
-      calls
-        .filter((call) => !endedCallIds.has(call.id))
-        .map((call) => [call.conversationId, call]),
-    ) as Record<string, CallDTO>,
+function onCallPresenceSnapshot(snapshot: CallPresenceSnapshot): void {
+  const calls = new Map(snapshot.calls.map((call) => [call.conversationId, call]));
+  useCallStore.setState((state) => {
+    const groupCalls = { ...state.groupCalls };
+    for (const [conversationId, seq] of Object.entries(snapshot.seqs)) {
+      // Something newer than this snapshot already said what happened here.
+      if (seq <= (presenceSeqs.get(conversationId) ?? 0)) continue;
+      presenceSeqs.set(conversationId, seq);
+      const call = calls.get(conversationId);
+      if (call) groupCalls[conversationId] = call;
+      else delete groupCalls[conversationId];
+    }
+    return { groupCalls };
   });
 }
 
@@ -1109,7 +1105,7 @@ export function resetCallSession(): void {
   localUserId = null;
   useNotificationStore.getState().reset();
   // A different account may sign in next; its presence comes from its own sync.
-  endedCallIds.clear();
+  presenceSeqs.clear();
   useCallStore.setState({ ...initialState, groupCalls: {} });
 }
 
