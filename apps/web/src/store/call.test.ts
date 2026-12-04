@@ -321,7 +321,7 @@ describe('group call presence', () => {
     resetCallSession();
   });
 
-  it('tracks joinable group calls pushed over the socket and clears them', () => {
+  it('orders presence events and snapshots by conversation sequence', () => {
     const { emitted, handlers } = setup();
     // A freshly connected socket asks what is already running rather than guessing.
     handlers.get('connect')!();
@@ -334,20 +334,28 @@ describe('group call presence', () => {
       transport: 'SFU',
     } as CallDTO;
 
-    handlers.get('call:presence')!({ conversationId: 'conv-1', call: live });
+    handlers.get('call:presence')!({ conversationId: 'conv-1', call: live, seq: 5 });
     expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
 
-    handlers.get('call:presence')!({ conversationId: 'conv-1', call: null, endedCallId: 'call-1' });
-    expect(useCallStore.getState().groupCalls).toEqual({});
+    // An event older than the one already applied changes nothing.
+    handlers.get('call:presence')!({ conversationId: 'conv-1', call: null, seq: 4 });
+    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
 
-    // This snapshot was asked for before that end, so it still lists the call:
-    // the list must not show a dead call again.
-    handlers.get('call:presence:snapshot')!([live]);
+    // A snapshot read before that start answered "no call here": it must not
+    // drop the call the newer event announced.
+    handlers.get('call:presence:snapshot')!({ calls: [], seqs: { 'conv-1': 4 } });
+    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
+
+    // A snapshot read after the end replaces the whole map, so the call goes.
+    handlers.get('call:presence:snapshot')!({ calls: [], seqs: { 'conv-1': 6 } });
     expect(useCallStore.getState().groupCalls).toEqual({});
 
     // Calls the client was not told about are still taken from the snapshot.
     const other = { ...live, id: 'call-2', conversationId: 'conv-2' } as CallDTO;
-    handlers.get('call:presence:snapshot')!([other]);
+    handlers.get('call:presence:snapshot')!({
+      calls: [other],
+      seqs: { 'conv-1': 7, 'conv-2': 7 },
+    });
     expect(Object.keys(useCallStore.getState().groupCalls)).toEqual(['conv-2']);
 
     // Ending some other call must not hide a call still running elsewhere.
@@ -355,10 +363,10 @@ describe('group call presence', () => {
     useCallStore.getState().dismiss();
     expect(useCallStore.getState().groupCalls['conv-2']?.id).toBe('call-2');
 
-    // Signing out, however, drops the previous account's calls and its ends.
+    // Signing out, however, drops the previous account's calls and sequences.
     resetCallSession();
     expect(useCallStore.getState().groupCalls).toEqual({});
-    handlers.get('call:presence:snapshot')!([live]);
+    handlers.get('call:presence:snapshot')!({ calls: [live], seqs: { 'conv-1': 1 } });
     expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
   });
 });

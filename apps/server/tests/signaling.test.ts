@@ -8,6 +8,7 @@ import type {
   CallIncomingEvent,
   CallParticipantUpdate,
   CallPresenceEvent,
+  CallPresenceSnapshot,
   MessageDTO,
   RtcSignalEvent,
 } from '@voidlink/shared';
@@ -236,7 +237,8 @@ describe('/signaling namespace', () => {
       socketB,
       'call:ended',
     );
-    // A sync asked for before this end can still list the call; the id says so.
+    // A sync asked for before this end can still list the call; its sequence
+    // is lower than this event's, so the client keeps the end.
     const presence = once<CallPresenceEvent>(socketB, 'call:presence');
     const endAck = await ack<CallAck>(socketA, 'call:end', { callId: call.id });
     expect(endAck.ok).toBe(true);
@@ -246,7 +248,19 @@ describe('/signaling namespace', () => {
     const hangup = await ended;
     expect(hangup).toMatchObject({ callId: call.id, reason: 'HANGUP' });
     expect(hangup.durationSeconds).toBeTypeOf('number');
-    expect(await presence).toMatchObject({ call: null, endedCallId: call.id });
+    const endPresence = await presence;
+    expect(endPresence).toMatchObject({ conversationId, call: null });
+    expect(endPresence.seq).toBeGreaterThan(0);
+
+    // The snapshot answering a sync is stamped with the clock read at its
+    // start, so it never looks older than an event already announced.
+    const snapshot = new Promise<CallPresenceSnapshot>((resolve) => {
+      socketB.once('call:presence:snapshot', resolve);
+      socketB.emit('call:presence:sync');
+    });
+    const answered = await snapshot;
+    expect(answered.calls).toEqual([]);
+    expect(answered.seqs[conversationId]).toBeGreaterThanOrEqual(endPresence.seq);
   }, 30_000);
 
   it('fans a decline out as a call:ended for the caller', async () => {

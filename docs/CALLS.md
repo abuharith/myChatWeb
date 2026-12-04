@@ -90,7 +90,12 @@ than the app's own signaling.
 A running group call can be joined after the ring is over. While a group call is
 `ACTIVE`, the signaling namespace pushes `call:presence` (the call, or `null`
 when it ends) to every member's tabs, and answers `call:presence:sync` with a
-`call:presence:snapshot` for a tab that has just connected. The conversation list
+`call:presence:snapshot` for a tab that has just connected. Both carry a
+per-conversation `seq` from one database clock (`call_presence_seq`, claimed
+after the call write commits), and the client applies an answer only if it is
+newer than the last one it saw for that conversation. That is what keeps a slow
+snapshot — which may be answered by another API instance through the Redis
+adapter — from dropping a call that started while it was in flight. The conversation list
 shows a Join chip from that state and the conversation header offers a Join
 button, so a reloaded tab, a tab closed while the call started, or a second
 device sees the call without opening the conversation. `call:accept` re-seats a

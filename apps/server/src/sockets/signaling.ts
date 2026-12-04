@@ -249,7 +249,7 @@ export function attachSignaling(io: SignalingServer): void {
 
         publish(call, userId);
         // Accept makes a group call joinable; leave or end can make it not.
-        emitCallPresence(call);
+        await emitCallPresence(call);
         ack?.({ ok: true, call });
       } catch (error) {
         fail(socket, event, error);
@@ -267,11 +267,11 @@ export function attachSignaling(io: SignalingServer): void {
     socket.on('call:leave', (input, ack) => void handleAction('call:leave', input, ack));
 
     // A tab that just opened missed every transition so far: answer with the
-    // group calls it can join now.
+    // group calls it can join now, stamped so anything newer wins on the client.
     socket.on('call:presence:sync', () => {
       void callService
-        .joinableGroupCalls(userId)
-        .then((calls) => socket.emit('call:presence:snapshot', calls))
+        .presenceSnapshot(userId)
+        .then((snapshot) => socket.emit('call:presence:snapshot', snapshot))
         .catch((error) =>
           logger.warn('call presence sync failed', { error: String(error) }),
         );

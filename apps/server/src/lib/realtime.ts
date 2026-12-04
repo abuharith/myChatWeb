@@ -1,4 +1,6 @@
 import type { Namespace } from 'socket.io';
+import { logger } from './logger';
+import { nextPresenceSeq } from './presenceSeq';
 import type {
   CallDTO,
   CallNotificationDTO,
@@ -106,16 +108,31 @@ export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
 /**
  * Whether a call can still be joined, pushed to every member of its
  * conversation so the conversation list needs no request of its own.
+ *
+ * The sequence is claimed here, after the write that changed the call has
+ * committed, so a snapshot that was read before this point is older than this
+ * event and cannot undo it on a client.
  */
-export function emitCallPresence(call: CallDTO) {
+export async function emitCallPresence(call: CallDTO) {
   if (!signalingServer) return;
   const joinable = call.scope === 'GROUP' && call.status === 'ACTIVE' ? call : null;
-  const event: CallPresenceEvent = { conversationId: call.conversationId, call: joinable };
-  // A sync asked for before this end can still answer with the call, so name
-  // what ended and let the client drop that entry.
-  if (!joinable) event.endedCallId = call.id;
-  for (const participant of call.participants) {
-    signalingServer.to(rooms.user(participant.userId)).emit('call:presence', event);
+  try {
+    const seq = await nextPresenceSeq();
+    const event: CallPresenceEvent = {
+      conversationId: call.conversationId,
+      call: joinable,
+      seq,
+    };
+    for (const participant of call.participants) {
+      signalingServer.to(rooms.user(participant.userId)).emit('call:presence', event);
+    }
+  } catch (error) {
+    // The call itself already changed; a client that missed this push corrects
+    // itself on its next sync rather than seeing the action fail.
+    logger.warn('call presence push failed', {
+      callId: call.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
@@ -130,7 +147,7 @@ export function emitCallEnded(call: CallDTO) {
     durationSeconds: call.durationSeconds,
   });
   // A call that is over is no longer joinable anywhere in the app.
-  emitCallPresence(call);
+  void emitCallPresence(call);
   signalingServer?.socketsLeave(rooms.call(call.id));
 }
 
