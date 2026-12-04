@@ -39,6 +39,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const hasMore = useChatStore((state) => state.hasMore[conversation.id] ?? false);
   const loading = useChatStore((state) => state.loadingMessages);
   const loadMessages = useChatStore((state) => state.loadMessages);
+  const hasMoreNewer = useChatStore((state) => state.hasMoreNewer[conversation.id] ?? false);
+  const loadNewer = useChatStore((state) => state.loadNewer);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
   const typing = useChatStore((state) => state.typing[conversation.id] ?? []);
@@ -110,11 +112,23 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     [],
   );
 
+  // After a jump the thread can be mid-history; reaching the bottom pages
+  // forwards rather than leaving the newer messages unreachable.
+  const handleScroll = () => {
+    if (!hasMoreNewer || loading) return;
+    const element = scrollRef.current;
+    if (!element) return;
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 160) {
+      void loadNewer(conversation.id);
+    }
+  };
+
   let lastDay = '';
 
   return (
     <div
       ref={scrollRef}
+      onScroll={handleScroll}
       className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
       aria-live="polite"
     >
@@ -268,6 +282,19 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           );
         })}
       </div>
+
+      {hasMoreNewer ? (
+        <div className="mt-4 flex justify-center">
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={loading}
+            onClick={() => void loadNewer(conversation.id)}
+          >
+            Load newer messages
+          </Button>
+        </div>
+      ) : null}
 
       {typing.length > 0 ? (
         <div className="mt-4 flex items-center gap-2 px-1">

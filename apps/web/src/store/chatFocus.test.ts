@@ -47,7 +47,7 @@ function message(id: string, seq: string): MessageDTO {
 
 const page = (messages: MessageDTO[], hasMore = false): MessagePage => ({ messages, hasMore });
 
-describe('chat store jump-to-message', () => {
+describe('chat store jump-to-message and paging', () => {
   beforeEach(() => {
     apiGet.mockReset();
     emit.mockReset();
@@ -56,6 +56,7 @@ describe('chat store jump-to-message', () => {
       conversations: [],
       messages: {},
       hasMore: {},
+      hasMoreNewer: {},
       loaded: {},
       activeId: null,
       presence: {},
@@ -84,18 +85,22 @@ describe('chat store jump-to-message', () => {
     expect(emit).toHaveBeenCalledWith('conversation:join', { conversationId: 'c1' });
   });
 
-  it('loads the page ending on the hit with before = seq + 1', async () => {
-    apiGet.mockResolvedValue(page([message('m0', '41'), message('m1', '42')], true));
+  it('merges the pages before and after the hit so the thread stays whole', async () => {
+    apiGet
+      .mockResolvedValueOnce(page([message('m0', '41'), message('m1', '42')], true))
+      .mockResolvedValueOnce(page([message('m2', '43'), message('m3', '44')], true));
 
     await useChatStore.getState().focusMessage('c1', 'm1', '42');
 
-    expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages?before=43');
+    expect(apiGet.mock.calls[0]?.[0]).toBe('/v1/conversations/c1/messages?before=43');
+    expect(apiGet.mock.calls[1]?.[0]).toBe('/v1/conversations/c1/messages?after=42');
+
     const state = useChatStore.getState();
-    expect(state.messages.c1?.map((row) => row.id)).toEqual(['m0', 'm1']);
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['m0', 'm1', 'm2', 'm3']);
     expect(state.hasMore.c1).toBe(true);
-    expect(state.loaded.c1).toBe(true);
-    expect(state.loadingMessages).toBe(false);
+    expect(state.hasMoreNewer.c1).toBe(true);
     expect(state.focus?.messageId).toBe('m1');
+    expect(state.loadingMessages).toBe(false);
   });
 
   it('keeps the newest jump when two pages are in flight', async () => {
@@ -108,6 +113,7 @@ describe('chat store jump-to-message', () => {
 
     const first = useChatStore.getState().focusMessage('c1', 'old', '10');
     apiGet.mockResolvedValueOnce(page([message('new', '99')]));
+    apiGet.mockResolvedValueOnce(page([]));
     await useChatStore.getState().focusMessage('c1', 'new', '99');
 
     resolveFirst(page([message('old', '10')]));
@@ -118,12 +124,55 @@ describe('chat store jump-to-message', () => {
     expect(state.focus?.messageId).toBe('new');
   });
 
-  it('drops the jump when the hit is no longer on the page', async () => {
+  it('leaves the thread alone when the hit is no longer on the page', async () => {
+    useChatStore.setState({ messages: { c1: [message('keep', '90')] } });
     apiGet.mockResolvedValue(page([message('m0', '41')]));
 
     await useChatStore.getState().focusMessage('c1', 'gone', '42');
 
-    expect(useChatStore.getState().focus).toBeNull();
+    const state = useChatStore.getState();
+    expect(state.focus).toBeNull();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['keep']);
+    expect(apiGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('pages forwards from the newest loaded row and merges by id', async () => {
+    useChatStore.setState({
+      messages: { c1: [message('m1', '42')] },
+      hasMoreNewer: { c1: true },
+    });
+    apiGet.mockResolvedValue(page([message('m1', '42'), message('m2', '43')], false));
+
+    await useChatStore.getState().loadNewer('c1');
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages?after=42');
+    const state = useChatStore.getState();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['m1', 'm2']);
+    expect(state.hasMoreNewer.c1).toBe(false);
+  });
+
+  it('uses the highest sequence as the forward cursor, not the last row', async () => {
+    useChatStore.setState({
+      messages: { c1: [message('m2', '43'), message('m1', '42')] },
+      hasMoreNewer: { c1: true },
+    });
+    apiGet.mockResolvedValue(page([]));
+
+    await useChatStore.getState().loadNewer('c1');
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages?after=43');
+  });
+
+  it('does not page forwards from an optimistic row with seq 0', async () => {
+    const optimistic = { ...message('temp-client', '0'), id: 'temp-client' };
+    useChatStore.setState({
+      messages: { c1: [message('m1', '42'), optimistic] },
+      hasMoreNewer: { c1: true },
+    });
+
+    await useChatStore.getState().loadNewer('c1');
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages?after=42');
   });
 
   it('clears the jump when the user picks a conversation', async () => {
