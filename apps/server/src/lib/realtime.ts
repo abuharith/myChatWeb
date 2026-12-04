@@ -2,6 +2,7 @@ import type { Namespace } from 'socket.io';
 import type {
   CallDTO,
   CallNotificationDTO,
+  CallPresenceEvent,
   ChatClientEvents,
   ChatServerEvents,
   ConversationDTO,
@@ -109,10 +110,12 @@ export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
 export function emitCallPresence(call: CallDTO) {
   if (!signalingServer) return;
   const joinable = call.scope === 'GROUP' && call.status === 'ACTIVE' ? call : null;
+  const event: CallPresenceEvent = { conversationId: call.conversationId, call: joinable };
+  // A sync asked for before this end can still answer with the call, so name
+  // what ended and let the client drop that entry.
+  if (!joinable) event.endedCallId = call.id;
   for (const participant of call.participants) {
-    signalingServer
-      .to(rooms.user(participant.userId))
-      .emit('call:presence', { conversationId: call.conversationId, call: joinable });
+    signalingServer.to(rooms.user(participant.userId)).emit('call:presence', event);
   }
 }
 

@@ -7,6 +7,7 @@ import type {
   CallDTO,
   CallIncomingEvent,
   CallParticipantUpdate,
+  CallPresenceEvent,
   MessageDTO,
   RtcSignalEvent,
 } from '@voidlink/shared';
@@ -235,6 +236,8 @@ describe('/signaling namespace', () => {
       socketB,
       'call:ended',
     );
+    // A sync asked for before this end can still list the call; the id says so.
+    const presence = once<CallPresenceEvent>(socketB, 'call:presence');
     const endAck = await ack<CallAck>(socketA, 'call:end', { callId: call.id });
     expect(endAck.ok).toBe(true);
     expect(endAck.call).toMatchObject({ status: 'ENDED', endReason: 'HANGUP' });
@@ -243,6 +246,7 @@ describe('/signaling namespace', () => {
     const hangup = await ended;
     expect(hangup).toMatchObject({ callId: call.id, reason: 'HANGUP' });
     expect(hangup.durationSeconds).toBeTypeOf('number');
+    expect(await presence).toMatchObject({ call: null, endedCallId: call.id });
   }, 30_000);
 
   it('fans a decline out as a call:ended for the caller', async () => {

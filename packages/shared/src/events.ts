@@ -247,6 +247,11 @@ export interface CallPresenceEvent {
   conversationId: string;
   /** The running group call a member can still join, or null when none is. */
   call: CallDTO | null;
+  /**
+   * The call that just stopped being joinable. A sync asked for before this can
+   * still answer with it, so the client uses this id to drop the dead entry.
+   */
+  endedCallId?: string;
 }
 
 export interface CallAck {

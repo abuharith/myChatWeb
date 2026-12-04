@@ -317,6 +317,10 @@ describe('call store cancellation during the permission prompt', () => {
 });
 
 describe('group call presence', () => {
+  beforeEach(() => {
+    resetCallSession();
+  });
+
   it('tracks joinable group calls pushed over the socket and clears them', () => {
     const { emitted, handlers } = setup();
     // A freshly connected socket asks what is already running rather than guessing.
@@ -333,20 +337,29 @@ describe('group call presence', () => {
     handlers.get('call:presence')!({ conversationId: 'conv-1', call: live });
     expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
 
-    handlers.get('call:presence')!({ conversationId: 'conv-1', call: null });
+    handlers.get('call:presence')!({ conversationId: 'conv-1', call: null, endedCallId: 'call-1' });
     expect(useCallStore.getState().groupCalls).toEqual({});
 
+    // This snapshot was asked for before that end, so it still lists the call:
+    // the list must not show a dead call again.
     handlers.get('call:presence:snapshot')!([live]);
-    expect(Object.keys(useCallStore.getState().groupCalls)).toEqual(['conv-1']);
+    expect(useCallStore.getState().groupCalls).toEqual({});
+
+    // Calls the client was not told about are still taken from the snapshot.
+    const other = { ...live, id: 'call-2', conversationId: 'conv-2' } as CallDTO;
+    handlers.get('call:presence:snapshot')!([other]);
+    expect(Object.keys(useCallStore.getState().groupCalls)).toEqual(['conv-2']);
 
     // Ending some other call must not hide a call still running elsewhere.
-    useCallStore.setState({ phase: 'ended', call: live });
+    useCallStore.setState({ phase: 'ended', call: other });
     useCallStore.getState().dismiss();
-    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
+    expect(useCallStore.getState().groupCalls['conv-2']?.id).toBe('call-2');
 
-    // Signing out, however, drops the previous account's calls.
+    // Signing out, however, drops the previous account's calls and its ends.
     resetCallSession();
     expect(useCallStore.getState().groupCalls).toEqual({});
+    handlers.get('call:presence:snapshot')!([live]);
+    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
   });
 });
 

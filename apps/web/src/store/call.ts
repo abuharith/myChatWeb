@@ -468,8 +468,26 @@ function onEnded(event: CallEndedEvent): void {
   dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
 }
 
+/**
+ * Calls the socket has already reported as over. A sync answers what was true
+ * when it was asked for, which can be older than an end that has since landed.
+ */
+const endedCallIds = new Set<string>();
+
+function rememberEndedCall(callId: string): void {
+  endedCallIds.add(callId);
+  // Only an end a snapshot still in flight could mention has to be kept.
+  if (endedCallIds.size > 64) {
+    const oldest = endedCallIds.values().next().value;
+    if (oldest) endedCallIds.delete(oldest);
+  }
+}
+
 /** A group call becoming joinable, or ending, for the conversation list. */
 function onCallPresence(event: CallPresenceEvent): void {
+  // A call that was re-seated after a decline is running again, not over.
+  if (event.call) endedCallIds.delete(event.call.id);
+  else if (event.endedCallId) rememberEndedCall(event.endedCallId);
   useCallStore.setState((state) => {
     const groupCalls = { ...state.groupCalls };
     if (event.call) groupCalls[event.conversationId] = event.call;
@@ -481,7 +499,11 @@ function onCallPresence(event: CallPresenceEvent): void {
 function onCallPresenceSnapshot(calls: CallDTO[]): void {
   useCallStore.setState({
     groupCalls: Object.fromEntries(
-      calls.map((call) => [call.conversationId, call]),
+      // A snapshot is a whole answer, so it replaces the map; a call already
+      // announced as over is left out of it rather than revived.
+      calls
+        .filter((call) => !endedCallIds.has(call.id))
+        .map((call) => [call.conversationId, call]),
     ) as Record<string, CallDTO>,
   });
 }
@@ -1087,6 +1109,7 @@ export function resetCallSession(): void {
   localUserId = null;
   useNotificationStore.getState().reset();
   // A different account may sign in next; its presence comes from its own sync.
+  endedCallIds.clear();
   useCallStore.setState({ ...initialState, groupCalls: {} });
 }
 
