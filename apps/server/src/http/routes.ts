@@ -12,6 +12,7 @@ import * as usersController from './controllers/users.controller';
 import * as conversationController from './controllers/conversations.controller';
 import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
+import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
 import { get as getConversation } from '../services/conversation.service';
 
@@ -89,6 +90,7 @@ export function buildRouter(): Router {
   );
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
+  router.get('/messages/search', authGuard, asyncHandler(messagesController.search));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/conversations/:id/read', authGuard, asyncHandler(conversationController.markRead));
 

@@ -44,6 +44,8 @@ interface ChatState {
   error: string | null;
   sendErrors: Record<string, string>;
   queue: QueueItem[];
+  /** A message to scroll to and flash, set by search jump-to-message. */
+  focus: { conversationId: string; messageId: string } | null;
 
   startSession: (userId: string, token: string) => void;
   reset: () => void;
@@ -51,6 +53,8 @@ interface ChatState {
   select: (conversationId: string) => void;
   closeActive: () => void;
   loadMessages: (conversationId: string, before?: string) => Promise<void>;
+  focusMessage: (conversationId: string, messageId: string, seq: string) => Promise<void>;
+  clearFocus: () => void;
   send: (
     body: string,
     attachments?: AttachmentDTO[],
@@ -82,6 +86,9 @@ let unreadEpoch = 0;
 let unreadLog: UnreadEvent[] = [];
 
 let visibilityHandler: (() => void) | null = null;
+
+/** Only the newest jump may write the thread, so a slow page cannot win. */
+let focusRequest = 0;
 
 const queueKey = (userId: string) => `voidlink:queue:${userId}`;
 
@@ -179,6 +186,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   error: null,
   sendErrors: {},
   queue: [],
+  focus: null,
 
   startSession: (userId, token) => {
     disconnectRealtime();
@@ -197,6 +205,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       typing: {},
       sendErrors: {},
       error: null,
+      focus: null,
     });
 
     connectRealtime(token, {
@@ -258,6 +267,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       online: false,
       queue: [],
       sendErrors: {},
+      focus: null,
     });
   },
 
@@ -290,11 +300,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  closeActive: () => set({ activeId: null }),
+  closeActive: () => set({ activeId: null, focus: null }),
 
   select: (conversationId) => {
+    focusRequest += 1;
     getChatSocket()?.emit('conversation:join', { conversationId });
-    set({ activeId: conversationId });
+    set({ activeId: conversationId, focus: null });
     if (!get().loaded[conversationId]) void get().loadMessages(conversationId);
     else get().markRead(conversationId);
   },
@@ -322,6 +333,53 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ loadingMessages: false, error: 'Could not load messages' });
     }
   },
+
+  focusMessage: async (conversationId, messageId, seq) => {
+    focusRequest += 1;
+    const request = focusRequest;
+
+    getChatSocket()?.emit('conversation:join', { conversationId });
+    set({ activeId: conversationId, focus: { conversationId, messageId } });
+    get().markRead(conversationId);
+
+    if ((get().messages[conversationId] ?? []).some((message) => message.id === messageId)) {
+      return;
+    }
+
+    let before: string;
+    try {
+      // `before` is exclusive, so seq + 1 ends the page on the hit itself.
+      before = (BigInt(seq) + 1n).toString();
+    } catch {
+      set({ focus: null });
+      return;
+    }
+
+    set({ loadingMessages: true });
+    try {
+      const page = await api.get<MessagePage>(
+        `/v1/conversations/${conversationId}/messages?before=${encodeURIComponent(before)}`,
+      );
+      if (request !== focusRequest) return;
+      // There is no forward pagination, so the hit's page replaces the thread
+      // instead of leaving an invisible gap between old and current messages.
+      // A hit can vanish between indexing and the click; then there is no row
+      // to flash, so the pending jump is dropped rather than left hanging.
+      const present = page.messages.some((message) => message.id === messageId);
+      set((state) => ({
+        messages: { ...state.messages, [conversationId]: page.messages },
+        hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
+        loaded: { ...state.loaded, [conversationId]: true },
+        loadingMessages: false,
+        focus: present ? state.focus : null,
+      }));
+    } catch {
+      if (request !== focusRequest) return;
+      set({ loadingMessages: false, error: 'Could not open that message' });
+    }
+  },
+
+  clearFocus: () => set({ focus: null }),
 
   send: async (body, attachments = [], options = {}) => {
     const { activeId, userId } = get();

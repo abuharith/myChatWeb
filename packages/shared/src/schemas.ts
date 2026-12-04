@@ -107,6 +107,18 @@ export const messageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(LIMITS.pageSizeDefault),
 });
 
+/** `GET /v1/messages/search` — full-text search across the caller's chats. */
+export const messageSearchQuerySchema = z.object({
+  q: z.string().trim().min(2, 'Search for at least two characters').max(200),
+  /** Narrows the search to one conversation the caller is part of. */
+  conversationId: z.string().min(1).optional(),
+  /** Opaque `rank:seq` cursor from the previous page. */
+  cursor: z.string().max(96).optional(),
+  limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(20),
+});
+
+export type MessageSearchQuery = z.infer<typeof messageSearchQuerySchema>;
+
 export const createDirectSchema = z.object({
   type: z.literal('DIRECT').default('DIRECT'),
   participantId: z.string().min(1),

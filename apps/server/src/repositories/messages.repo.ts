@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { messageInclude } from '../services/dto';
+import type { SearchCursor } from '../lib/search';
+import { messageInclude, type MessageRow } from '../services/dto';
 
 export async function pageMessages(
   conversationId: string,
@@ -22,6 +23,94 @@ export async function pageMessages(
 
   const hasMore = rows.length > options.limit;
   return { rows: rows.slice(0, options.limit), hasMore };
+}
+
+export interface SearchMessageOptions {
+  /** Lexeme-prefix tsquery built by `toPrefixTsQuery`. */
+  terms: string;
+  headlineOptions: string;
+  userId: string;
+  conversationId?: string;
+  cursor?: SearchCursor;
+  limit: number;
+}
+
+export interface SearchMessageRow {
+  row: MessageRow;
+  rank: string;
+  seq: string;
+  snippet: string;
+}
+
+/**
+ * Full-text search across the caller's conversations. The rank is compared as
+ * `(rank, seq)` so equal ranks still paginate without skipping or repeating a
+ * row, and every exclusion is applied in SQL where the GIN index can help.
+ */
+export async function searchMessages(options: SearchMessageOptions): Promise<{
+  hits: SearchMessageRow[];
+  hasMore: boolean;
+}> {
+  const conversationClause = options.conversationId
+    ? Prisma.sql`AND m."conversationId" = ${options.conversationId}`
+    : Prisma.sql``;
+  const cursorClause = options.cursor
+    ? Prisma.sql`AND (r.rank, r.seq) < (${options.cursor.rank}::real, ${options.cursor.seq}::bigint)`
+    : Prisma.sql``;
+
+  const rows = await prisma.$queryRaw<
+    Array<{ id: string; seq: string; rank: string; snippet: string }>
+  >`
+    WITH q AS (SELECT to_tsquery('simple', ${options.terms}) AS query),
+    ranked AS (
+      SELECT m.id, m.seq, voidlink_message_rank(q.query, m."searchVector") AS rank
+      FROM messages m
+      CROSS JOIN q
+      WHERE m."searchVector" @@ q.query
+        AND NOT m.encrypted
+        AND NOT m."deletedForEveryone"
+        AND m."deletedAt" IS NULL
+        AND NOT m."viewOnce"
+        AND (m."expiresAt" IS NULL OR m."expiresAt" > now())
+        ${conversationClause}
+        AND EXISTS (
+          SELECT 1 FROM participants p
+          WHERE p."conversationId" = m."conversationId"
+            AND p."userId" = ${options.userId}
+            AND p."leftAt" IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM message_hides h
+          WHERE h."messageId" = m.id AND h."userId" = ${options.userId}
+        )
+    )
+    SELECT r.id, r.seq::text AS seq, r.rank::text AS rank,
+           ts_headline('simple', coalesce(m.body, ''), q.query, ${options.headlineOptions}) AS snippet
+    FROM ranked r
+    JOIN messages m ON m.id = r.id
+    CROSS JOIN q
+    WHERE true
+      ${cursorClause}
+    ORDER BY r.rank DESC, r.seq DESC
+    LIMIT ${options.limit + 1}
+  `;
+
+  const hasMore = rows.length > options.limit;
+  const page = rows.slice(0, options.limit);
+  if (page.length === 0) return { hits: [], hasMore: false };
+
+  const messages = await prisma.message.findMany({
+    where: { id: { in: page.map((row) => row.id) } },
+    include: messageInclude,
+  });
+  const byId = new Map(messages.map((row) => [row.id, row]));
+
+  const hits = page.flatMap((hit) => {
+    const row = byId.get(hit.id);
+    return row ? [{ row, rank: hit.rank, seq: hit.seq, snippet: hit.snippet }] : [];
+  });
+
+  return { hits, hasMore };
 }
 
 export interface CreateMessageData {

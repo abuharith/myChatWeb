@@ -2,6 +2,8 @@ import type {
   AttachmentKind,
   DeleteMessageInput,
   MessageDTO,
+  MessageSearchPage,
+  MessageSearchQuery,
   SendMessageInput,
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
@@ -9,7 +11,14 @@ import { emitMessage, emitMessageDeleted, emitMessageDeletedToUser } from '../li
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { purgeMessageAttachments } from './media-lifecycle.service';
-import { createMessage, findMessage } from '../repositories/messages.repo';
+import { createMessage, findMessage, searchMessages } from '../repositories/messages.repo';
+import {
+  decodeSearchCursor,
+  encodeSearchCursor,
+  headlineOptions,
+  toPrefixTsQuery,
+  type SearchCursor,
+} from '../lib/search';
 import { findBlockBetween } from '../repositories/users.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
 import { toMessage } from './dto';
@@ -118,6 +127,45 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
   if (!duplicate) emitMessage(input.conversationId, message);
 
   return { message, duplicate };
+}
+
+/**
+ * `GET /v1/messages/search`: full-text hits across the caller's conversations.
+ * The cursor is the exact `(rank, seq)` of the last hit, so the next page starts
+ * after it even when many messages share a rank.
+ */
+export async function search(
+  userId: string,
+  query: MessageSearchQuery,
+): Promise<MessageSearchPage> {
+  const terms = toPrefixTsQuery(query.q);
+  if (!terms) return { hits: [], hasMore: false, nextCursor: null };
+
+  let cursor: SearchCursor | undefined;
+  if (query.cursor) {
+    const decoded = decodeSearchCursor(query.cursor);
+    if (!decoded) throw badRequest('Invalid search cursor');
+    cursor = decoded;
+  }
+
+  const { hits, hasMore } = await searchMessages({
+    terms,
+    headlineOptions,
+    userId,
+    conversationId: query.conversationId,
+    cursor,
+    limit: query.limit,
+  });
+
+  const last = hits.at(-1);
+  return {
+    hits: hits.map((hit) => ({ message: toMessage(hit.row, userId), snippet: hit.snippet })),
+    hasMore,
+    nextCursor:
+      hasMore && last
+        ? encodeSearchCursor({ rank: Number(last.rank), seq: BigInt(last.seq) })
+        : null,
+  };
 }
 
 export interface DeleteResult {

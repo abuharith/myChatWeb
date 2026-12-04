@@ -9,6 +9,7 @@ import { useChatStore } from '../../store/chat';
 import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
 import { NewConversationModal } from './NewConversationModal';
+import { SearchPanel } from './SearchPanel';
 
 function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useChatStore.getState>['presence']) {
   const peerId = conversation.peer?.id;
@@ -20,6 +21,7 @@ function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useCha
 
 export function ConversationList() {
   const [modalOpen, setModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const conversations = useChatStore((state) => state.conversations);
   const presence = useChatStore((state) => state.presence);
   const activeId = useChatStore((state) => state.activeId);
@@ -76,23 +78,50 @@ export function ConversationList() {
             <p className="text-inscribed">Channels</p>
             <h2 className="mt-0.5 font-display text-lg tracking-[0.08em] text-bone">Conversations</h2>
           </div>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            aria-label="New conversation"
-            title="New conversation"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60 transition-colors hover:border-[color:var(--titan-gold-500)] hover:text-[color:var(--titan-gold-300)]"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
-              <path
-                d="M12 5v14M5 12h14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search messages"
+              title="Search messages"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60 transition-colors hover:border-[color:var(--titan-gold-500)] hover:text-[color:var(--titan-gold-300)]"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
+                <circle
+                  cx="10.5"
+                  cy="10.5"
+                  r="6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+                <path
+                  d="M15 15l4.5 4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              aria-label="New conversation"
+              title="New conversation"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60 transition-colors hover:border-[color:var(--titan-gold-500)] hover:text-[color:var(--titan-gold-300)]"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
+                <path
+                  d="M12 5v14M5 12h14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* list */}
@@ -214,6 +243,7 @@ export function ConversationList() {
       </div>
 
       <NewConversationModal open={modalOpen} onClose={() => setModalOpen(false)} />
+      <SearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }

@@ -601,3 +601,40 @@ share, (6) history/PiP/polish + `calls:verify`.
 `TURNS` endpoint, and `TURNS` wants a real certificate or a self-signed exception);
 reconnect/grace handling while single-node; and the partial-index guard only holds if
 `end`/timeout always clear `RINGING`/`ACTIVE`.
+
+### Phase 6 — Search (done)
+
+**Shared contract.** `messageSearchQuerySchema` (`q`, `conversationId`, `cursor`,
+`limit`), `MessageSearchHit` / `MessageSearchPage`, and `SEARCH_HIGHLIGHT`
+(U+0001 / U+0002) in `packages/shared`. The endpoint is documented in
+[API.md](API.md).
+
+**Server.** `searchMessages` in `repositories/messages.repo.ts` runs
+`to_tsquery('simple', …)` with lexeme prefixes against the GIN-indexed
+`searchVector`, applying every exclusion in SQL: E2EE ciphertext, deleted for
+everyone, soft-deleted, view-once, disappeared, conversations the caller left or
+never joined, and per-user hides. `ts_headline` runs only on the page's rows and
+marks matches with control characters instead of HTML. Hits are hydrated through
+the normal `messageInclude`, so a hit is the same `MessageDTO` as the timeline.
+Ordering is `voidlink_message_rank()` descending then `seq` descending, and the
+cursor compares the `(rank, seq)` pair, so equal ranks neither skip nor repeat a
+message. The service sanitises input to lexemes (no operator injection), rejects a
+malformed cursor with 400, and returns an empty page when no word survives.
+
+**Client.** `store/search.ts` (epoch-guarded requests, cursor paging, stale answers
+discarded), `components/chat/SearchPanel.tsx` (debounced panel, channel / sender /
+snippet rows with sentinel highlighting, optional “only this chat” filter), and the
+jump path: `useSearchStore.jumpTo` → `useChatStore.focusMessage`, which loads
+`before = seq + 1` when the hit is outside the loaded window, after which
+`MessageList` centres and briefly flashes the row. A superseded jump, or a hit
+deleted between indexing and the click, drops the request rather than leaving a
+dangling focus.
+
+**Verified.** A 10-check SQL proof against the local PostgreSQL (index use, every
+filter, rank order, sentinel snippets, keyset paging); 7 server integration tests
+for the filters, ordering, snippets and the rank+seq cursor; full server suite 8
+files / 59 tests; 13 web store tests plus 4 jsdom tests for the panel and the
+flash; `tsc` clean on shared, server and web. **Not run:** the browser/e2e path
+(LiveKit and browser binaries are still unavailable in this environment), so the
+panel and the highlight have not been seen in a real chat. The remaining Phase 6
+extras (stories, settings, push, admin) are not started.
