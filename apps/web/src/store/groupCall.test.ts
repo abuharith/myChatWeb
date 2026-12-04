@@ -9,7 +9,11 @@ import type { CallTokenDTO } from '@voidlink/shared';
  */
 const { FakeRoom, rooms, connection } = vi.hoisted(() => {
   const rooms: any[] = [];
-  const connection: { failure: Error | null } = { failure: null };
+  const connection: {
+    failure: Error | null;
+    micFailure: Error | null;
+    cameraFailure: Error | null;
+  } = { failure: null, micFailure: null, cameraFailure: null };
 
   class FakeParticipant {
     publications = new Map<string, { videoTrack?: unknown; audioTrack?: unknown }>();
@@ -29,12 +33,15 @@ const { FakeRoom, rooms, connection } = vi.hoisted(() => {
     }
 
     setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
+      if (enabled && connection.micFailure) throw connection.micFailure;
       this.isMicrophoneEnabled = enabled;
       if (enabled) this.publications.set('microphone', { audioTrack: this.microphone });
       return undefined;
     });
 
     setTrackEnabled = vi.fn(async (source: string, enabled: boolean) => {
+      if (enabled && source === 'camera' && connection.cameraFailure)
+        throw connection.cameraFailure;
       if (source === 'camera') {
         this.isCameraEnabled = enabled;
         this.publications.set('camera', enabled ? { videoTrack: this.camera } : {});
@@ -124,6 +131,8 @@ describe('group call store', () => {
     useGroupCallStore.getState().leave();
     rooms.length = 0;
     connection.failure = null;
+    connection.micFailure = null;
+    connection.cameraFailure = null;
   });
 
   it('joins with the server token and publishes the microphone and camera', async () => {
@@ -140,6 +149,22 @@ describe('group call store', () => {
     expect(state.muted).toBe(false);
     expect(state.tiles).toHaveLength(1);
     expect(state.tiles[0]!.isLocal).toBe(true);
+  });
+
+  it('joins muted and camera-off when the devices are refused', async () => {
+    // A denied microphone and a machine without a camera must cost the tracks,
+    // not the seat: the room is joined so the call still carries audio/video in.
+    connection.micFailure = new DOMException('denied', 'NotAllowedError');
+    connection.cameraFailure = new DOMException('missing', 'NotFoundError');
+
+    await useGroupCallStore.getState().join(token, 'VIDEO');
+
+    const state = useGroupCallStore.getState();
+    expect(state.connected).toBe(true);
+    expect(state.muted).toBe(true);
+    expect(state.cameraOn).toBe(false);
+    expect(rooms[0]!.localParticipant.isMicrophoneEnabled).toBe(false);
+    expect(state.error).toBeNull();
   });
 
   it('does not open the camera on an audio call', async () => {

@@ -17,7 +17,12 @@ import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { SlidingWindowLimiter } from '../lib/rate-limiter';
-import { emitCallEnded, emitCallParticipant, rooms } from '../lib/realtime';
+import {
+  emitCallEnded,
+  emitCallParticipant,
+  emitCallPresence,
+  rooms,
+} from '../lib/realtime';
 import * as callService from '../services/call.service';
 import { toUserSummary, userSummarySelect } from '../services/dto';
 import { authenticateSocket } from './auth';
@@ -243,6 +248,8 @@ export function attachSignaling(io: SignalingServer): void {
         }
 
         publish(call, userId);
+        // Accept makes a group call joinable; leave or end can make it not.
+        emitCallPresence(call);
         ack?.({ ok: true, call });
       } catch (error) {
         fail(socket, event, error);
@@ -258,6 +265,17 @@ export function attachSignaling(io: SignalingServer): void {
     socket.on('call:busy', (input, ack) => void handleAction('call:busy', input, ack));
     socket.on('call:end', (input, ack) => void handleAction('call:end', input, ack));
     socket.on('call:leave', (input, ack) => void handleAction('call:leave', input, ack));
+
+    // A tab that just opened missed every transition so far: answer with the
+    // group calls it can join now.
+    socket.on('call:presence:sync', () => {
+      void callService
+        .joinableGroupCalls(userId)
+        .then((calls) => socket.emit('call:presence:snapshot', calls))
+        .catch((error) =>
+          logger.warn('call presence sync failed', { error: String(error) }),
+        );
+    });
 
     socket.on('call:reconnect', async (input) => {
       const parsed = callActionSchema.safeParse(input);

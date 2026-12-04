@@ -352,6 +352,22 @@ export async function activeForConversation(
   return call;
 }
 
+/**
+ * Every group call this account can join right now. The signaling namespace
+ * pushes changes from here so any tab can offer a Join without polling.
+ */
+export async function joinableGroupCalls(userId: string): Promise<CallDTO[]> {
+  const rows = await prisma.call.findMany({
+    where: {
+      scope: 'GROUP',
+      status: 'ACTIVE',
+      participants: { some: { userId } },
+    },
+    include: callInclude,
+  });
+  return rows.map(toCall);
+}
+
 export async function get(userId: string, callId: string): Promise<CallCredentialsDTO> {
   const { call } = await loadCallForUser(callId, userId);
   return { call: toCall(call), turn: turnCredentials(userId) };

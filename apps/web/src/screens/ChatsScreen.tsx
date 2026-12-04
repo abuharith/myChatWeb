@@ -1,6 +1,3 @@
-import { useEffect, useState } from 'react';
-import type { ActiveCallDTO, CallDTO } from '@voidlink/shared';
-import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { useAuthStore } from '../store/auth';
 import { useChatStore } from '../store/chat';
@@ -25,40 +22,16 @@ function ChatHeader() {
   const joinExisting = useCallStore((state) => state.joinExisting);
   const callPhase = useCallStore((state) => state.phase);
   const callNotice = useCallStore((state) => state.notice);
-  const [inProgress, setInProgress] = useState<CallDTO | null>(null);
+  const groupCalls = useCallStore((state) => state.groupCalls);
   const groupConversationId = conversation?.type === 'GROUP' ? conversation.id : null;
 
-  // A running call has no ring left to catch: a tab that was closed during it,
-  // reloaded, or opened on another device has to ask the server what it can
-  // still join. Refetched when the call ends so a later call is not missed, and
-  // slowly while the conversation is open in case this tab missed the ring.
-  useEffect(() => {
-    if (!groupConversationId) {
-      setInProgress(null);
-      return;
-    }
-    let cancelled = false;
-    const load = async () => {
-      if (useCallStore.getState().phase !== 'idle') {
-        if (!cancelled) setInProgress(null);
-        return;
-      }
-      try {
-        const result = await api.get<ActiveCallDTO>(
-          `/v1/conversations/${groupConversationId}/active-call`,
-        );
-        if (!cancelled) setInProgress(result.call);
-      } catch {
-        if (!cancelled) setInProgress(null);
-      }
-    };
-    void load();
-    const timer = setInterval(() => void load(), 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [groupConversationId, callPhase]);
+  // A running call has no ring left to catch: the socket keeps every tab told
+  // which group calls it can still join, so a tab that was closed during it,
+  // reloaded, or opened on another device offers Join without polling.
+  const inProgress =
+    callPhase === 'idle' && groupConversationId
+      ? (groupCalls[groupConversationId] ?? null)
+      : null;
 
   if (!conversation) return null;
 

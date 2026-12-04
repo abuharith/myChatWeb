@@ -77,16 +77,25 @@ it connects `livekit-client` to the room instead of creating an
 (and camera on a video call) and turns the room's participants and tracks into
 tiles, which `GroupCallOverlay` renders as a grid.
 
+A refused microphone or a missing camera does not cost the seat. Tracks are
+published after the room connection, so either can fail on its own: the tab
+joins muted (and camera-off), keeps its tile and can retry the device from the
+overlay's controls.
+
 Hanging up sends `call:leave`, not `call:end`: the server marks only that
 participant `LEFT` and closes the call when nobody live remains. Mute, camera and
 screen share are published as room track state, so LiveKit fans them out rather
 than the app's own signaling.
 
-A running group call can be joined after the ring is over. The conversation header
-asks `GET /v1/conversations/:id/active-call` and shows a Join button when the
-call is `ACTIVE`; `call:accept` re-seats a member whatever an earlier decline or
-leave did. That is how a reloaded tab, a tab that was closed while the call
-started, or a second device gets in. Within one browser profile, a Web Lock
+A running group call can be joined after the ring is over. While a group call is
+`ACTIVE`, the signaling namespace pushes `call:presence` (the call, or `null`
+when it ends) to every member's tabs, and answers `call:presence:sync` with a
+`call:presence:snapshot` for a tab that has just connected. The conversation list
+shows a Join chip from that state and the conversation header offers a Join
+button, so a reloaded tab, a tab closed while the call started, or a second
+device sees the call without opening the conversation and without polling
+`GET /v1/conversations/:id/active-call`. `call:accept` re-seats a member whatever
+an earlier decline or leave did. Within one browser profile, a Web Lock
 (`apps/web/src/lib/callLeader.ts`) lets a single tab own the room: two tabs would
 otherwise join with the same LiveKit identity and the SFU would disconnect the
 first session.

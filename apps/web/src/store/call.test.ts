@@ -38,7 +38,7 @@ function fakeStream() {
 function setup() {
   const emitted: Emitted[] = [];
   const acks = new Map<string, (ack: CallAck) => void>();
-  const handlers = new Map<string, (payload: any) => void>();
+  const handlers = new Map<string, (...args: any[]) => void>();
   const socket = {
     connected: true,
     emit: vi.fn((event: string, payload: unknown, ack?: (ack: CallAck) => void) => {
@@ -313,6 +313,40 @@ describe('call store cancellation during the permission prompt', () => {
     expect(emitted.map((entry) => entry.event)).not.toContain('call:invite');
     expect(stop).toHaveBeenCalledTimes(2);
     expect(useCallStore.getState().phase).toBe('idle');
+  });
+});
+
+describe('group call presence', () => {
+  it('tracks joinable group calls pushed over the socket and clears them', () => {
+    const { emitted, handlers } = setup();
+    // A freshly connected socket asks what is already running rather than guessing.
+    handlers.get('connect')!();
+    expect(emitted.map((entry) => entry.event)).toContain('call:presence:sync');
+
+    const live = {
+      ...fakeCall,
+      status: 'ACTIVE',
+      scope: 'GROUP',
+      transport: 'SFU',
+    } as CallDTO;
+
+    handlers.get('call:presence')!({ conversationId: 'conv-1', call: live });
+    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
+
+    handlers.get('call:presence')!({ conversationId: 'conv-1', call: null });
+    expect(useCallStore.getState().groupCalls).toEqual({});
+
+    handlers.get('call:presence:snapshot')!([live]);
+    expect(Object.keys(useCallStore.getState().groupCalls)).toEqual(['conv-1']);
+
+    // Ending some other call must not hide a call still running elsewhere.
+    useCallStore.setState({ phase: 'ended', call: live });
+    useCallStore.getState().dismiss();
+    expect(useCallStore.getState().groupCalls['conv-1']?.id).toBe('call-1');
+
+    // Signing out, however, drops the previous account's calls.
+    resetCallSession();
+    expect(useCallStore.getState().groupCalls).toEqual({});
   });
 });
 

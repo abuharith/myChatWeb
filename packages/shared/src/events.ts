@@ -242,6 +242,13 @@ export interface CallReactionEvent {
   emoji: string;
 }
 
+/** A group call's joinability, pushed to every member of its conversation. */
+export interface CallPresenceEvent {
+  conversationId: string;
+  /** The running group call a member can still join, or null when none is. */
+  call: CallDTO | null;
+}
+
 export interface CallAck {
   ok: boolean;
   call?: CallDTO;
@@ -259,6 +266,10 @@ export interface SignalingServerEvents {
   'call:quality': (event: CallQualityEvent) => void;
   'call:reaction': (event: CallReactionEvent) => void;
   'call:ended': (event: CallEndedEvent) => void;
+  /** A group call started, became joinable or ended, for the conversation list. */
+  'call:presence': (event: CallPresenceEvent) => void;
+  /** Every group call this account can join right now, answering a sync. */
+  'call:presence:snapshot': (calls: CallDTO[]) => void;
 }
 
 export interface SignalingClientEvents {
@@ -295,6 +306,8 @@ export interface SignalingClientEvents {
     loss: number;
     level: ConnectionQuality;
   }) => void;
+  /** Asks for the joinable group calls this account has, e.g. on connect. */
+  'call:presence:sync': () => void;
 }
 
 /** Inter-server socket data attached after handshake authentication. */

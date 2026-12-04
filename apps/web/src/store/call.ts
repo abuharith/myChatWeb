@@ -8,6 +8,7 @@ import type {
   CallKind,
   CallParticipantDTO,
   CallParticipantUpdate,
+  CallPresenceEvent,
   CallQualityEvent,
   CallScope,
   CallTokenDTO,
@@ -50,6 +51,11 @@ interface CallState {
    * tab that lost it says so instead of the call just vanishing.
    */
   notice: { conversationId: string; text: string } | null;
+  /**
+   * Group calls this account can still join, by conversation id. Pushed over
+   * the socket, so the conversation list works without the chat open.
+   */
+  groupCalls: Record<string, CallDTO>;
   start: (conversationId: string, kind: CallKind, scope?: CallScope) => Promise<void>;
   accept: () => Promise<void>;
   /** Joins a group call that is already running (late join, reload, second device). */
@@ -462,6 +468,24 @@ function onEnded(event: CallEndedEvent): void {
   dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
 }
 
+/** A group call becoming joinable, or ending, for the conversation list. */
+function onCallPresence(event: CallPresenceEvent): void {
+  useCallStore.setState((state) => {
+    const groupCalls = { ...state.groupCalls };
+    if (event.call) groupCalls[event.conversationId] = event.call;
+    else delete groupCalls[event.conversationId];
+    return { groupCalls };
+  });
+}
+
+function onCallPresenceSnapshot(calls: CallDTO[]): void {
+  useCallStore.setState({
+    groupCalls: Object.fromEntries(
+      calls.map((call) => [call.conversationId, call]),
+    ) as Record<string, CallDTO>,
+  });
+}
+
 function onQuality(event: CallQualityEvent): void {
   const call = useCallStore.getState().call;
   if (!call || event.callId !== call.id) return;
@@ -546,6 +570,7 @@ async function acquireMedia(kind: CallKind): Promise<MediaStream> {
 
 export const useCallStore = create<CallState>((set, get) => ({
   ...initialState,
+  groupCalls: {},
 
   start: async (conversationId, kind, scope = 'DIRECT') => {
     const state = get();
@@ -1035,11 +1060,16 @@ export function bindCallSocket(userId: string, nextSocket: SignalingSocket): voi
   nextSocket.on('call:participant', onParticipant);
   nextSocket.on('call:quality', onQuality);
   nextSocket.on('call:ended', onEnded);
+  nextSocket.on('call:presence', onCallPresence);
+  nextSocket.on('call:presence:snapshot', onCallPresenceSnapshot);
   nextSocket.on('rtc:signal', (event) => void handleSignal(event));
   nextSocket.on('connect', () => {
     // Whatever happened while this tab was offline (a miss, or a read from
     // another tab) only exists on the server; reconcile the badge on reconnect.
     void useNotificationStore.getState().load();
+    // The calls already running are older than this connection: ask for them
+    // instead of waiting for a transition that may never come.
+    nextSocket.emit('call:presence:sync');
     const call = useCallStore.getState().call;
     if (call) nextSocket.emit('call:reconnect', { callId: call.id });
   });
@@ -1056,7 +1086,8 @@ export function resetCallSession(): void {
   socket = null;
   localUserId = null;
   useNotificationStore.getState().reset();
-  useCallStore.setState({ ...initialState });
+  // A different account may sign in next; its presence comes from its own sync.
+  useCallStore.setState({ ...initialState, groupCalls: {} });
 }
 
 export { peerName };

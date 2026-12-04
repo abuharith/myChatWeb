@@ -86,6 +86,19 @@ function message(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/**
+ * Publishes one track, reporting whether it worked. A refused microphone or a
+ * missing camera costs that track, not the seat: the room is already joined.
+ */
+async function tryPublish(publish: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await publish();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function toTile(
   participant: LocalParticipant | RemoteParticipant,
   isLocal: boolean,
@@ -171,16 +184,22 @@ export const useGroupCallStore = create<GroupCallState>((set, get) => ({
 
     try {
       await next.connect(credentials.url, credentials.token);
-      await next.localParticipant.setMicrophoneEnabled(true);
-      if (kind === 'VIDEO') {
-        await next.localParticipant.setTrackEnabled(Track.Source.Camera, true);
-      }
+      // Joining muted and camera-off is better than not joining at all: the
+      // controls stay available, so a device can be retried once permitted.
+      const muted = !(await tryPublish(() =>
+        next.localParticipant.setMicrophoneEnabled(true),
+      ));
+      const cameraOn =
+        kind === 'VIDEO' &&
+        (await tryPublish(() =>
+          next.localParticipant.setTrackEnabled(Track.Source.Camera, true),
+        ));
       // A hang-up or an ended call may have torn the room down mid-join.
       if (room !== next) return;
       set({
         connected: true,
-        muted: false,
-        cameraOn: kind === 'VIDEO',
+        muted,
+        cameraOn,
         answeredAtMs: Date.now(),
         tiles: groupTiles(next, Track),
       });

@@ -16,6 +16,7 @@ const {
   activeForConversation,
   create: createCall,
   decline,
+  joinableGroupCalls,
   leave,
   reapInterruptedCalls,
   sweepRingingCalls,
@@ -367,10 +368,16 @@ describe('calls service and routes', () => {
     const joined = await accept(userCId, call.id);
     expect(joined.participants.find((row) => row.userId === userCId)?.state).toBe('JOINED');
 
+    // This is what the socket pushes to every tab, conversation open or not.
+    expect((await joinableGroupCalls(userCId)).map((row) => row.id)).toContain(call.id);
+
     // A running direct call belongs to its two peers and is not joinable.
     const direct = await createCall(userAId, { conversationId: convAB, kind: 'AUDIO' });
     await accept(userBId, direct.id);
     expect(await activeForConversation(userBId, convAB)).toBeNull();
+    expect(
+      (await joinableGroupCalls(userBId)).map((row) => row.conversationId),
+    ).not.toContain(convAB);
 
     await leave(userAId, direct.id);
     await leave(userBId, direct.id);

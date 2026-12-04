@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn';
 import { formatTime, previewOf } from '../../lib/format';
 import { badgeLabel } from '../../lib/unread';
 import { useAuthStore } from '../../store/auth';
+import { useCallStore } from '../../store/call';
 import { useChatStore } from '../../store/chat';
 import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
@@ -25,6 +26,8 @@ export function ConversationList() {
   const select = useChatStore((state) => state.select);
   const loading = useChatStore((state) => state.loadingConversations);
   const online = useChatStore((state) => state.online);
+  const groupCalls = useCallStore((state) => state.groupCalls);
+  const callPhase = useCallStore((state) => state.phase);
 
   const me = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
@@ -125,6 +128,12 @@ export function ConversationList() {
             const last = conversation.lastMessage;
             const isActive = activeId === conversation.id;
             const badge = badgeLabel(conversation.unreadCount);
+            // Joinable from the list itself: a running group call is reported
+            // over the socket, so no conversation has to be open to see it.
+            const liveCall =
+              callPhase === 'idle' && conversation.type === 'GROUP'
+                ? Boolean(groupCalls[conversation.id])
+                : false;
 
             return (
               <button
@@ -165,14 +174,37 @@ export function ConversationList() {
                     <span className="truncate text-xs text-bone/40">
                       {last ? previewOf(last.body, last.type, last.senderId === me?.id) : 'No messages yet'}
                     </span>
-                    {badge ? (
-                      <span
-                        aria-label={`${conversation.unreadCount} unread messages`}
-                        className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--titan-gold-500)] px-1 font-mono text-[0.55rem] font-medium text-[#100a02]"
-                      >
-                        {badge}
-                      </span>
-                    ) : null}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {liveCall ? (
+                        <span
+                          data-testid="call-presence"
+                          role="img"
+                          aria-label="Group call in progress — open to join"
+                          title="A group call is running"
+                          className="flex items-center gap-1 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-1.5 py-0.5 font-mono text-[0.5rem] uppercase tracking-[0.1em] text-[color:var(--gem-emerald)]"
+                        >
+                          <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden>
+                            <path
+                              d="M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          Join
+                        </span>
+                      ) : null}
+                      {badge ? (
+                        <span
+                          aria-label={`${conversation.unreadCount} unread messages`}
+                          className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--titan-gold-500)] px-1 font-mono text-[0.55rem] font-medium text-[#100a02]"
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                 </span>
               </button>

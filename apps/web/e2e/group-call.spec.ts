@@ -151,6 +151,8 @@ test.describe('group calls over LiveKit', () => {
     await expect(ownerTab.getByRole('navigation', { name: 'Primary' })).toBeVisible({
       timeout: 30_000,
     });
+    // The list reports the running call on its own, before it is opened.
+    await expect(ownerTab.getByTestId('call-presence')).toBeVisible({ timeout: 20_000 });
     await ownerTab.getByText(title, { exact: true }).first().click();
     await expect(ownerTab.getByTestId('join-group-call')).toBeVisible({ timeout: 20_000 });
     await ownerTab.getByTestId('join-group-call').click();

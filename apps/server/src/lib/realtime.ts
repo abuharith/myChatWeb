@@ -103,6 +103,20 @@ export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
 }
 
 /**
+ * Whether a call can still be joined, pushed to every member of its
+ * conversation so the list does not have to poll the active-call endpoint.
+ */
+export function emitCallPresence(call: CallDTO) {
+  if (!signalingServer) return;
+  const joinable = call.scope === 'GROUP' && call.status === 'ACTIVE' ? call : null;
+  for (const participant of call.participants) {
+    signalingServer
+      .to(rooms.user(participant.userId))
+      .emit('call:presence', { conversationId: call.conversationId, call: joinable });
+  }
+}
+
+/**
  * Announces a finished call and releases its room. Background jobs (ring sweep,
  * disconnect grace, boot reaper) use this so a client never keeps a dead call.
  */
@@ -112,6 +126,8 @@ export function emitCallEnded(call: CallDTO) {
     reason: call.endReason ?? 'HANGUP',
     durationSeconds: call.durationSeconds,
   });
+  // A call that is over is no longer joinable anywhere in the app.
+  emitCallPresence(call);
   signalingServer?.socketsLeave(rooms.call(call.id));
 }
 
