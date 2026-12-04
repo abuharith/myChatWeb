@@ -21,6 +21,12 @@ export const LIMITS = {
   },
 } as const;
 
+/**
+ * `ts_headline` marks matched terms with these control characters instead of
+ * HTML tags, so a message body can never inject markup into a snippet.
+ */
+export const SEARCH_HIGHLIGHT = { open: '\u0001', close: '\u0002' } as const;
+
 export const SOCKET_NAMESPACES = {
   chat: '/chat',
   presence: '/presence',

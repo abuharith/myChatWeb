@@ -45,6 +45,11 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);
+  const focus = useChatStore((state) => state.focus);
+  const clearFocus = useChatStore((state) => state.clearFocus);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusedId = focus?.conversationId === conversation.id ? focus.messageId : null;
 
   const [lightbox, setLightbox] = useState<
     (LightboxItem & { messageId?: string; attachmentId?: string }) | null
@@ -83,6 +88,27 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [conversation.id]);
+
+  // Search jump: centre the hit once its row exists, then flash it briefly.
+  useEffect(() => {
+    if (!focusedId) return;
+    const row = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-message-id="${focusedId}"]`,
+    );
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    setFlashId(focusedId);
+    clearFocus();
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashId(null), 2400);
+  }, [focusedId, messages.length, clearFocus]);
+
+  useEffect(
+    () => () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    },
+    [],
+  );
 
   let lastDay = '';
 
@@ -127,7 +153,16 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           const error = sendErrors[message.clientId];
 
           return (
-            <div key={message.id} className="group/message">
+            <div
+              key={message.id}
+              data-message-id={message.id}
+              data-focused={flashId === message.id ? 'true' : undefined}
+              className={cn(
+                'group/message transition-shadow duration-500',
+                flashId === message.id &&
+                  'shadow-[0_0_0_1px_rgba(201,162,39,0.55),0_0_18px_rgba(201,162,39,0.12)]',
+              )}
+            >
               {showDay ? (
                 <div className="my-5 flex items-center gap-3">
                   <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />

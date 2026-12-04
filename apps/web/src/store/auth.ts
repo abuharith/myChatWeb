@@ -3,6 +3,7 @@ import type { AuthResponse, AuthUserDTO } from '@voidlink/shared';
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api';
 import { disconnectRealtime } from '../lib/socket';
 import { useChatStore } from './chat';
+import { useSearchStore } from './search';
 
 type AuthStatus = 'booting' | 'anonymous' | 'authenticated';
 
@@ -86,6 +87,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await api.post('/v1/auth/logout').catch(() => {});
     disconnectRealtime();
     useChatStore.getState().reset();
+    useSearchStore.getState().reset();
     setAccessToken(null);
     set({ status: 'anonymous', user: null });
   },

@@ -1,0 +1,113 @@
+# VoidLink — REST API
+
+Contract between the server, the web client and future native clients. Only the
+endpoints that have landed are documented here; §5 of [PLAN.md](PLAN.md) lists the
+full surface.
+
+## Shape of every response
+
+Success is `{ "data": <payload> }`. Failure is:
+
+```json
+{ "error": { "code": "BAD_REQUEST", "message": "…", "details": {} } }
+```
+
+`details` is present for validation failures. Authenticated endpoints expect
+`Authorization: Bearer <accessToken>`; a 401 means the access token is expired or
+missing, and the client rotates it through `POST /v1/auth/refresh` before retrying.
+
+---
+
+## Message search
+
+```
+GET /v1/messages/search
+```
+
+Full-text search over every conversation the caller is currently in, or over one
+conversation. The index is the trigger-maintained `messages.searchVector`
+(`simple` configuration); ranking uses `voidlink_message_rank()`
+(`ts_rank_cd` with field weight A).
+
+### Query parameters
+
+| Name             | Required | Meaning                                                                 |
+| ---------------- | -------- | ----------------------------------------------------------------------- |
+| `q`              | yes      | 2–200 characters. Words are lowercased and matched as prefixes (`mono` finds `monolith`), combined with AND; at most 12 words are used. |
+| `conversationId` | no       | Restricts the search to one conversation the caller is an active member of. |
+| `cursor`         | no       | Opaque value from a previous response's `nextCursor`.                   |
+| `limit`          | no       | 1–60, default 20.                                                       |
+
+### Response
+
+```json
+{
+  "data": {
+    "hits": [
+      {
+        "message": {
+          "id": "cmmsg…",
+          "conversationId": "cmconv…",
+          "seq": "4821",
+          "type": "TEXT",
+          "body": "The monolith answers at dawn",
+          "sender": { "id": "cmuser…", "displayName": "Ashka Vorn" },
+          "createdAt": "2026-12-04T10:00:00.000Z"
+        },
+        "snippet": "The \u0001monolith\u0002 answers at dawn"
+      }
+    ],
+    "hasMore": true,
+    "nextCursor": "0.060792714:4821"
+  }
+}
+```
+
+- `message` is the same `MessageDTO` that `GET /v1/conversations/:id/messages`
+  returns (receipts, attachments and call context included); the example is trimmed.
+- `snippet` is `ts_headline` output. Matches are wrapped in U+0001 (start) and
+  U+0002 (end), never in HTML tags, so a client can highlight them without parsing
+  markup. The client renders the body as text, not as HTML.
+- Ordering is relevance descending, then `seq` descending so equal ranks show the
+  newer message first.
+- Pass `nextCursor` back as `cursor` for the next page. The value is opaque; it is
+  not a message id and its internal format may change. Send it unchanged.
+- `nextCursor` is `null` when `hasMore` is false.
+
+### What is never returned
+
+A hit is omitted when the message is E2EE ciphertext, deleted for everyone,
+soft-deleted, view-once, or past its disappearing-message expiry; when the caller
+has hidden it with delete-for-me; or when the caller is no longer a participant of
+its conversation. The `conversationId` filter cannot widen this: passing a
+conversation the caller is not in returns an empty page.
+
+### Errors
+
+| Status | Code               | When                                                        |
+| ------ | ------------------ | ----------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR` | `q` missing, shorter than 2 or longer than 200; `limit` out of range. |
+| 400    | `BAD_REQUEST`      | `cursor` cannot be decoded (`Invalid search cursor`).       |
+| 401    | `UNAUTHORIZED`     | No valid access token.                                      |
+
+A query that contains no searchable word (for example `..`) is not an error: it
+returns `{ hits: [], hasMore: false, nextCursor: null }`.
+
+### Example
+
+```bash
+curl -s "$API/v1/messages/search?q=monolith&limit=3" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s "$API/v1/messages/search?q=monolith&conversationId=cmconv…" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s "$API/v1/messages/search?q=monolith&cursor=0.060792714%3A4821" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The web client uses it through `useSearchStore` (`apps/web/src/store/search.ts`)
+and `SearchPanel` (`apps/web/src/components/chat/SearchPanel.tsx`). Selecting a hit
+calls `useChatStore.focusMessage`, which loads the page ending on the hit
+(`before = seq + 1`) when it is not already loaded, then scrolls to and flashes
+the row.
