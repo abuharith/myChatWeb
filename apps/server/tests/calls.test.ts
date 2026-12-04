@@ -13,7 +13,6 @@ const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
 const {
   accept,
-  activeForConversation,
   create: createCall,
   decline,
   joinableGroupCalls,
@@ -362,9 +361,7 @@ describe('calls service and routes', () => {
     const declined = await decline(userCId, call.id);
     expect(declined.status).toBe('ACTIVE');
 
-    // C refused the ring, but the room is still open: the conversation reports
-    // it and accept re-seats the member.
-    expect((await activeForConversation(userCId, conversationId))?.id).toBe(call.id);
+    // C refused the ring, but the room is still open: accept re-seats the member.
     const joined = await accept(userCId, call.id);
     expect(joined.participants.find((row) => row.userId === userCId)?.state).toBe('JOINED');
 
@@ -374,7 +371,6 @@ describe('calls service and routes', () => {
     // A running direct call belongs to its two peers and is not joinable.
     const direct = await createCall(userAId, { conversationId: convAB, kind: 'AUDIO' });
     await accept(userBId, direct.id);
-    expect(await activeForConversation(userBId, convAB)).toBeNull();
     expect(
       (await joinableGroupCalls(userBId)).map((row) => row.conversationId),
     ).not.toContain(convAB);

@@ -93,12 +93,11 @@ when it ends) to every member's tabs, and answers `call:presence:sync` with a
 `call:presence:snapshot` for a tab that has just connected. The conversation list
 shows a Join chip from that state and the conversation header offers a Join
 button, so a reloaded tab, a tab closed while the call started, or a second
-device sees the call without opening the conversation and without polling
-`GET /v1/conversations/:id/active-call`. `call:accept` re-seats a member whatever
-an earlier decline or leave did. Within one browser profile, a Web Lock
-(`apps/web/src/lib/callLeader.ts`) lets a single tab own the room: two tabs would
-otherwise join with the same LiveKit identity and the SFU would disconnect the
-first session.
+device sees the call without opening the conversation. `call:accept` re-seats a
+member whatever an earlier decline or leave did. Within one browser profile, a
+Web Lock (`apps/web/src/lib/callLeader.ts`) lets a single tab own the room: two
+tabs would otherwise join with the same LiveKit identity and the SFU would
+disconnect the first session.
 
 The lock covers one browser profile, but a seat belongs to the account: joining
 the same room from another device is allowed, and the SFU hands the identity to

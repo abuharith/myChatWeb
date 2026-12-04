@@ -104,7 +104,7 @@ export async function hasLiveCallSockets(call: CallDTO): Promise<boolean> {
 
 /**
  * Whether a call can still be joined, pushed to every member of its
- * conversation so the list does not have to poll the active-call endpoint.
+ * conversation so the conversation list needs no request of its own.
  */
 export function emitCallPresence(call: CallDTO) {
   if (!signalingServer) return;

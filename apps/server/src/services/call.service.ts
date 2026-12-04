@@ -330,29 +330,6 @@ export async function leave(userId: string, callId: string): Promise<CallDTO> {
 }
 
 /**
- * The group call currently running in a conversation. This is how a tab that
- * was closed during the ring, a reload, or another device finds a call it can
- * still join; a direct call is not joinable this way because its two peers
- * already negotiated a connection.
- */
-export async function activeForConversation(
-  userId: string,
-  conversationId: string,
-): Promise<CallDTO | null> {
-  const conversation = await loadConversation(conversationId);
-  if (!conversation.participants.some((row) => row.userId === userId)) {
-    throw forbidden('You are not part of this conversation');
-  }
-
-  const live = await callsRepo.findLive(conversationId);
-  if (!live) return null;
-  const call = toCall(live);
-  if (call.scope !== 'GROUP' || call.status !== 'ACTIVE') return null;
-  if (!call.participants.some((row) => row.userId === userId)) return null;
-  return call;
-}
-
-/**
  * Every group call this account can join right now. The signaling namespace
  * pushes changes from here so any tab can offer a Join without polling.
  */

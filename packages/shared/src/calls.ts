@@ -67,11 +67,6 @@ export interface CallDTO {
   ringExpiresAt: string | null;
 }
 
-/** `GET /v1/conversations/:id/active-call` — a group call a member can join. */
-export interface ActiveCallDTO {
-  call: CallDTO | null;
-}
-
 /** LiveKit join credentials for group calls. */
 export interface CallTokenDTO {
   callId: string;
