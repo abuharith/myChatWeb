@@ -3,26 +3,34 @@ import { prisma } from '../lib/prisma';
 import type { SearchCursor } from '../lib/search';
 import { messageInclude, type MessageRow } from '../services/dto';
 
+/**
+ * One page of a conversation, always returned oldest-first. `before` pages
+ * backwards, `after` pages forwards, and neither starts from the newest page.
+ * `hasMore` describes the direction that was paged: older or newer messages.
+ */
 export async function pageMessages(
   conversationId: string,
   userId: string,
-  options: { before?: string; limit: number },
+  options: { before?: string; after?: string; limit: number },
 ) {
-  const before = options.before ? BigInt(options.before) : undefined;
-
   const rows = await prisma.message.findMany({
     where: {
       conversationId,
       hides: { none: { userId } },
-      ...(before ? { seq: { lt: before } } : {}),
+      ...(options.after
+        ? { seq: { gt: BigInt(options.after) } }
+        : options.before
+          ? { seq: { lt: BigInt(options.before) } }
+          : {}),
     },
     include: messageInclude,
-    orderBy: { seq: 'desc' },
+    orderBy: { seq: options.after ? 'asc' : 'desc' },
     take: options.limit + 1,
   });
 
   const hasMore = rows.length > options.limit;
-  return { rows: rows.slice(0, options.limit), hasMore };
+  const page = rows.slice(0, options.limit);
+  return { rows: options.after ? page : page.reverse(), hasMore };
 }
 
 export interface SearchMessageOptions {

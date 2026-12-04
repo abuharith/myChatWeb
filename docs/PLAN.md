@@ -625,10 +625,13 @@ malformed cursor with 400, and returns an empty page when no word survives.
 discarded), `components/chat/SearchPanel.tsx` (debounced panel, channel / sender /
 snippet rows with sentinel highlighting, optional “only this chat” filter), and the
 jump path: `useSearchStore.jumpTo` → `useChatStore.focusMessage`, which loads
-`before = seq + 1` when the hit is outside the loaded window, after which
-`MessageList` centres and briefly flashes the row. A superseded jump, or a hit
-deleted between indexing and the click, drops the request rather than leaving a
-dangling focus.
+`before = seq + 1` and merges `after = seq` when the hit is outside the loaded
+window, after which `MessageList` centres and briefly flashes the row. The thread
+stays whole: `GET /v1/conversations/:id/messages` now pages in both directions
+(`before` / `after`, mutually exclusive), and reaching the bottom of a jumped-to
+range keeps fetching forwards until the latest message. A superseded jump, or a
+hit deleted between indexing and the click, drops the request rather than leaving
+a dangling focus.
 
 **Verified.** A 10-check SQL proof against the local PostgreSQL (index use, every
 filter, rank order, sentinel snippets, keyset paging); 7 server integration tests

@@ -103,13 +103,12 @@ export async function announce(conversation: ConversationDTO): Promise<void> {
 export async function messages(
   userId: string,
   conversationId: string,
-  query: { before?: string; limit: number },
+  query: { before?: string; after?: string; limit: number },
 ): Promise<MessagePage> {
   await ensureParticipant(conversationId, userId);
   const { rows, hasMore } = await pageMessages(conversationId, userId, query);
-  const ordered = [...rows].reverse();
   return {
-    messages: ordered.map((row) => toMessage(row, userId)),
+    messages: rows.map((row) => toMessage(row, userId)),
     hasMore,
   };
 }

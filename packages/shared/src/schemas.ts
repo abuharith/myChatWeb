@@ -102,10 +102,18 @@ export const conversationParamsSchema = z.object({
   id: z.string().min(1),
 });
 
-export const messageQuerySchema = z.object({
-  before: z.coerce.string().optional(),
-  limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(LIMITS.pageSizeDefault),
-});
+export const messageQuerySchema = z
+  .object({
+    /** Exclusive sequence cursor: the page of messages older than it. */
+    before: z.coerce.string().regex(/^\d+$/, 'Invalid message cursor').optional(),
+    /** Exclusive sequence cursor: the page of messages newer than it. */
+    after: z.coerce.string().regex(/^\d+$/, 'Invalid message cursor').optional(),
+    limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(LIMITS.pageSizeDefault),
+  })
+  .refine((value) => !(value.before && value.after), {
+    message: 'Use either before or after, not both',
+    path: ['before'],
+  });
 
 /** `GET /v1/messages/search` — full-text search across the caller's chats. */
 export const messageSearchQuerySchema = z.object({

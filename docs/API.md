@@ -18,6 +18,33 @@ missing, and the client rotates it through `POST /v1/auth/refresh` before retryi
 
 ---
 
+## Message timeline
+
+```
+GET /v1/conversations/:id/messages
+```
+
+Pages one conversation, always returning rows oldest-first. The caller must be an
+active participant; hidden messages are omitted.
+
+| Name     | Required | Meaning                                                              |
+| -------- | -------- | -------------------------------------------------------------------- |
+| `before` | no       | Exclusive sequence cursor: the page of messages older than it.       |
+| `after`  | no       | Exclusive sequence cursor: the page of messages newer than it.        |
+| `limit`  | no       | 1–60, default 30.                                                    |
+
+`before` and `after` are mutually exclusive (`400` when both are sent). With
+neither, the newest page is returned. The response is
+`{ messages: MessageDTO[], hasMore: boolean }`; `hasMore` describes the direction
+that was paged, so it means “older messages exist” for `before` and “newer
+messages exist” for `after`.
+
+A client that opens the thread at an older hit asks for the page ending on it
+(`before = seq + 1`) and the page after it (`after = seq`), merges both, then uses
+`after = <newest loaded seq>` to keep paging forwards.
+
+---
+
 ## Message search
 
 ```

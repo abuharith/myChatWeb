@@ -33,7 +33,10 @@ interface ChatState {
   userId: string | null;
   conversations: ConversationDTO[];
   messages: Record<string, MessageDTO[]>;
+  /** More older messages exist above the loaded range. */
   hasMore: Record<string, boolean>;
+  /** More newer messages exist below the loaded range. */
+  hasMoreNewer: Record<string, boolean>;
   loaded: Record<string, boolean>;
   activeId: string | null;
   presence: Record<string, PresenceUpdate>;
@@ -53,6 +56,7 @@ interface ChatState {
   select: (conversationId: string) => void;
   closeActive: () => void;
   loadMessages: (conversationId: string, before?: string) => Promise<void>;
+  loadNewer: (conversationId: string) => Promise<void>;
   focusMessage: (conversationId: string, messageId: string, seq: string) => Promise<void>;
   clearFocus: () => void;
   send: (
@@ -89,6 +93,8 @@ let visibilityHandler: (() => void) | null = null;
 
 /** Only the newest jump may write the thread, so a slow page cannot win. */
 let focusRequest = 0;
+/** Bumped whenever a thread is replaced or reloaded, to drop stale page merges. */
+let threadEpoch = 0;
 
 const queueKey = (userId: string) => `voidlink:queue:${userId}`;
 
@@ -144,8 +150,20 @@ function persistQueue(userId: string | null, queue: QueueItem[]): void {
 function sortMessages(messages: MessageDTO[]): MessageDTO[] {
   return [...messages].sort((a, b) => {
     const delta = Date.parse(a.createdAt) - Date.parse(b.createdAt);
-    return delta !== 0 ? delta : a.id.localeCompare(b.id);
+    if (delta !== 0) return delta;
+    // Same-millisecond sends: the global sequence is the real order.
+    const left = BigInt(a.seq);
+    const right = BigInt(b.seq);
+    if (left !== right) return left < right ? -1 : 1;
+    return a.id.localeCompare(b.id);
   });
+}
+
+/** Pages overlap at their edges by design; later copies replace earlier ones. */
+function mergeMessages(...pages: MessageDTO[][]): MessageDTO[] {
+  const byId = new Map<string, MessageDTO>();
+  for (const page of pages) for (const message of page) byId.set(message.id, message);
+  return sortMessages([...byId.values()]);
 }
 
 function upsert(list: MessageDTO[] | undefined, message: MessageDTO): MessageDTO[] {
@@ -176,6 +194,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: {},
   hasMore: {},
+  hasMoreNewer: {},
   loaded: {},
   activeId: null,
   presence: {},
@@ -199,6 +218,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       conversations: [],
       messages: {},
       hasMore: {},
+      hasMoreNewer: {},
       loaded: {},
       activeId: null,
       presence: {},
@@ -260,6 +280,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       userId: null,
       conversations: [],
       messages: {},
+      hasMore: {},
+      hasMoreNewer: {},
       loaded: {},
       activeId: null,
       presence: {},
@@ -311,26 +333,68 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   loadMessages: async (conversationId, before) => {
+    const epoch = ++threadEpoch;
     set({ loadingMessages: true });
     try {
       const query = before ? `?before=${encodeURIComponent(before)}` : '';
       const page = await api.get<MessagePage>(
         `/v1/conversations/${conversationId}/messages${query}`,
       );
+      if (epoch !== threadEpoch) return;
       set((state) => ({
         messages: {
           ...state.messages,
           [conversationId]: before
-            ? sortMessages([...page.messages, ...(state.messages[conversationId] ?? [])])
+            ? mergeMessages(state.messages[conversationId] ?? [], page.messages)
             : page.messages,
         },
         hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
+        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: false },
         loaded: { ...state.loaded, [conversationId]: true },
         loadingMessages: false,
       }));
       if (!before) get().markRead(conversationId);
     } catch {
+      if (epoch !== threadEpoch) return;
       set({ loadingMessages: false, error: 'Could not load messages' });
+    }
+  },
+
+  loadNewer: async (conversationId) => {
+    if (get().loadingMessages) return;
+    const list = get().messages[conversationId] ?? [];
+    // The highest real sequence is the cursor, not the last row: merges can
+    // arrive out of order, and optimistic rows carry a placeholder seq of 0.
+    const newest = list
+      .filter((message) => !message.id.startsWith('temp-'))
+      .reduce<MessageDTO | null>(
+        (latest, message) =>
+          !latest || BigInt(message.seq) > BigInt(latest.seq) ? message : latest,
+        null,
+      );
+    if (!newest) return;
+
+    const epoch = threadEpoch;
+    set({ loadingMessages: true });
+    try {
+      const page = await api.get<MessagePage>(
+        `/v1/conversations/${conversationId}/messages?after=${encodeURIComponent(newest.seq)}`,
+      );
+      if (epoch !== threadEpoch) return;
+      set((state) => ({
+        messages: {
+          ...state.messages,
+          [conversationId]: mergeMessages(
+            state.messages[conversationId] ?? [],
+            page.messages,
+          ),
+        },
+        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: page.hasMore },
+        loadingMessages: false,
+      }));
+    } catch {
+      if (epoch !== threadEpoch) return;
+      set({ loadingMessages: false, error: 'Could not load newer messages' });
     }
   },
 
@@ -361,17 +425,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
         `/v1/conversations/${conversationId}/messages?before=${encodeURIComponent(before)}`,
       );
       if (request !== focusRequest) return;
-      // There is no forward pagination, so the hit's page replaces the thread
-      // instead of leaving an invisible gap between old and current messages.
-      // A hit can vanish between indexing and the click; then there is no row
-      // to flash, so the pending jump is dropped rather than left hanging.
+
+      // A hit can vanish between indexing and the click; leave the thread as it
+      // was and drop the pending jump rather than flashing nothing.
       const present = page.messages.some((message) => message.id === messageId);
+      if (!present) {
+        set({ loadingMessages: false, focus: null });
+        return;
+      }
+
+      // Merge the page after the hit so newer messages stay reachable; the list
+      // pages further forwards from the bottom.
+      let newer: MessagePage | null = null;
+      try {
+        newer = await api.get<MessagePage>(
+          `/v1/conversations/${conversationId}/messages?after=${encodeURIComponent(seq)}`,
+        );
+      } catch {
+        newer = null;
+      }
+      if (request !== focusRequest) return;
+
+      threadEpoch += 1;
       set((state) => ({
-        messages: { ...state.messages, [conversationId]: page.messages },
+        messages: {
+          ...state.messages,
+          [conversationId]: mergeMessages(page.messages, newer?.messages ?? []),
+        },
         hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
+        // A failed forward page stays retryable instead of hiding the rest.
+        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: newer?.hasMore ?? true },
         loaded: { ...state.loaded, [conversationId]: true },
         loadingMessages: false,
-        focus: present ? state.focus : null,
       }));
     } catch {
       if (request !== focusRequest) return;
