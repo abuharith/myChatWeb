@@ -240,4 +240,106 @@ describe('message list forward loading on scroll', () => {
 
     expect(loadNewer).not.toHaveBeenCalled();
   });
+
+  it('keeps a search hit centred once the jump settles', () => {
+    // jsdom has no layout, so model a ten-row thread whose rows move with the
+    // viewport. Centring writes scrollTop outside the scroll handler; if the
+    // anchor is not re-read there, the next layout pass (after clearing the
+    // focus) restores the pre-jump offset and pulls the hit back out of view.
+    const rowHeight = 100;
+    const clientHeight = 400;
+    const ids = Array.from({ length: 10 }, (_, index) => `m${index + 1}`);
+    const position = (id: string) => ids.indexOf(id) * rowHeight;
+
+    useChatStore.setState({
+      messages: {
+        c1: ids.map((id, index) => message(id, String(index + 1))),
+      },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: true },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+
+    let scrollTop = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => ids.length * rowHeight,
+    });
+    Object.defineProperty(scroller, 'clientHeight', {
+      configurable: true,
+      get: () => clientHeight,
+    });
+    Object.defineProperty(scroller, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 0,
+        bottom: clientHeight,
+        height: clientHeight,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+    });
+
+    const rows = new Map<string, HTMLElement>();
+    for (const id of ids) {
+      const row = scroller.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+      if (!row) throw new Error(`row ${id} missing`);
+      rows.set(id, row);
+      Object.defineProperty(row, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => {
+          const top = position(id) - scrollTop;
+          return {
+            top,
+            bottom: top + rowHeight,
+            height: rowHeight,
+            left: 0,
+            right: 0,
+            width: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        },
+      });
+    }
+
+    (Element.prototype as unknown as {
+      scrollIntoView: (options?: ScrollIntoViewOptions) => void;
+    }).scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions) {
+      const id = (this as HTMLElement).dataset.messageId;
+      if (!id || options?.block !== 'center') return;
+      scrollTop = position(id) + rowHeight / 2 - clientHeight / 2;
+    };
+
+    act(() => {
+      useChatStore.setState({ focus: { conversationId: 'c1', messageId: 'm5' } });
+    });
+
+    const hit = rows.get('m5')!;
+    const rect = hit.getBoundingClientRect();
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.bottom).toBeLessThanOrEqual(clientHeight);
+    expect(rect.top + rect.height / 2).toBe(clientHeight / 2);
+  });
 });
