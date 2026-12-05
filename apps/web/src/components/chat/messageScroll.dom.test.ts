@@ -106,6 +106,25 @@ describe('message list forward loading on scroll', () => {
     expect(loadNewer).toHaveBeenCalledWith('c1');
   });
 
+  it('opens a thread at its newest row', () => {
+    useChatStore.setState({
+      messages: {},
+      hasMoreNewer: { c1: false },
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 0 });
+
+    act(() => {
+      useChatStore.setState({ messages: { c1: [message('m1', '1'), message('m2', '2')] } });
+    });
+
+    expect(scroller.scrollTop).toBe(1200);
+  });
+
   it('does nothing while there is no newer page or the reader is mid-thread', () => {
     const scroller = renderList();
     sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 100 });
