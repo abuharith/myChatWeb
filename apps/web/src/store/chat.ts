@@ -46,6 +46,8 @@ interface ChatState {
   loadingMessages: boolean;
   error: string | null;
   sendErrors: Record<string, string>;
+  /** A forward page that failed; shown inline with a retry next to the thread. */
+  newerErrors: Record<string, string>;
   queue: QueueItem[];
   /** A message to scroll to and flash, set by search jump-to-message. */
   focus: { conversationId: string; messageId: string } | null;
@@ -80,6 +82,13 @@ interface ChatState {
 
 const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const MAX_SEEN_MESSAGES = 5000;
+
+/**
+ * Rows kept in memory per conversation. Forward and backward paging each trim
+ * the opposite edge, so the loaded range is a window that moves with the reader
+ * instead of growing for as long as the thread is scrolled.
+ */
+export const MAX_WINDOW_MESSAGES = 120;
 
 /** Message ids already accounted for, so a replayed socket event cannot double-count. */
 const seenMessageIds = new Set<string>();
@@ -166,6 +175,10 @@ function mergeMessages(...pages: MessageDTO[][]): MessageDTO[] {
   return sortMessages([...byId.values()]);
 }
 
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
+}
+
 function upsert(list: MessageDTO[] | undefined, message: MessageDTO): MessageDTO[] {
   const current = list ?? [];
   return sortMessages([
@@ -204,6 +217,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   loadingMessages: false,
   error: null,
   sendErrors: {},
+  newerErrors: {},
   queue: [],
   focus: null,
 
@@ -224,6 +238,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       presence: {},
       typing: {},
       sendErrors: {},
+      newerErrors: {},
       error: null,
       focus: null,
     });
@@ -289,6 +304,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       online: false,
       queue: [],
       sendErrors: {},
+      newerErrors: {},
       focus: null,
     });
   },
@@ -341,18 +357,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
         `/v1/conversations/${conversationId}/messages${query}`,
       );
       if (epoch !== threadEpoch) return;
-      set((state) => ({
-        messages: {
-          ...state.messages,
-          [conversationId]: before
-            ? mergeMessages(state.messages[conversationId] ?? [], page.messages)
-            : page.messages,
-        },
-        hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
-        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: false },
-        loaded: { ...state.loaded, [conversationId]: true },
-        loadingMessages: false,
-      }));
+      set((state) => {
+        const merged = before
+          ? mergeMessages(state.messages[conversationId] ?? [], page.messages)
+          : page.messages;
+        // Paging backwards keeps a window ending at what was just read; rows
+        // dropped from the newer edge stay reachable through the after cursor.
+        const window =
+          merged.length > MAX_WINDOW_MESSAGES
+            ? merged.slice(0, MAX_WINDOW_MESSAGES)
+            : merged;
+        return {
+          messages: { ...state.messages, [conversationId]: window },
+          hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
+          hasMoreNewer: {
+            ...state.hasMoreNewer,
+            [conversationId]: window.length < merged.length,
+          },
+          // A fresh first page replaces the thread, so an inline forward error
+          // from the previous window no longer applies to what is on screen.
+          newerErrors: before
+            ? state.newerErrors
+            : withoutKey(state.newerErrors, conversationId),
+          loaded: { ...state.loaded, [conversationId]: true },
+          loadingMessages: false,
+        };
+      });
       if (!before) get().markRead(conversationId);
     } catch {
       if (epoch !== threadEpoch) return;
@@ -381,20 +411,35 @@ export const useChatStore = create<ChatState>((set, get) => ({
         `/v1/conversations/${conversationId}/messages?after=${encodeURIComponent(newest.seq)}`,
       );
       if (epoch !== threadEpoch) return;
-      set((state) => ({
-        messages: {
-          ...state.messages,
-          [conversationId]: mergeMessages(
-            state.messages[conversationId] ?? [],
-            page.messages,
-          ),
-        },
-        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: page.hasMore },
-        loadingMessages: false,
-      }));
+      set((state) => {
+        const merged = mergeMessages(state.messages[conversationId] ?? [], page.messages);
+        // Paging forwards keeps the window at the newest edge and drops what the
+        // reader has scrolled past; the backward cursor is the new first row.
+        const window =
+          merged.length > MAX_WINDOW_MESSAGES ? merged.slice(-MAX_WINDOW_MESSAGES) : merged;
+        return {
+          messages: { ...state.messages, [conversationId]: window },
+          hasMore: {
+            ...state.hasMore,
+            [conversationId]:
+              window.length < merged.length || (state.hasMore[conversationId] ?? false),
+          },
+          hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: page.hasMore },
+          newerErrors: withoutKey(state.newerErrors, conversationId),
+          loadingMessages: false,
+        };
+      });
     } catch {
       if (epoch !== threadEpoch) return;
-      set({ loadingMessages: false, error: 'Could not load newer messages' });
+      // Inline, next to the thread: the retry must not depend on a toast that
+      // may already have been dismissed, and the old rows stay untouched.
+      set((state) => ({
+        loadingMessages: false,
+        newerErrors: {
+          ...state.newerErrors,
+          [conversationId]: 'Could not load newer messages',
+        },
+      }));
     }
   },
 
@@ -455,6 +500,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
         // A failed forward page stays retryable instead of hiding the rest.
         hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: newer?.hasMore ?? true },
+        newerErrors: withoutKey(state.newerErrors, conversationId),
         loaded: { ...state.loaded, [conversationId]: true },
         loadingMessages: false,
       }));
@@ -679,29 +725,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!isOwn && !isReading && !alreadySeen) logUnread(conversationId, 'increment');
 
     // One atomic update: messages, preview/order and the badge always agree.
-    set((currentState) => ({
-      messages: {
-        ...currentState.messages,
-        [conversationId]: upsert(currentState.messages[conversationId], message),
-      },
-      conversations: sortConversations(
-        currentState.conversations.map((conversation) =>
-          conversation.id === conversationId
-            ? {
-                ...conversation,
-                lastMessageAt: message.createdAt,
-                lastMessage: {
-                  body: message.body,
-                  type: message.type,
-                  senderId: message.sender?.id ?? null,
-                  createdAt: message.createdAt,
-                },
-                unreadCount: nextCount,
-              }
-            : conversation,
+    set((currentState) => {
+      const merged = upsert(currentState.messages[conversationId], message);
+      // Live traffic fills the bottom of the window, so an overflow drops the
+      // oldest row; that row is now only reachable through the older cursor.
+      const trimmed = merged.length > MAX_WINDOW_MESSAGES;
+      return {
+        messages: {
+          ...currentState.messages,
+          [conversationId]: trimmed ? merged.slice(-MAX_WINDOW_MESSAGES) : merged,
+        },
+        hasMore: trimmed
+          ? { ...currentState.hasMore, [conversationId]: true }
+          : currentState.hasMore,
+        conversations: sortConversations(
+          currentState.conversations.map((conversation) =>
+            conversation.id === conversationId
+              ? {
+                  ...conversation,
+                  lastMessageAt: message.createdAt,
+                  lastMessage: {
+                    body: message.body,
+                    type: message.type,
+                    senderId: message.sender?.id ?? null,
+                    createdAt: message.createdAt,
+                  },
+                  unreadCount: nextCount,
+                }
+              : conversation,
+          ),
         ),
-      ),
-    }));
+      };
+    });
 
     if (isOwn) return;
 

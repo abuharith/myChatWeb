@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MessageDTO, MessagePage } from '@voidlink/shared';
 
@@ -20,7 +21,7 @@ vi.mock('./call', () => ({
   resetCallSession: vi.fn(),
 }));
 
-import { useChatStore } from './chat';
+import { MAX_WINDOW_MESSAGES, useChatStore } from './chat';
 
 function message(id: string, seq: string): MessageDTO {
   return {
@@ -66,6 +67,7 @@ describe('chat store jump-to-message and paging', () => {
       loadingMessages: false,
       error: null,
       sendErrors: {},
+      newerErrors: {},
       queue: [],
       focus: null,
     });
@@ -173,6 +175,97 @@ describe('chat store jump-to-message and paging', () => {
     await useChatStore.getState().loadNewer('c1');
 
     expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages?after=42');
+  });
+
+  it('keeps a failed forward page retryable and reports it inline', async () => {
+    useChatStore.setState({
+      messages: { c1: [message('m1', '42')] },
+      hasMoreNewer: { c1: true },
+    });
+    apiGet.mockRejectedValue(new Error('offline'));
+
+    await useChatStore.getState().loadNewer('c1');
+
+    const state = useChatStore.getState();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['m1']);
+    expect(state.hasMoreNewer.c1).toBe(true);
+    expect(state.newerErrors.c1).toBe('Could not load newer messages');
+    expect(state.error).toBeNull();
+    expect(state.loadingMessages).toBe(false);
+  });
+
+  it('drops the oldest rows from the window when a forward page overflows it', async () => {
+    const rows = Array.from({ length: MAX_WINDOW_MESSAGES }, (_, index) =>
+      message(`m${index + 1}`, String(index + 1)),
+    );
+    useChatStore.setState({ messages: { c1: rows }, hasMoreNewer: { c1: true } });
+    apiGet.mockResolvedValue(
+      page(
+        [121, 122, 123, 124, 125].map((seq) => message(`m${seq}`, String(seq))),
+        false,
+      ),
+    );
+
+    await useChatStore.getState().loadNewer('c1');
+
+    const state = useChatStore.getState();
+    expect(state.messages.c1).toHaveLength(MAX_WINDOW_MESSAGES);
+    expect(state.messages.c1?.[0]?.id).toBe('m6');
+    expect(state.messages.c1?.at(-1)?.id).toBe('m125');
+    // Rows left the window above, so older history is reachable again.
+    expect(state.hasMore.c1).toBe(true);
+    expect(state.hasMoreNewer.c1).toBe(false);
+  });
+
+  it('drops the newest rows when a backward page overflows the window', async () => {
+    const rows = Array.from({ length: MAX_WINDOW_MESSAGES }, (_, index) =>
+      message(`m${index + 1}`, String(index + 1)),
+    );
+    useChatStore.setState({ messages: { c1: rows } });
+    apiGet.mockResolvedValue(
+      page(
+        Array.from({ length: 5 }, (_, index) => message(`m${index}`, String(index))),
+        true,
+      ),
+    );
+
+    await useChatStore.getState().loadMessages('c1', '1');
+
+    const state = useChatStore.getState();
+    expect(state.messages.c1).toHaveLength(MAX_WINDOW_MESSAGES);
+    expect(state.messages.c1?.[0]?.id).toBe('m0');
+    expect(state.messages.c1?.at(-1)?.id).toBe('m119');
+    // The newest rows were dropped, so forward paging can fetch them again.
+    expect(state.hasMoreNewer.c1).toBe(true);
+    expect(state.hasMore.c1).toBe(true);
+  });
+
+  it('clears an inline forward-page error when the thread is loaded fresh', async () => {
+    useChatStore.setState({
+      newerErrors: { c1: 'Could not load newer messages' },
+      hasMoreNewer: { c1: true },
+    });
+    apiGet.mockResolvedValue(page([message('m1', '42')]));
+
+    await useChatStore.getState().loadMessages('c1');
+
+    expect(useChatStore.getState().newerErrors.c1).toBeUndefined();
+  });
+
+  it('reopens older history when a live message pushes the window past its cap', () => {
+    const rows = Array.from({ length: MAX_WINDOW_MESSAGES }, (_, index) =>
+      message(`m${index + 1}`, String(index + 1)),
+    );
+    useChatStore.setState({ messages: { c1: rows }, hasMore: { c1: false } });
+
+    useChatStore.getState().receive(message('m121', '121'));
+
+    const state = useChatStore.getState();
+    expect(state.messages.c1).toHaveLength(MAX_WINDOW_MESSAGES);
+    expect(state.messages.c1?.[0]?.id).toBe('m2');
+    expect(state.messages.c1?.at(-1)?.id).toBe('m121');
+    // The row dropped off the top has to stay pageable.
+    expect(state.hasMore.c1).toBe(true);
   });
 
   it('clears the jump when the user picks a conversation', async () => {
