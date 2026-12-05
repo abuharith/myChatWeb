@@ -81,10 +81,11 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const bottomRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const metrics = useRef<{
+    conversationId: string;
     firstId: string | null;
     lastId: string | null;
     height: number;
-  }>({ firstId: null, lastId: null, height: 0 });
+  }>({ conversationId: conversation.id, firstId: null, lastId: null, height: 0 });
   /** The row at the top of the viewport, and how far down it sits. */
   const anchor = useRef<{ id: string; top: number } | null>(null);
 
@@ -110,7 +111,17 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (!element) return;
     const firstId = messages[0]?.id ?? null;
     const lastId = messages[messages.length - 1]?.id ?? null;
-    const previous = metrics.current;
+    // A new thread starts with no history to anchor to, so the first page must
+    // open at its newest row instead of letting the reader fall in at the top.
+    const previous =
+      metrics.current.conversationId === conversation.id
+        ? metrics.current
+        : { conversationId: conversation.id, firstId: null, lastId: null, height: 0 };
+    if (previous !== metrics.current) {
+      anchor.current = null;
+      pinned.current = true;
+    }
+    const opening = previous.firstId === null && messages.length > 0;
     const previousLastStillShown =
       previous.lastId !== null && messages.some((row) => row.id === previous.lastId);
     // A real append keeps the old last row; a page replacement or a trim at the
@@ -122,7 +133,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       ? element.querySelector<HTMLElement>(`[data-message-id="${anchor.current.id}"]`)
       : null;
 
-    if (appended && pinned.current) {
+    if (opening && !focusedId && !hasMoreNewer) {
+      element.scrollTop = element.scrollHeight;
+    } else if (appended && pinned.current) {
       element.scrollTop = element.scrollHeight;
     } else if (followed && anchor.current && element.getBoundingClientRect().height > 0) {
       const top =
@@ -133,9 +146,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       element.scrollTop += element.scrollHeight - previous.height;
     }
     pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
-    metrics.current = { firstId, lastId, height: element.scrollHeight };
+    metrics.current = {
+      conversationId: conversation.id,
+      firstId,
+      lastId,
+      height: element.scrollHeight,
+    };
     anchor.current = readAnchor(element);
-  }, [messages]);
+  }, [messages, conversation.id, focusedId, hasMoreNewer]);
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -152,11 +170,15 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   // Search jump: centre the hit once its row exists, then flash it briefly.
   useEffect(() => {
     if (!focusedId) return;
-    const row = scrollRef.current?.querySelector<HTMLElement>(
-      `[data-message-id="${focusedId}"]`,
-    );
+    const element = scrollRef.current;
+    if (!element) return;
+    const row = element.querySelector<HTMLElement>(`[data-message-id="${focusedId}"]`);
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
+    // The centring moved the viewport outside the scroll handler. Re-read the
+    // anchor here, or the next layout pass compares against the pre-jump
+    // position and scrolls the hit straight back out of view.
+    anchor.current = readAnchor(element);
     setFlashId(focusedId);
     clearFocus();
     if (flashTimer.current) clearTimeout(flashTimer.current);
