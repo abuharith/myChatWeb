@@ -85,11 +85,26 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     lastId: string | null;
     height: number;
   }>({ firstId: null, lastId: null, height: 0 });
+  /** The row at the top of the viewport, and how far down it sits. */
+  const anchor = useRef<{ id: string; top: number } | null>(null);
 
-  // Keep the reader's place as the window slides. Rows dropped or added at
-  // either edge change the content height, so the offset is corrected by that
-  // delta; a forward page is different because the reader is pinned to the
-  // newest row, and there the offset follows the new bottom.
+  const readAnchor = (element: HTMLDivElement) => {
+    const containerTop = element.getBoundingClientRect().top;
+    for (const row of element.querySelectorAll<HTMLElement>('[data-message-id]')) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom - containerTop > 0 && row.dataset.messageId) {
+        return { id: row.dataset.messageId, top: rect.top - containerTop };
+      }
+    }
+    return null;
+  };
+
+  // Keep the reader's place as the window slides. A full window moves on both
+  // edges at once (a page in, a page out), so the height delta alone does not
+  // say where the rows on screen went: follow the row the reader is looking at
+  // instead, and move the offset by however far it moved. A forward page is
+  // different because the reader is pinned to the newest row, and there the
+  // offset follows the new bottom.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -103,14 +118,23 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     const appended =
       previousLastStillShown && lastId !== null && previous.lastId !== lastId;
     const shifted = previous.firstId !== null && previous.firstId !== firstId;
+    const followed = anchor.current
+      ? element.querySelector<HTMLElement>(`[data-message-id="${anchor.current.id}"]`)
+      : null;
 
     if (appended && pinned.current) {
       element.scrollTop = element.scrollHeight;
+    } else if (followed && anchor.current && element.getBoundingClientRect().height > 0) {
+      const top =
+        followed.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      element.scrollTop += top - anchor.current.top;
     } else if (shifted && element.scrollHeight !== previous.height) {
+      // No layout to measure (jsdom): only the height delta is available.
       element.scrollTop += element.scrollHeight - previous.height;
     }
     pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
     metrics.current = { firstId, lastId, height: element.scrollHeight };
+    anchor.current = readAnchor(element);
   }, [messages]);
 
   useEffect(() => {
@@ -154,6 +178,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     const element = scrollRef.current;
     if (!element) return;
     pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    anchor.current = readAnchor(element);
     if (!hasMoreNewer || loading || newerError) return;
     if (pinned.current) void loadNewer(conversation.id);
   };
@@ -164,6 +189,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     <div
       ref={scrollRef}
       onScroll={handleScroll}
+      // The window corrects the offset itself; the browser's own scroll
+      // anchoring would apply the same delta again and overshoot the bottom.
+      style={{ overflowAnchor: 'none' }}
       className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
       aria-live="polite"
     >
