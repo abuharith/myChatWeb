@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AttachmentDTO, ConversationDTO, MessageDTO } from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
@@ -40,6 +40,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const loading = useChatStore((state) => state.loadingMessages);
   const loadMessages = useChatStore((state) => state.loadMessages);
   const hasMoreNewer = useChatStore((state) => state.hasMoreNewer[conversation.id] ?? false);
+  const newerError = useChatStore((state) => state.newerErrors[conversation.id] ?? null);
   const loadNewer = useChatStore((state) => state.loadNewer);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
@@ -78,6 +79,39 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const metrics = useRef<{
+    firstId: string | null;
+    lastId: string | null;
+    height: number;
+  }>({ firstId: null, lastId: null, height: 0 });
+
+  // Keep the reader's place as the window slides. Rows dropped or added at
+  // either edge change the content height, so the offset is corrected by that
+  // delta; a forward page is different because the reader is pinned to the
+  // newest row, and there the offset follows the new bottom.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const firstId = messages[0]?.id ?? null;
+    const lastId = messages[messages.length - 1]?.id ?? null;
+    const previous = metrics.current;
+    const previousLastStillShown =
+      previous.lastId !== null && messages.some((row) => row.id === previous.lastId);
+    // A real append keeps the old last row; a page replacement or a trim at the
+    // bottom does not, and those must not yank a reader to the bottom.
+    const appended =
+      previousLastStillShown && lastId !== null && previous.lastId !== lastId;
+    const shifted = previous.firstId !== null && previous.firstId !== firstId;
+
+    if (appended && pinned.current) {
+      element.scrollTop = element.scrollHeight;
+    } else if (shifted && element.scrollHeight !== previous.height) {
+      element.scrollTop += element.scrollHeight - previous.height;
+    }
+    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    metrics.current = { firstId, lastId, height: element.scrollHeight };
+  }, [messages]);
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -113,14 +147,15 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   );
 
   // After a jump the thread can be mid-history; reaching the bottom pages
-  // forwards rather than leaving the newer messages unreachable.
+  // forwards rather than leaving the newer messages unreachable. A failed page
+  // waits for the inline retry instead of hammering the endpoint on every
+  // scroll event.
   const handleScroll = () => {
-    if (!hasMoreNewer || loading) return;
     const element = scrollRef.current;
     if (!element) return;
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < 160) {
-      void loadNewer(conversation.id);
-    }
+    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    if (!hasMoreNewer || loading || newerError) return;
+    if (pinned.current) void loadNewer(conversation.id);
   };
 
   let lastDay = '';
@@ -284,15 +319,31 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       </div>
 
       {hasMoreNewer ? (
-        <div className="mt-4 flex justify-center">
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={loading}
-            onClick={() => void loadNewer(conversation.id)}
-          >
-            Load newer messages
-          </Button>
+        <div className="mt-4 flex flex-col items-center gap-1.5">
+          {newerError ? (
+            <>
+              <p role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                {newerError}
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={loading}
+                onClick={() => void loadNewer(conversation.id)}
+              >
+                Retry
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={loading}
+              onClick={() => void loadNewer(conversation.id)}
+            >
+              Load newer messages
+            </Button>
+          )}
         </div>
       ) : null}
 

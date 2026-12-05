@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ConversationDTO, MessageDTO } from '@voidlink/shared';
 
 import { MessageList } from './MessageList';
@@ -54,7 +54,7 @@ function sizeScroller(
   metrics: { scrollHeight: number; clientHeight: number; scrollTop: number },
 ) {
   for (const [key, value] of Object.entries(metrics)) {
-    Object.defineProperty(element, key, { configurable: true, value });
+    Object.defineProperty(element, key, { configurable: true, writable: true, value });
   }
 }
 
@@ -66,6 +66,7 @@ function renderList(hasMoreNewer = true, loadingMessages = false) {
     loaded: { c1: true },
     typing: {},
     sendErrors: {},
+    newerErrors: {},
     loadingMessages,
     focus: null,
   });
@@ -116,6 +117,100 @@ describe('message list forward loading on scroll', () => {
     sizeScroller(exhausted, { scrollHeight: 1200, clientHeight: 500, scrollTop: 700 });
     fireEvent.scroll(exhausted);
     expect(loadNewer).not.toHaveBeenCalled();
+  });
+
+  it('offers an inline retry when a forward page failed', () => {
+    const scroller = renderList();
+    sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 100 });
+
+    act(() => {
+      useChatStore.setState({ newerErrors: { c1: 'Could not load newer messages' } });
+    });
+
+    expect(screen.getByRole('alert').textContent).toBe('Could not load newer messages');
+
+    fireEvent.scroll(scroller);
+    expect(loadNewer).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(loadNewer).toHaveBeenCalledWith('c1');
+  });
+
+  it('keeps the reading position when rows are added above the viewport', () => {
+    useChatStore.setState({
+      messages: { c1: [message('m1', '1'), message('m2', '2'), message('m3', '3')] },
+      hasMoreNewer: { c1: false },
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 300 });
+
+    // Let the list record the starting height before it changes.
+    act(() => {
+      useChatStore.setState((state) => ({ messages: { c1: [...state.messages.c1!] } }));
+    });
+
+    sizeScroller(scroller, { scrollHeight: 1000, clientHeight: 400, scrollTop: 300 });
+    act(() => {
+      useChatStore.setState((state) => ({
+        messages: { c1: [message('m0', '0'), ...state.messages.c1!] },
+      }));
+    });
+
+    expect(scroller.scrollTop).toBe(400);
+  });
+
+  it('stays at the newest row after a forward page', () => {
+    useChatStore.setState({
+      messages: { c1: [message('m1', '1'), message('m2', '2')] },
+      hasMoreNewer: { c1: true },
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 500 });
+
+    act(() => {
+      useChatStore.setState((state) => ({ messages: { c1: [...state.messages.c1!] } }));
+    });
+
+    sizeScroller(scroller, { scrollHeight: 1000, clientHeight: 400, scrollTop: 500 });
+    act(() => {
+      useChatStore.setState((state) => ({
+        messages: { c1: [...state.messages.c1!, message('m3', '3')] },
+      }));
+    });
+
+    expect(scroller.scrollTop).toBe(1000);
+  });
+
+  it('does not snap to the bottom when the window is replaced by a jump page', () => {
+    useChatStore.setState({
+      messages: { c1: [message('m5', '5'), message('m6', '6')] },
+      hasMoreNewer: { c1: true },
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 500 });
+
+    // Let the list record the starting height before the replacement.
+    act(() => {
+      useChatStore.setState((state) => ({ messages: { c1: [...state.messages.c1!] } }));
+    });
+    act(() => {
+      useChatStore.setState({ messages: { c1: [message('m1', '1'), message('m2', '2')] } });
+    });
+
+    // The old last row is gone, so this is a replacement, not an append.
+    expect(scroller.scrollTop).toBe(500);
   });
 
   it('does not stack requests while a page is already loading', () => {
