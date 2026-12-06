@@ -46,7 +46,10 @@ function message(id: string, seq: string): MessageDTO {
   };
 }
 
-const page = (messages: MessageDTO[], hasMore = false): MessagePage => ({ messages, hasMore });
+const page = (messages: MessageDTO[], hasMore = false): MessagePage => ({
+  messages,
+  hasMore,
+});
 
 describe('chat store jump-to-message and paging', () => {
   beforeEach(() => {
@@ -82,7 +85,10 @@ describe('chat store jump-to-message and paging', () => {
     await useChatStore.getState().focusMessage('c1', 'm1', '42');
 
     expect(apiGet).not.toHaveBeenCalled();
-    expect(useChatStore.getState().focus).toEqual({ conversationId: 'c1', messageId: 'm1' });
+    expect(useChatStore.getState().focus).toEqual({
+      conversationId: 'c1',
+      messageId: 'm1',
+    });
     expect(useChatStore.getState().activeId).toBe('c1');
     expect(emit).toHaveBeenCalledWith('conversation:join', { conversationId: 'c1' });
   });
@@ -282,5 +288,67 @@ describe('chat store jump-to-message and paging', () => {
     useChatStore.getState().clearFocus();
 
     expect(useChatStore.getState().focus).toBeNull();
+  });
+
+  it('caps the jump window and keeps the hit inside it', async () => {
+    // A jump merges two pages at once, so it is the one path where the window
+    // could grow past its bound; the hit has to survive the slice.
+    const older = Array.from({ length: 80 }, (_, index) =>
+      message(`o${index}`, String(index + 1)),
+    );
+    const newer = Array.from({ length: 80 }, (_, index) =>
+      message(`n${index}`, String(index + 82)),
+    );
+    apiGet
+      .mockResolvedValueOnce(page([...older, message('hit', '81')], true))
+      .mockResolvedValueOnce(page(newer, true));
+
+    await useChatStore.getState().focusMessage('c1', 'hit', '81');
+
+    const state = useChatStore.getState();
+    const rows = state.messages.c1 ?? [];
+    expect(rows).toHaveLength(MAX_WINDOW_MESSAGES);
+    expect(rows.some((row) => row.id === 'hit')).toBe(true);
+    // Rows were dropped from both edges, and both cursors have to say so.
+    expect(state.hasMore.c1).toBe(true);
+    expect(state.hasMoreNewer.c1).toBe(true);
+    expect(state.focus?.messageId).toBe('hit');
+  });
+
+  it('reloads the newest page when the reader jumps to the latest message', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      message(`old${index}`, String(index + 1)),
+    );
+    useChatStore.setState({
+      messages: { c1: rows },
+      hasMore: { c1: true },
+      hasMoreNewer: { c1: true },
+      focus: { conversationId: 'c1', messageId: 'old0' },
+    });
+    apiGet.mockResolvedValue(page([message('fresh', '500')], false));
+
+    await useChatStore.getState().jumpToLatest('c1');
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages');
+    const state = useChatStore.getState();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['fresh']);
+    expect(state.hasMoreNewer.c1).toBe(false);
+    expect(state.focus).toBeNull();
+  });
+
+  it('reopens a saved reading position instead of the newest row', async () => {
+    useChatStore.getState().savePosition('c1', 'm5', '5');
+    apiGet
+      .mockResolvedValueOnce(page([message('m5', '5')], true))
+      .mockResolvedValueOnce(page([message('m6', '6')], false));
+
+    useChatStore.getState().select('c1');
+
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    // `before` is exclusive, so seq + 1 ends the page on the remembered row.
+    expect(apiGet.mock.calls[0]?.[0]).toBe('/v1/conversations/c1/messages?before=6');
+    const state = useChatStore.getState();
+    expect(state.focus).toEqual({ conversationId: 'c1', messageId: 'm5', silent: true });
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['m5', 'm6']);
   });
 });

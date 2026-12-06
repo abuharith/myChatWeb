@@ -72,14 +72,17 @@ function renderList(hasMoreNewer = true, loadingMessages = false) {
   });
 
   const { container } = render(React.createElement(MessageList, { conversation }));
-  const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+  const scroller = container.querySelector(
+    '[data-testid="message-scroller"]',
+  ) as HTMLElement;
   if (!scroller) throw new Error('message scroller missing');
   return scroller;
 }
 
 describe('message list forward loading on scroll', () => {
   beforeEach(() => {
-    (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = vi.fn();
+    (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView =
+      vi.fn();
     useAuthStore.setState({
       user: {
         id: 'me',
@@ -115,7 +118,9 @@ describe('message list forward loading on scroll', () => {
       focus: null,
     });
     const { container } = render(React.createElement(MessageList, { conversation }));
-    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 0 });
 
     act(() => {
@@ -164,7 +169,9 @@ describe('message list forward loading on scroll', () => {
       focus: null,
     });
     const { container } = render(React.createElement(MessageList, { conversation }));
-    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 300 });
 
     // Let the list record the starting height before it changes.
@@ -191,7 +198,9 @@ describe('message list forward loading on scroll', () => {
       focus: null,
     });
     const { container } = render(React.createElement(MessageList, { conversation }));
-    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 500 });
 
     act(() => {
@@ -217,7 +226,9 @@ describe('message list forward loading on scroll', () => {
       focus: null,
     });
     const { container } = render(React.createElement(MessageList, { conversation }));
-    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     sizeScroller(scroller, { scrollHeight: 900, clientHeight: 400, scrollTop: 500 });
 
     // Let the list record the starting height before the replacement.
@@ -239,6 +250,157 @@ describe('message list forward loading on scroll', () => {
     fireEvent.scroll(scroller);
 
     expect(loadNewer).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reader’s place when a live message trims the row above it', () => {
+    // A full window drops its oldest row so the newest one fits. The rows on
+    // screen move up by that row's height, so the offset has to move with them,
+    // measured from a row that is still there rather than a height guess.
+    const rowHeight = 100;
+    const clientHeight = 300;
+    const layout = {
+      ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
+      // Far enough from the bottom that a live message must not follow it.
+      scrollTop: 100,
+    };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => layout.scrollTop,
+      set: (value: number) => {
+        layout.scrollTop = value;
+      },
+    });
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => layout.ids.length * rowHeight,
+    });
+    Object.defineProperty(scroller, 'clientHeight', {
+      configurable: true,
+      get: () => clientHeight,
+    });
+    Object.defineProperty(scroller, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 0,
+        bottom: clientHeight,
+        height: clientHeight,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+    });
+
+    const patchRows = () => {
+      for (const row of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
+        const id = row.dataset.messageId!;
+        Object.defineProperty(row, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => {
+            const index = layout.ids.indexOf(id);
+            const top = index * rowHeight - layout.scrollTop;
+            return {
+              top,
+              bottom: top + rowHeight,
+              height: rowHeight,
+              left: 0,
+              right: 0,
+              width: 0,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            };
+          },
+        });
+      }
+    };
+    patchRows();
+
+    // m2 sits at the top of the viewport; the reader is anchored to it. (The
+    // opening pass pinned the thread to its bottom, so scroll up first.)
+    layout.scrollTop = 100;
+    fireEvent.scroll(scroller);
+    expect(layout.scrollTop).toBe(100);
+
+    // One live message arrives in a full window: m1 leaves the top and m7 is
+    // appended. The list must move the offset up by that row's height.
+    layout.ids = ['m2', 'm3', 'm4', 'm5', 'm6', 'm7'];
+    act(() => {
+      useChatStore.setState({
+        messages: { c1: layout.ids.map((id, index) => message(id, String(index + 2))) },
+      });
+    });
+    patchRows();
+
+    expect(layout.scrollTop).toBe(0);
+    const m2 = scroller.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+    expect(m2.getBoundingClientRect().top).toBe(0);
+
+    // A second trim takes the anchored row itself. There is no slack above, so
+    // the browser clamps at 0; what matters is that the list never scrolls
+    // the other way and buries the rows the reader was reading.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    layout.ids = ['m3', 'm4', 'm5', 'm6', 'm7', 'm8'];
+    act(() => {
+      useChatStore.setState({
+        messages: { c1: layout.ids.map((id, index) => message(id, String(index + 3))) },
+      });
+    });
+    patchRows();
+    expect(layout.scrollTop).toBeLessThanOrEqual(0);
+
+    // The spacer is only a stand-in for history that was cut away. Loading an
+    // older page back in must replace it, or a blank band stays above the rows
+    // for the rest of the session.
+    expect(scroller.querySelector('[data-testid="top-spacer"]')).not.toBeNull();
+    layout.ids = ['m2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'];
+    act(() => {
+      useChatStore.setState({
+        messages: { c1: layout.ids.map((id, index) => message(id, String(index + 2))) },
+      });
+    });
+    patchRows();
+    expect(scroller.querySelector('[data-testid="top-spacer"]')).toBeNull();
+  });
+
+  it('offers a jump back to the newest row once the reader scrolls away', () => {
+    const scroller = renderList(true);
+    sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 680 });
+
+    // Start pinned, so the list knows which row the reader has already seen.
+    fireEvent.scroll(scroller);
+    sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 100 });
+    fireEvent.scroll(scroller);
+
+    act(() => {
+      useChatStore.setState({
+        messages: { c1: [message('m1', '42'), message('m2', '43')] },
+      });
+    });
+
+    expect(screen.getByRole('button', { name: '1 new message' })).toBeTruthy();
   });
 
   it('keeps a search hit centred once the jump settles', () => {
@@ -266,7 +428,9 @@ describe('message list forward loading on scroll', () => {
     });
 
     const { container } = render(React.createElement(MessageList, { conversation }));
-    const scroller = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     if (!scroller) throw new Error('message scroller missing');
 
     let scrollTop = 0;
@@ -324,9 +488,11 @@ describe('message list forward loading on scroll', () => {
       });
     }
 
-    (Element.prototype as unknown as {
-      scrollIntoView: (options?: ScrollIntoViewOptions) => void;
-    }).scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions) {
+    (
+      Element.prototype as unknown as {
+        scrollIntoView: (options?: ScrollIntoViewOptions) => void;
+      }
+    ).scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions) {
       const id = (this as HTMLElement).dataset.messageId;
       if (!id || options?.block !== 'center') return;
       scrollTop = position(id) + rowHeight / 2 - clientHeight / 2;

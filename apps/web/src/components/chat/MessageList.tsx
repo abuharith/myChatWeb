@@ -39,9 +39,13 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const hasMore = useChatStore((state) => state.hasMore[conversation.id] ?? false);
   const loading = useChatStore((state) => state.loadingMessages);
   const loadMessages = useChatStore((state) => state.loadMessages);
-  const hasMoreNewer = useChatStore((state) => state.hasMoreNewer[conversation.id] ?? false);
+  const hasMoreNewer = useChatStore(
+    (state) => state.hasMoreNewer[conversation.id] ?? false,
+  );
   const newerError = useChatStore((state) => state.newerErrors[conversation.id] ?? null);
   const loadNewer = useChatStore((state) => state.loadNewer);
+  const jumpToLatest = useChatStore((state) => state.jumpToLatest);
+  const savePosition = useChatStore((state) => state.savePosition);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
   const typing = useChatStore((state) => state.typing[conversation.id] ?? []);
@@ -51,6 +55,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
   const [flashId, setFlashId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  /**
+   * Blank height above the oldest loaded row. When a live message trims a row
+   * above a reader who is already at the top of the scroller, there is no
+   * scroll offset left to give back, so the rows are held still from above.
+   */
+  const [topSpacer, setTopSpacer] = useState(0);
+  const wasLoading = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusedId = focus?.conversationId === conversation.id ? focus.messageId : null;
 
@@ -86,18 +98,33 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     lastId: string | null;
     height: number;
   }>({ conversationId: conversation.id, firstId: null, lastId: null, height: 0 });
-  /** The row at the top of the viewport, and how far down it sits. */
-  const anchor = useRef<{ id: string; top: number } | null>(null);
+  /**
+   * The rows on screen and how far down each sits. A single row is not enough:
+   * a full window drops its oldest row when a live message arrives, and if that
+   * row is the one the reader was anchored to, the next visible row has to take
+   * over instead of the list falling back to a height guess.
+   */
+  const anchor = useRef<{ id: string; top: number }[] | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const [unseen, setUnseen] = useState(0);
+  const lastSeen = useRef<string | null>(null);
+  const forceBottom = useRef(false);
+  const olderButton = useRef<HTMLButtonElement>(null);
+  const olderFocus = useRef(false);
+  const savedAt = useRef(0);
 
   const readAnchor = (element: HTMLDivElement) => {
-    const containerTop = element.getBoundingClientRect().top;
+    const viewport = element.getBoundingClientRect();
+    const rows: { id: string; top: number }[] = [];
     for (const row of element.querySelectorAll<HTMLElement>('[data-message-id]')) {
       const rect = row.getBoundingClientRect();
-      if (rect.bottom - containerTop > 0 && row.dataset.messageId) {
-        return { id: row.dataset.messageId, top: rect.top - containerTop };
-      }
+      if (rect.bottom - viewport.top <= 0) continue;
+      if (viewport.height > 0 && rect.top - viewport.top >= viewport.height) break;
+      if (!row.dataset.messageId) continue;
+      rows.push({ id: row.dataset.messageId, top: rect.top - viewport.top });
+      if (rows.length >= 12) break;
     }
-    return null;
+    return rows.length > 0 ? rows : null;
   };
 
   // Keep the reader's place as the window slides. A full window moves on both
@@ -129,23 +156,76 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     const appended =
       previousLastStillShown && lastId !== null && previous.lastId !== lastId;
     const shifted = previous.firstId !== null && previous.firstId !== firstId;
-    const followed = anchor.current
-      ? element.querySelector<HTMLElement>(`[data-message-id="${anchor.current.id}"]`)
-      : null;
+    // Rows arrived above the window (an older page) rather than leaving it (a trim).
+    const prepended =
+      shifted &&
+      previous.firstId !== null &&
+      messages.some((row) => row.id === previous.firstId);
+    // The first remembered row still in the DOM: normally the row at the top of
+    // the viewport, or the next one down when a live message trimmed it away.
+    const followed = (anchor.current ?? [])
+      .map((entry) => ({
+        entry,
+        element: element.querySelector<HTMLElement>(`[data-message-id="${entry.id}"]`),
+      }))
+      .find((candidate) => candidate.element);
 
-    if (opening && !focusedId && !hasMoreNewer) {
+    if (forceBottom.current) {
+      if (topSpacer > 0) setTopSpacer(0);
+      element.scrollTop = element.scrollHeight;
+      forceBottom.current = false;
+    } else if (opening && !focusedId && !hasMoreNewer) {
+      if (topSpacer > 0) setTopSpacer(0);
       element.scrollTop = element.scrollHeight;
     } else if (appended && pinned.current) {
       element.scrollTop = element.scrollHeight;
-    } else if (followed && anchor.current && element.getBoundingClientRect().height > 0) {
+    } else if (followed?.element && element.getBoundingClientRect().height > 0) {
       const top =
-        followed.getBoundingClientRect().top - element.getBoundingClientRect().top;
-      element.scrollTop += top - anchor.current.top;
+        followed.element.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      if (prepended && topSpacer > 0) {
+        // Older rows replace the spacer, so the row under the reader must be
+        // corrected against where it will sit once the spacer is gone.
+        const delta = top - topSpacer - followed.entry.top;
+        element.scrollTop = Math.max(0, element.scrollTop + delta);
+        setTopSpacer(0);
+        pinned.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+        metrics.current = {
+          conversationId: conversation.id,
+          firstId,
+          lastId,
+          height: element.scrollHeight,
+        };
+        anchor.current = null;
+        return;
+      }
+      const delta = top - followed.entry.top;
+      if (delta < 0 && element.scrollTop + delta < 0) {
+        // Rows above the reader were trimmed and the scroller is already at its
+        // top: give the missing height to a spacer so what is on screen holds.
+        const deficit = -(element.scrollTop + delta);
+        element.scrollTop = 0;
+        setTopSpacer((height) => height + deficit);
+        anchor.current = null;
+        // The spacer is a second commit; without these the next pass compares
+        // against the pre-trim rows and scrolls by the height difference.
+        pinned.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+        metrics.current = {
+          conversationId: conversation.id,
+          firstId,
+          lastId,
+          height: element.scrollHeight,
+        };
+        return;
+      }
+      element.scrollTop += delta;
     } else if (shifted && element.scrollHeight !== previous.height) {
       // No layout to measure (jsdom): only the height delta is available.
       element.scrollTop += element.scrollHeight - previous.height;
     }
     pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    setAtBottom((previous) => (previous === pinned.current ? previous : pinned.current));
     metrics.current = {
       conversationId: conversation.id,
       firstId,
@@ -153,7 +233,44 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       height: element.scrollHeight,
     };
     anchor.current = readAnchor(element);
-  }, [messages, conversation.id, focusedId, hasMoreNewer]);
+  }, [messages, conversation.id, focusedId, hasMoreNewer, topSpacer]);
+
+  // A live message while the reader is scrolled away is announced by the jump
+  // pill, not by yanking the viewport; count what arrived since they left.
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last) return;
+    if (pinned.current) {
+      lastSeen.current = last.id;
+      setUnseen(0);
+      return;
+    }
+    const index = lastSeen.current
+      ? messages.findIndex((message) => message.id === lastSeen.current)
+      : -1;
+    setUnseen(index >= 0 ? messages.length - index - 1 : 0);
+  }, [messages]);
+
+  // What the status line says after a page lands; the scroller itself no longer
+  // carries aria-live, so a page does not re-announce every loaded row.
+  useEffect(() => {
+    if (loading) {
+      wasLoading.current = true;
+      return;
+    }
+    if (!wasLoading.current) return;
+    wasLoading.current = false;
+    setAnnouncement(`${messages.length} messages in this thread`);
+  }, [loading, messages.length]);
+
+  // The load-earlier button is disabled while a page is in flight and unmounts
+  // when history runs out; either way focus would drop to the page, so hand it
+  // to the scroller and keep keyboard paging usable.
+  useEffect(() => {
+    if (loading || !olderFocus.current) return;
+    olderFocus.current = false;
+    if (document.activeElement === document.body) scrollRef.current?.focus();
+  }, [hasMore, loading]);
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -168,22 +285,26 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   }, [conversation.id]);
 
   // Search jump: centre the hit once its row exists, then flash it briefly.
+  // A silent focus is a restored reading position instead, so it centres
+  // without the flash the reader never asked for.
   useEffect(() => {
     if (!focusedId) return;
     const element = scrollRef.current;
     if (!element) return;
     const row = element.querySelector<HTMLElement>(`[data-message-id="${focusedId}"]`);
     if (!row) return;
+    const silent = focus?.conversationId === conversation.id && focus.silent;
     row.scrollIntoView({ block: 'center' });
     // The centring moved the viewport outside the scroll handler. Re-read the
     // anchor here, or the next layout pass compares against the pre-jump
     // position and scrolls the hit straight back out of view.
     anchor.current = readAnchor(element);
-    setFlashId(focusedId);
     clearFocus();
+    if (silent) return;
+    setFlashId(focusedId);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlashId(null), 2400);
-  }, [focusedId, messages.length, clearFocus]);
+  }, [focusedId, messages.length, clearFocus, focus, conversation.id]);
 
   useEffect(
     () => () => {
@@ -199,241 +320,329 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
-    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    const pinnedNow = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    pinned.current = pinnedNow;
+    setAtBottom((previous) => (previous === pinnedNow ? previous : pinnedNow));
     anchor.current = readAnchor(element);
+
+    // Remember where the reader is, a few times a second rather than every
+    // scroll event; reopening the app lands back on this row.
+    const top = anchor.current?.[0];
+    const now = Date.now();
+    if (top && now - savedAt.current > 400) {
+      savedAt.current = now;
+      const message = messages.find((item) => item.id === top.id);
+      if (message) savePosition(conversation.id, message.id, message.seq);
+    }
+
     if (!hasMoreNewer || loading || newerError) return;
-    if (pinned.current) void loadNewer(conversation.id);
+    if (pinnedNow) void loadNewer(conversation.id);
   };
+
+  const jumpToNewest = () => {
+    setUnseen(0);
+    setTopSpacer(0);
+    if (hasMoreNewer) {
+      // Mid-history: the newest rows are not loaded, so a reload is the honest
+      // way back; the layout pass then pins the new bottom.
+      forceBottom.current = true;
+      void jumpToLatest(conversation.id);
+      return;
+    }
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  };
+
+  const showJump = !atBottom && (unseen > 0 || hasMoreNewer);
+  const jumpLabel =
+    unseen > 0 ? `${unseen} new message${unseen === 1 ? '' : 's'}` : 'Jump to latest';
 
   let lastDay = '';
 
   return (
-    <div
-      ref={scrollRef}
-      onScroll={handleScroll}
-      // The window corrects the offset itself; the browser's own scroll
-      // anchoring would apply the same delta again and overshoot the bottom.
-      style={{ overflowAnchor: 'none' }}
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
-      aria-live="polite"
-    >
-      {hasMore ? (
-        <div className="mb-4 flex justify-center">
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={loading}
-            onClick={() => void loadMessages(conversation.id, messages[0]?.seq)}
-          >
-            Load earlier messages
-          </Button>
-        </div>
-      ) : null}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        // The window corrects the offset itself; the browser's own scroll
+        // anchoring would apply the same delta again and overshoot the bottom.
+        style={{ overflowAnchor: 'none' }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
+        data-testid="message-scroller"
+        tabIndex={-1}
+      >
+        {topSpacer > 0 ? (
+          <div aria-hidden data-testid="top-spacer" style={{ height: topSpacer }} />
+        ) : null}
 
-      {messages.length === 0 && !loading ? (
-        <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
-          <GemIcon gem="azure" size={38} socket />
-          <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
-            The channel is silent
-          </p>
-          <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
-            Send the first ember. Messages travel instantly and record their delivery state.
-          </p>
-        </div>
-      ) : null}
-
-      <div className="space-y-2.5">
-        {messages.map((message) => {
-          const day = formatDay(message.createdAt);
-          const showDay = day !== lastDay;
-          lastDay = day;
-
-          const mine = message.sender?.id === me?.id;
-          const error = sendErrors[message.clientId];
-
-          return (
-            <div
-              key={message.id}
-              data-message-id={message.id}
-              data-focused={flashId === message.id ? 'true' : undefined}
-              className={cn(
-                'group/message transition-shadow duration-500',
-                flashId === message.id &&
-                  'shadow-[0_0_0_1px_rgba(201,162,39,0.55),0_0_18px_rgba(201,162,39,0.12)]',
-              )}
+        {hasMore ? (
+          <div className="mb-4 flex justify-center">
+            <Button
+              ref={olderButton}
+              size="sm"
+              variant="ghost"
+              loading={loading}
+              onFocus={() => {
+                olderFocus.current = true;
+              }}
+              onClick={() => void loadMessages(conversation.id, messages[0]?.seq)}
             >
-              {showDay ? (
-                <div className="my-5 flex items-center gap-3">
-                  <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />
-                  <span className="font-mono text-[0.6rem] uppercase tracking-[0.16em] text-bone/30">
-                    {day}
-                  </span>
-                  <span className="h-px flex-1 bg-[linear-gradient(90deg,rgba(201,162,39,0.18),transparent)]" />
-                </div>
-              ) : null}
+              Load earlier messages
+            </Button>
+          </div>
+        ) : null}
 
-              <Bubble
-                mine={mine}
-                author={
-                  !mine && conversation.type === 'GROUP'
-                    ? (message.sender?.displayName ?? 'Unknown')
-                    : undefined
-                }
-                time={formatTime(message.createdAt)}
-                status={deliveryOf(message)}
-              >
-                {message.deletedForEveryone ? (
-                  <span className="italic text-bone/45">This message was deleted</span>
-                ) : message.type === 'CALL' ? (
-                  <span className="flex items-center gap-2 text-bone/80">
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      aria-hidden
-                    >
-                      <path
-                        d="M6.5 3.5 9 4l1 4-2 1.5c.8 2.2 2.3 3.7 4.5 4.5L14 12l4 1 .5 2.5c.1.7-.4 1.5-1.2 1.5C9.9 17.9 4.1 12.1 3 7.2c-.1-.8.7-1.3 1.5-1.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    {message.call ? callLabel(message.call) : 'Call'}
-                  </span>
-                ) : (
-                  <>
-                    <MediaMessage
-                      message={message}
-                      onOpen={(url, kind, attachmentId) =>
-                        setLightbox({ url, kind, viewOnce: false, attachmentId })
-                      }
-                      onViewOnce={(attachment) => void openViewOnce(message, attachment)}
-                    />
-                    {message.body ? (
-                      <span className={cn('block', message.attachments.length > 0 && 'mt-1.5')}>
-                        {message.body}
-                      </span>
-                    ) : null}
-                  </>
+        {messages.length === 0 && !loading ? (
+          <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
+            <GemIcon gem="azure" size={38} socket />
+            <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
+              The channel is silent
+            </p>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
+              Send the first ember. Messages travel instantly and record their delivery
+              state.
+            </p>
+          </div>
+        ) : null}
+
+        <div className="space-y-2.5">
+          {messages.map((message) => {
+            const day = formatDay(message.createdAt);
+            const showDay = day !== lastDay;
+            lastDay = day;
+
+            const mine = message.sender?.id === me?.id;
+            const error = sendErrors[message.clientId];
+
+            return (
+              <div
+                key={message.id}
+                data-message-id={message.id}
+                data-focused={flashId === message.id ? 'true' : undefined}
+                className={cn(
+                  'group/message transition-shadow duration-500',
+                  flashId === message.id &&
+                    'shadow-[0_0_0_1px_rgba(201,162,39,0.55),0_0_18px_rgba(201,162,39,0.12)]',
                 )}
-              </Bubble>
+              >
+                {showDay ? (
+                  <div className="my-5 flex items-center gap-3">
+                    <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />
+                    <span className="font-mono text-[0.6rem] uppercase tracking-[0.16em] text-bone/30">
+                      {day}
+                    </span>
+                    <span className="h-px flex-1 bg-[linear-gradient(90deg,rgba(201,162,39,0.18),transparent)]" />
+                  </div>
+                ) : null}
 
-              {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
-                <div
-                  className={cn(
-                    'mt-1 flex gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100',
-                    mine ? 'justify-end' : 'justify-start',
-                  )}
+                <Bubble
+                  mine={mine}
+                  author={
+                    !mine && conversation.type === 'GROUP'
+                      ? (message.sender?.displayName ?? 'Unknown')
+                      : undefined
+                  }
+                  time={formatTime(message.createdAt)}
+                  status={deliveryOf(message)}
                 >
-                  <button
-                    type="button"
-                    onClick={() => void removeMessage(message.id, 'me')}
-                    className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--ember)]"
+                  {message.deletedForEveryone ? (
+                    <span className="italic text-bone/45">This message was deleted</span>
+                  ) : message.type === 'CALL' ? (
+                    <span className="flex items-center gap-2 text-bone/80">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        aria-hidden
+                      >
+                        <path
+                          d="M6.5 3.5 9 4l1 4-2 1.5c.8 2.2 2.3 3.7 4.5 4.5L14 12l4 1 .5 2.5c.1.7-.4 1.5-1.2 1.5C9.9 17.9 4.1 12.1 3 7.2c-.1-.8.7-1.3 1.5-1.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      {message.call ? callLabel(message.call) : 'Call'}
+                    </span>
+                  ) : (
+                    <>
+                      <MediaMessage
+                        message={message}
+                        onOpen={(url, kind, attachmentId) =>
+                          setLightbox({ url, kind, viewOnce: false, attachmentId })
+                        }
+                        onViewOnce={(attachment) => void openViewOnce(message, attachment)}
+                      />
+                      {message.body ? (
+                        <span
+                          className={cn(
+                            'block',
+                            message.attachments.length > 0 && 'mt-1.5',
+                          )}
+                        >
+                          {message.body}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </Bubble>
+
+                {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
+                  <div
+                    className={cn(
+                      'mt-1 flex gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100',
+                      mine ? 'justify-end' : 'justify-start',
+                    )}
                   >
-                    Delete for me
-                  </button>
-                  {mine ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('Delete this message for everyone? This cannot be undone.')) {
-                          void removeMessage(message.id, 'everyone');
-                        }
-                      }}
+                      onClick={() => void removeMessage(message.id, 'me')}
                       className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--ember)]"
                     >
-                      Delete for everyone
+                      Delete for me
                     </button>
-                  ) : null}
-                </div>
-              ) : null}
+                    {mine ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              'Delete this message for everyone? This cannot be undone.',
+                            )
+                          ) {
+                            void removeMessage(message.id, 'everyone');
+                          }
+                        }}
+                        className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--ember)]"
+                      >
+                        Delete for everyone
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
 
-              {error ? (
-                <div className={cn('mt-1 flex items-center gap-2', mine ? 'justify-end' : 'justify-start')}>
-                  <span className="text-[0.65rem] text-[color:var(--ember)]">{error}</span>
-                  <button
-                    type="button"
-                    onClick={() => retry(message.clientId)}
-                    className="text-[0.65rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+                {error ? (
+                  <div
+                    className={cn(
+                      'mt-1 flex items-center gap-2',
+                      mine ? 'justify-end' : 'justify-start',
+                    )}
                   >
-                    Retry
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+                    <span className="text-[0.65rem] text-[color:var(--ember)]">
+                      {error}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => retry(message.clientId)}
+                      className="text-[0.65rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
 
-      {hasMoreNewer ? (
-        <div className="mt-4 flex flex-col items-center gap-1.5">
-          {newerError ? (
-            <>
-              <p role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
-                {newerError}
-              </p>
+        {hasMoreNewer ? (
+          <div className="mt-4 flex flex-col items-center gap-1.5">
+            {newerError ? (
+              <>
+                <p role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                  {newerError}
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={loading}
+                  onClick={() => void loadNewer(conversation.id)}
+                >
+                  Retry
+                </Button>
+              </>
+            ) : (
               <Button
                 size="sm"
                 variant="ghost"
                 loading={loading}
                 onClick={() => void loadNewer(conversation.id)}
               >
-                Retry
+                Load newer messages
               </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={loading}
-              onClick={() => void loadNewer(conversation.id)}
-            >
-              Load newer messages
-            </Button>
-          )}
-        </div>
-      ) : null}
+            )}
+          </div>
+        ) : null}
 
-      {typing.length > 0 ? (
-        <div className="mt-4 flex items-center gap-2 px-1">
-          <span className="flex items-end gap-1">
-            {[0, 1, 2].map((ember) => (
-              <span
-                key={ember}
-                className="h-1 w-1 animate-ember-rise rounded-full bg-[color:var(--ember)]"
-                style={{ animationDelay: `${ember * 160}ms` }}
+        {typing.length > 0 ? (
+          <div className="mt-4 flex items-center gap-2 px-1">
+            <span className="flex items-end gap-1">
+              {[0, 1, 2].map((ember) => (
+                <span
+                  key={ember}
+                  className="h-1 w-1 animate-ember-rise rounded-full bg-[color:var(--ember)]"
+                  style={{ animationDelay: `${ember * 160}ms` }}
+                />
+              ))}
+            </span>
+            <span className="text-[0.65rem] text-bone/40">
+              {typing.map((entry) => entry.displayName).join(', ')}{' '}
+              {typing.length === 1 ? 'is' : 'are'} typing…
+            </span>
+          </div>
+        ) : null}
+
+        <div ref={bottomRef} />
+
+        {mediaError ? (
+          <div className="sticky bottom-2 mt-3 flex justify-center">
+            <p className="border border-[color:rgba(255,107,61,0.4)] bg-[rgba(20,8,10,0.9)] px-3 py-1.5 text-[0.65rem] text-[color:var(--ember)]">
+              {mediaError}
+            </p>
+          </div>
+        ) : null}
+
+        <Lightbox
+          item={lightbox}
+          onClose={() => setLightbox(null)}
+          onBurn={() => {
+            if (lightbox?.messageId && lightbox.attachmentId) {
+              burnAttachment(lightbox.messageId, lightbox.attachmentId);
+            }
+          }}
+        />
+      </div>
+
+      {showJump ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
+          <button
+            type="button"
+            onClick={jumpToNewest}
+            className="pointer-events-auto flex items-center gap-2 border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.94)] px-3.5 py-2 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] shadow-glow-gold"
+          >
+            {jumpLabel}
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden>
+              <path
+                d="M12 5v14M6 13l6 6 6-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
-            ))}
-          </span>
-          <span className="text-[0.65rem] text-bone/40">
-            {typing.map((entry) => entry.displayName).join(', ')}{' '}
-            {typing.length === 1 ? 'is' : 'are'} typing…
-          </span>
+            </svg>
+          </button>
         </div>
       ) : null}
 
-      <div ref={bottomRef} />
-
-      {mediaError ? (
-        <div className="sticky bottom-2 mt-3 flex justify-center">
-          <p className="border border-[color:rgba(255,107,61,0.4)] bg-[rgba(20,8,10,0.9)] px-3 py-1.5 text-[0.65rem] text-[color:var(--ember)]">
-            {mediaError}
-          </p>
-        </div>
-      ) : null}
-
-      <Lightbox
-        item={lightbox}
-        onClose={() => setLightbox(null)}
-        onBurn={() => {
-          if (lightbox?.messageId && lightbox.attachmentId) {
-            burnAttachment(lightbox.messageId, lightbox.attachmentId);
-          }
-        }}
-      />
+      {/* The flash and the jump pill already say what happened visually; this
+          status line is the only thing a screen reader announces, instead of
+          the whole scrollport re-reading a hundred rows on every page. */}
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
     </div>
   );
 }
