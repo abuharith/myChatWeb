@@ -19,6 +19,16 @@ process.env.DATABASE_URL ??= 'postgresql://voidlink:voidlink@127.0.0.1:55432/voi
 export const PASSWORD = 'voidlink-e2e-pass';
 export const prisma = new PrismaClient();
 
+/**
+ * The Argon2id digest of PASSWORD, with the same cost the server uses.
+ *
+ * Accounts can therefore be created straight in the database. Registering over
+ * HTTP is per-IP rate-limited (ten a minute), so a suite that registers two
+ * accounts per test cannot be rerun without waiting for the window to pass.
+ */
+const PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$RhKYPKdWqwWQZg60tHDbvA$n3f5Wc39xUEfG/A5Agkw+w/tcgfPnWlzqK6zU7nubKY';
+
 export interface TestUser {
   id: string;
   username: string;
@@ -46,6 +56,81 @@ export async function register(
     data: { user: { id: string }; accessToken: string };
   };
   return { id: body.data.user.id, username, displayName, token: body.data.accessToken };
+}
+
+/**
+ * An account written straight into the database, then signed in through the
+ * real login route (unlimited while the API runs as a test server) so the token
+ * and refresh cookie are the ones a person gets.
+ */
+export async function seedUser(
+  request: APIRequestContext,
+  role: string,
+): Promise<TestUser> {
+  const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const username = `e2e_${role.replace(/[^a-z0-9]/gi, '_')}_${tag}`;
+  const displayName = `E2E ${role} ${tag}`;
+
+  await prisma.user.create({
+    data: {
+      username,
+      displayName,
+      email: `${username}@voidlink.test`,
+      passwordHash: PASSWORD_HASH,
+      settings: { create: {} },
+    },
+  });
+
+  const response = await request.post('/v1/auth/login', {
+    data: { identifier: username, password: PASSWORD },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const body = (await response.json()) as {
+    data: { user: { id: string }; accessToken: string };
+  };
+  return { id: body.data.user.id, username, displayName, token: body.data.accessToken };
+}
+
+/**
+ * A long thread seeded in one statement, so a spec need not send 200 messages.
+ * Passing several senders alternates them, which is what gives a group thread
+ * its per-message author names.
+ */
+export async function seedThread(
+  conversationId: string,
+  senders: string | string[],
+  total = 200,
+): Promise<void> {
+  const ids = Array.isArray(senders) ? senders : [senders];
+  const base = Date.now() - total * 60_000;
+  await prisma.message.createMany({
+    data: Array.from({ length: total }, (_, index) => ({
+      conversationId,
+      senderId: ids[index % ids.length]!,
+      clientId: `e2e-history-${conversationId.slice(-6)}-${index + 1}`,
+      body: `history line ${index + 1}`,
+      createdAt: new Date(base + index * 60_000),
+    })),
+  });
+  await prisma.conversation.update({
+    where: { id: conversationId },
+    data: { lastMessageAt: new Date(base + total * 60_000) },
+  });
+}
+
+export async function startGroup(
+  request: APIRequestContext,
+  owner: TestUser,
+  members: TestUser[],
+  title = 'E2E long thread',
+): Promise<string> {
+  const response = await request.post('/v1/conversations', {
+    headers: { Authorization: `Bearer ${owner.token}` },
+    data: { type: 'GROUP', title, memberIds: members.map((member) => member.id) },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const body = (await response.json()) as { data: { conversation: { id: string } } };
+  return body.data.conversation.id;
 }
 
 export async function startDirect(

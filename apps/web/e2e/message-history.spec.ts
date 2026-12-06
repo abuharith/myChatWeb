@@ -9,134 +9,40 @@
  * the flash clears.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { cleanupE2eUsers, prisma, register, signIn, startDirect } from './helpers';
+import { cleanupE2eUsers, seedThread, seedUser, signIn, startDirect } from './helpers';
+import {
+  newestPlacement,
+  rowPlacement,
+  rowTop,
+  scrollState,
+  scrollTo,
+  WINDOW,
+} from './message-measure';
 
 const TOTAL = 200;
-/** Rows the client keeps in memory; forward and backward paging slide it. */
-const WINDOW = 120;
 
 test.afterAll(cleanupE2eUsers);
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-/** Seeding through the database keeps the thread long without 200 sends. */
-async function seedThread(conversationId: string, senderId: string): Promise<void> {
-  const base = Date.now() - TOTAL * 60_000;
-  await prisma.message.createMany({
-    data: Array.from({ length: TOTAL }, (_, index) => ({
-      conversationId,
-      senderId,
-      clientId: `e2e-history-${index + 1}`,
-      body: `history line ${index + 1}`,
-      createdAt: new Date(base + index * 60_000),
-    })),
-  });
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: { lastMessageAt: new Date(base + TOTAL * 60_000) },
-  });
-}
-
-interface ScrollState {
-  count: number;
-  firstId: string | null;
-  lastId: string | null;
-  bottomGap: number;
-  /** First row still visible at the top of the scrollport. */
-  anchorId: string | null;
-  anchorTop: number | null;
-}
-
-/** Reads the scroller and its rows as the browser laid them out. */
-async function scrollState(page: Page): Promise<ScrollState> {
-  return page.evaluate(() => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement | null;
-    if (!element) throw new Error('message scroller missing');
-    const viewport = element.getBoundingClientRect();
-    const rows = [...element.querySelectorAll<HTMLElement>('[data-message-id]')];
-    const anchor =
-      rows.find((row) => row.getBoundingClientRect().bottom - viewport.top > 0) ?? null;
-    return {
-      count: rows.length,
-      firstId: rows[0]?.dataset.messageId ?? null,
-      lastId: rows[rows.length - 1]?.dataset.messageId ?? null,
-      bottomGap: element.scrollHeight - element.scrollTop - element.clientHeight,
-      anchorId: anchor?.dataset.messageId ?? null,
-      anchorTop: anchor ? anchor.getBoundingClientRect().top - viewport.top : null,
-    };
-  });
-}
-
-/** The last row in the thread, measured against the scrollport. */
-async function newestPlacement(page: Page) {
-  return page.evaluate(() => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement | null;
-    if (!element) throw new Error('message scroller missing');
-    const rows = [...element.querySelectorAll<HTMLElement>('[data-message-id]')];
-    const last = rows[rows.length - 1];
-    if (!last) return { inView: false, gapBelow: Number.NaN, text: '' };
-    const viewport = element.getBoundingClientRect();
-    const rect = last.getBoundingClientRect();
-    return {
-      inView: rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1,
-      // The list has bottom padding, so a bottom-aligned row sits a few pixels
-      // clear of the scrollport's edge once the padding has been scrolled past.
-      gapBelow: viewport.bottom - rect.bottom,
-      text: last.textContent ?? '',
-    };
-  });
-}
-
-/** Top edge of one row relative to the top of the scrollport. */
-async function rowTop(page: Page, messageId: string): Promise<number | null> {
-  return page.evaluate((id) => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement | null;
-    if (!element) throw new Error('message scroller missing');
-    const row = element.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
-    if (!row) return null;
-    return row.getBoundingClientRect().top - element.getBoundingClientRect().top;
-  }, messageId);
-}
-
-/** Where a row sits in the scrollport; positive offset means below centre. */
-async function rowPlacement(page: Page, messageId: string) {
-  return page.evaluate((id) => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement | null;
-    if (!element) throw new Error('message scroller missing');
-    const row = element.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
-    if (!row) return null;
-    const viewport = element.getBoundingClientRect();
-    const rect = row.getBoundingClientRect();
-    return {
-      offset: (rect.top + rect.bottom) / 2 - (viewport.top + viewport.bottom) / 2,
-      inView: rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1,
-    };
-  }, messageId);
-}
-
-async function scrollTo(page: Page, edge: 'top' | 'bottom'): Promise<void> {
-  await page.evaluate((target) => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement;
-    element.scrollTop = target === 'top' ? 0 : element.scrollHeight;
-    element.dispatchEvent(new Event('scroll'));
-  }, edge);
+async function openThread(page: Page, peerName: string): Promise<void> {
+  await page.getByText(peerName, { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: peerName, level: 1 })).toBeVisible();
 }
 
 test('opens a long thread at its newest row and pages history both ways', async ({
   browser,
   request,
 }) => {
-  const reader = await register(request, 'history-a');
-  const peer = await register(request, 'history-b');
+  const reader = await seedUser(request, 'history-a');
+  const peer = await seedUser(request, 'history-b');
   const conversationId = await startDirect(request, reader, peer);
-  await seedThread(conversationId, reader.id);
+  await seedThread(conversationId, reader.id, TOTAL);
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await signIn(page, reader);
-
-  await page.getByText(peer.displayName, { exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: peer.displayName, level: 1 })).toBeVisible();
+  await openThread(page, peer.displayName);
 
   // Opening lands on the newest row, not the top of the first page.
   await expect.poll(async () => (await newestPlacement(page)).inView).toBe(true);
@@ -150,9 +56,11 @@ test('opens a long thread at its newest row and pages history both ways', async 
 
   // Backwards: the window slides a page at a time and never grows past its cap,
   // while the row the reader is looking at stays where it was.
+  const pagingStarted = Date.now();
   let previous = opening;
   for (let index = 0; index < 4; index += 1) {
-    if ((await page.getByRole('button', { name: 'Load earlier messages' }).count()) === 0) break;
+    if ((await page.getByRole('button', { name: 'Load earlier messages' }).count()) === 0)
+      break;
     await scrollTo(page, 'top');
     const before = await scrollState(page);
     const anchorId = before.anchorId!;
@@ -171,11 +79,16 @@ test('opens a long thread at its newest row and pages history both ways', async 
     previous = next;
   }
   expect(previous.count).toBe(WINDOW);
+  // A smoke ceiling rather than a benchmark: four pages over a 120-row window
+  // take a couple of seconds, so a number near this one means the layout has
+  // turned quadratic and the window cap is no longer buying anything.
+  expect(Date.now() - pagingStarted).toBeLessThan(10_000);
 
   // Forwards: each page appended at the bottom carries the reader down until
   // the newest row is back on screen and the button goes away.
   for (let index = 0; index < 5; index += 1) {
-    if ((await page.getByRole('button', { name: 'Load newer messages' }).count()) === 0) break;
+    if ((await page.getByRole('button', { name: 'Load newer messages' }).count()) === 0)
+      break;
     const before = await scrollState(page);
     await expect
       .poll(
@@ -194,14 +107,16 @@ test('opens a long thread at its newest row and pages history both ways', async 
   const end = await scrollState(page);
   expect(end.count).toBeLessThanOrEqual(WINDOW);
   const endRow = await page.evaluate(() => {
-    const element = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    const element = document.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
     const rows = [...element.querySelectorAll<HTMLElement>('[data-message-id]')];
     const last = rows[rows.length - 1];
     const viewport = element.getBoundingClientRect();
-    const rect = last.getBoundingClientRect();
+    const rect = last!.getBoundingClientRect();
     return {
       inView: rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1,
-      text: last.textContent ?? '',
+      text: last?.textContent ?? '',
     };
   });
   expect(endRow.inView).toBe(true);
@@ -211,17 +126,15 @@ test('opens a long thread at its newest row and pages history both ways', async 
 });
 
 test('a search jump centres its hit and keeps it in view', async ({ browser, request }) => {
-  const reader = await register(request, 'jump-a');
-  const peer = await register(request, 'jump-b');
+  const reader = await seedUser(request, 'jump-a');
+  const peer = await seedUser(request, 'jump-b');
   const conversationId = await startDirect(request, reader, peer);
-  await seedThread(conversationId, reader.id);
+  await seedThread(conversationId, reader.id, TOTAL);
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await signIn(page, reader);
-
-  await page.getByText(peer.displayName, { exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: peer.displayName, level: 1 })).toBeVisible();
+  await openThread(page, peer.displayName);
   await expect.poll(async () => (await newestPlacement(page)).inView).toBe(true);
 
   await page.getByRole('button', { name: 'Search messages' }).click();
@@ -239,7 +152,9 @@ test('a search jump centres its hit and keeps it in view', async ({ browser, req
 
   // Centred means centred in the scrollport, not merely on screen. The jump
   // lands the hit in the middle of the visible area with newer rows below it.
-  await expect.poll(async () => (await rowPlacement(page, hitId))?.inView ?? false).toBe(true);
+  await expect
+    .poll(async () => (await rowPlacement(page, hitId))?.inView ?? false)
+    .toBe(true);
   const placed = (await rowPlacement(page, hitId))!;
   expect(Math.abs(placed.offset)).toBeLessThanOrEqual(4);
 
@@ -255,6 +170,45 @@ test('a search jump centres its hit and keeps it in view', async ({ browser, req
   const jumped = await scrollState(page);
   expect(jumped.count).toBeLessThanOrEqual(WINDOW);
   expect(jumped.count).toBeGreaterThan(30);
+
+  await context.close();
+});
+
+test('pages history on a phone-sized viewport without losing the row', async ({
+  browser,
+  request,
+}) => {
+  // The tolerances above are tuned for a tall scrollport; a short one is where a
+  // fixed pixel assumption would show up.
+  const reader = await seedUser(request, 'mobile-a');
+  const peer = await seedUser(request, 'mobile-b');
+  const conversationId = await startDirect(request, reader, peer);
+  await seedThread(conversationId, reader.id, 120);
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await signIn(page, reader);
+  await openThread(page, peer.displayName);
+  await expect.poll(async () => (await newestPlacement(page)).inView).toBe(true);
+
+  for (let index = 0; index < 3; index += 1) {
+    if ((await page.getByRole('button', { name: 'Load earlier messages' }).count()) === 0)
+      break;
+    await scrollTo(page, 'top');
+    const before = await scrollState(page);
+    const anchorId = before.anchorId!;
+    const anchorTop = (await rowTop(page, anchorId))!;
+    await page.getByRole('button', { name: 'Load earlier messages' }).click();
+    await expect
+      .poll(async () => (await scrollState(page)).firstId)
+      .not.toBe(before.firstId);
+    const movedTop = await rowTop(page, anchorId);
+    expect(movedTop).not.toBeNull();
+    expect(Math.abs(movedTop! - anchorTop)).toBeLessThanOrEqual(2);
+  }
+
+  const end = await scrollState(page);
+  expect(end.count).toBeLessThanOrEqual(WINDOW);
 
   await context.close();
 });

@@ -49,8 +49,12 @@ interface ChatState {
   /** A forward page that failed; shown inline with a retry next to the thread. */
   newerErrors: Record<string, string>;
   queue: QueueItem[];
-  /** A message to scroll to and flash, set by search jump-to-message. */
-  focus: { conversationId: string; messageId: string } | null;
+  /**
+   * A message to scroll to and flash, set by search jump-to-message. A silent
+   * focus restores a reading position instead: it centres the row without the
+   * flash, because the reader did not ask for that message.
+   */
+  focus: { conversationId: string; messageId: string; silent?: boolean } | null;
 
   startSession: (userId: string, token: string) => void;
   reset: () => void;
@@ -59,7 +63,18 @@ interface ChatState {
   closeActive: () => void;
   loadMessages: (conversationId: string, before?: string) => Promise<void>;
   loadNewer: (conversationId: string) => Promise<void>;
-  focusMessage: (conversationId: string, messageId: string, seq: string) => Promise<void>;
+  focusMessage: (
+    conversationId: string,
+    messageId: string,
+    seq: string,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
+  /** Reopens a thread where the reader left it, falling back to the newest page. */
+  openThread: (conversationId: string) => Promise<void>;
+  /** Drops back to the newest page, for a reader who has scrolled away from it. */
+  jumpToLatest: (conversationId: string) => Promise<void>;
+  /** Remembers the row at the top of the viewport so a reload can land on it. */
+  savePosition: (conversationId: string, messageId: string, seq: string) => void;
   clearFocus: () => void;
   send: (
     body: string,
@@ -89,6 +104,44 @@ const MAX_SEEN_MESSAGES = 5000;
  * instead of growing for as long as the thread is scrolled.
  */
 export const MAX_WINDOW_MESSAGES = 120;
+
+/**
+ * Where each thread was last read from, persisted per account so reopening the
+ * app does not throw a reader back to the newest row of a long thread.
+ */
+interface SavedPosition {
+  messageId: string;
+  seq: string;
+}
+
+let positions: Record<string, SavedPosition> = {};
+
+const positionKey = (userId: string) => `voidlink:position:${userId}`;
+
+function loadPositions(userId: string): Record<string, SavedPosition> {
+  try {
+    const raw = localStorage.getItem(positionKey(userId));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, SavedPosition>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistPositions(
+  userId: string | null,
+  next: Record<string, SavedPosition>,
+): void {
+  if (!userId) return;
+  try {
+    if (Object.keys(next).length === 0) localStorage.removeItem(positionKey(userId));
+    else localStorage.setItem(positionKey(userId), JSON.stringify(next));
+  } catch {
+    // storage may be unavailable (private mode); the in-memory map still works
+  }
+}
 
 /** Message ids already accounted for, so a replayed socket event cannot double-count. */
 const seenMessageIds = new Set<string>();
@@ -179,10 +232,25 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 }
 
+/**
+ * The window a jump should keep: the cap, centred on the row the reader asked
+ * for. Every other paging path slices to MAX_WINDOW_MESSAGES, and this is the
+ * one that merges two pages at once.
+ */
+function windowAround(messages: MessageDTO[], messageId: string): MessageDTO[] {
+  if (messages.length <= MAX_WINDOW_MESSAGES) return messages;
+  const index = messages.findIndex((message) => message.id === messageId);
+  const half = Math.floor(MAX_WINDOW_MESSAGES / 2);
+  const start = Math.max(0, Math.min(index - half, messages.length - MAX_WINDOW_MESSAGES));
+  return messages.slice(start, start + MAX_WINDOW_MESSAGES);
+}
+
 function upsert(list: MessageDTO[] | undefined, message: MessageDTO): MessageDTO[] {
   const current = list ?? [];
   return sortMessages([
-    ...current.filter((item) => item.id !== message.id && item.clientId !== message.clientId),
+    ...current.filter(
+      (item) => item.id !== message.id && item.clientId !== message.clientId,
+    ),
     message,
   ]);
 }
@@ -225,6 +293,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();
+    positions = loadPositions(userId);
     const queue = loadQueue(userId);
     set({
       userId,
@@ -289,6 +358,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();
+    positions = {};
     for (const timer of typingTimers.values()) clearTimeout(timer);
     typingTimers.clear();
     set({
@@ -319,7 +389,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // The server owns the totals for everything that happened before this
       // request; replay anything that landed while it was in flight.
       const serverCounts = Object.fromEntries(
-        data.conversations.map((conversation) => [conversation.id, conversation.unreadCount]),
+        data.conversations.map((conversation) => [
+          conversation.id,
+          conversation.unreadCount,
+        ]),
       );
       const counts = replayUnread(serverCounts, unreadLog, requestEpoch);
       unreadLog = unreadLog.filter((event) => event.epoch > requestEpoch);
@@ -344,7 +417,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     focusRequest += 1;
     getChatSocket()?.emit('conversation:join', { conversationId });
     set({ activeId: conversationId, focus: null });
-    if (!get().loaded[conversationId]) void get().loadMessages(conversationId);
+    if (!get().loaded[conversationId]) void get().openThread(conversationId);
     else get().markRead(conversationId);
   },
 
@@ -443,15 +516,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  focusMessage: async (conversationId, messageId, seq) => {
+  focusMessage: async (conversationId, messageId, seq, options = {}) => {
     focusRequest += 1;
     const request = focusRequest;
 
     getChatSocket()?.emit('conversation:join', { conversationId });
-    set({ activeId: conversationId, focus: { conversationId, messageId } });
+    set({
+      activeId: conversationId,
+      focus: { conversationId, messageId, silent: options.silent },
+    });
     get().markRead(conversationId);
 
-    if ((get().messages[conversationId] ?? []).some((message) => message.id === messageId)) {
+    if (
+      (get().messages[conversationId] ?? []).some((message) => message.id === messageId)
+    ) {
       return;
     }
 
@@ -492,14 +570,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (request !== focusRequest) return;
 
       threadEpoch += 1;
+      // Two pages arrive at once here; the window stays capped, but centred on
+      // the hit so the jump still lands on the row the reader picked.
+      const merged = mergeMessages(page.messages, newer?.messages ?? []);
+      const window = windowAround(merged, messageId);
       set((state) => ({
-        messages: {
-          ...state.messages,
-          [conversationId]: mergeMessages(page.messages, newer?.messages ?? []),
+        messages: { ...state.messages, [conversationId]: window },
+        hasMore: {
+          ...state.hasMore,
+          [conversationId]: page.hasMore || window[0]?.id !== merged[0]?.id,
         },
-        hasMore: { ...state.hasMore, [conversationId]: page.hasMore },
         // A failed forward page stays retryable instead of hiding the rest.
-        hasMoreNewer: { ...state.hasMoreNewer, [conversationId]: newer?.hasMore ?? true },
+        hasMoreNewer: {
+          ...state.hasMoreNewer,
+          [conversationId]:
+            (newer?.hasMore ?? true) ||
+            window[window.length - 1]?.id !== merged[merged.length - 1]?.id,
+        },
         newerErrors: withoutKey(state.newerErrors, conversationId),
         loaded: { ...state.loaded, [conversationId]: true },
         loadingMessages: false,
@@ -511,6 +598,31 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   clearFocus: () => set({ focus: null }),
+
+  openThread: async (conversationId) => {
+    const saved = positions[conversationId];
+    if (!saved) {
+      await get().loadMessages(conversationId);
+      return;
+    }
+    await get().focusMessage(conversationId, saved.messageId, saved.seq, { silent: true });
+    // The remembered row can be gone (deleted, or the page failed): never leave
+    // the thread empty, fall back to opening at the newest row.
+    if ((get().messages[conversationId] ?? []).length === 0) {
+      await get().loadMessages(conversationId);
+    }
+  },
+
+  jumpToLatest: async (conversationId) => {
+    focusRequest += 1;
+    set({ focus: null });
+    await get().loadMessages(conversationId);
+  },
+
+  savePosition: (conversationId, messageId, seq) => {
+    positions = { ...positions, [conversationId]: { messageId, seq } };
+    persistPositions(get().userId, positions);
+  },
 
   send: async (body, attachments = [], options = {}) => {
     const { activeId, userId } = get();
@@ -584,7 +696,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return;
       }
       set((state) => {
-        const nextQueue = [...state.queue, { conversationId: activeId, clientId, body: trimmed, queuedAt: Date.now() }];
+        const nextQueue = [
+          ...state.queue,
+          { conversationId: activeId, clientId, body: trimmed, queuedAt: Date.now() },
+        ];
         persistQueue(userId, nextQueue);
         return { queue: nextQueue };
       });
@@ -695,7 +810,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     logUnread(conversationId, 'read');
     set((state) => ({
       conversations: state.conversations.map((conversation) =>
-        conversation.id === conversationId ? { ...conversation, unreadCount: 0 } : conversation,
+        conversation.id === conversationId
+          ? { ...conversation, unreadCount: 0 }
+          : conversation,
       ),
     }));
     getChatSocket()?.emit('message:read', { conversationId });
@@ -713,9 +830,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     rememberMessage(message.id);
 
     const isReading =
-      !isOwn &&
-      state.activeId === conversationId &&
-      document.visibilityState === 'visible';
+      !isOwn && state.activeId === conversationId && document.visibilityState === 'visible';
 
     const current =
       state.conversations.find((conversation) => conversation.id === conversationId)
@@ -794,18 +909,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const ids = new Set(update.messageIds);
       const messages = list.map((message) => {
         if (!ids.has(message.id)) return message;
-        const receipts = message.receipts.some((receipt) => receipt.userId === update.userId)
+        const receipts = message.receipts.some(
+          (receipt) => receipt.userId === update.userId,
+        )
           ? message.receipts.map((receipt) =>
               receipt.userId === update.userId
                 ? { ...receipt, state: update.state as ReceiptState }
                 : receipt,
             )
-          : [...message.receipts, { userId: update.userId, state: update.state as ReceiptState }];
+          : [
+              ...message.receipts,
+              { userId: update.userId, state: update.state as ReceiptState },
+            ];
         return {
           ...message,
           receipts,
           status:
-            message.sender?.id === state.userId ? statusFromReceipts(receipts) : message.status,
+            message.sender?.id === state.userId
+              ? statusFromReceipts(receipts)
+              : message.status,
         };
       });
       return { messages: { ...state.messages, [update.conversationId]: messages } };
@@ -824,17 +946,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return { typing: { ...state.typing, [update.conversationId]: next } };
     });
 
-    const timeout = setTimeout(() => {
-      set((state) => ({
-        typing: {
-          ...state.typing,
-          [update.conversationId]: (state.typing[update.conversationId] ?? []).filter(
-            (entry) => entry.userId !== update.userId,
-          ),
-        },
-      }));
-      typingTimers.delete(key);
-    }, Math.max(1200, update.until - Date.now() + 300));
+    const timeout = setTimeout(
+      () => {
+        set((state) => ({
+          typing: {
+            ...state.typing,
+            [update.conversationId]: (state.typing[update.conversationId] ?? []).filter(
+              (entry) => entry.userId !== update.userId,
+            ),
+          },
+        }));
+        typingTimers.delete(key);
+      },
+      Math.max(1200, update.until - Date.now() + 300),
+    );
     typingTimers.set(key, timeout);
   },
 
@@ -861,7 +986,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   clearError: () => set({ error: null }),
 }));
 
-type Setter = (partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>)) => void;
+type Setter = (
+  partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
+) => void;
 type Getter = () => ChatState;
 
 function settleAck(set: Setter, clientId: string, ack: SendAck): void {
