@@ -311,6 +311,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       newerErrors: {},
       error: null,
       focus: null,
+      loadingMessages: false,
+      loadingConversations: false,
     });
 
     connectRealtime(token, {
@@ -377,6 +379,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sendErrors: {},
       newerErrors: {},
       focus: null,
+      loadingMessages: false,
+      loadingConversations: false,
     });
   },
 
@@ -430,7 +434,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const page = await api.get<MessagePage>(
         `/v1/conversations/${conversationId}/messages${query}`,
       );
-      if (epoch !== threadEpoch) return false;
+      if (epoch !== threadEpoch) {
+        // A superseded page must not leave the spinner armed; the request that
+        // replaced it owns the flag from here on.
+        set({ loadingMessages: false });
+        return false;
+      }
       set((state) => {
         const merged = before
           ? mergeMessages(state.messages[conversationId] ?? [], page.messages)
@@ -460,7 +469,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (!before) get().markRead(conversationId);
       return true;
     } catch {
-      if (epoch !== threadEpoch) return false;
+      if (epoch !== threadEpoch) {
+        // A superseded page must not leave the spinner armed; the request that
+        // replaced it owns the flag from here on.
+        set({ loadingMessages: false });
+        return false;
+      }
       set({ loadingMessages: false, error: 'Could not load messages' });
       return false;
     }
@@ -486,7 +500,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const page = await api.get<MessagePage>(
         `/v1/conversations/${conversationId}/messages?after=${encodeURIComponent(newest.seq)}`,
       );
-      if (epoch !== threadEpoch) return;
+      if (epoch !== threadEpoch) {
+        set({ loadingMessages: false });
+        return;
+      }
       set((state) => {
         const merged = mergeMessages(state.messages[conversationId] ?? [], page.messages);
         // Paging forwards keeps the window at the newest edge and drops what the
@@ -506,7 +523,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         };
       });
     } catch {
-      if (epoch !== threadEpoch) return;
+      if (epoch !== threadEpoch) {
+        set({ loadingMessages: false });
+        return;
+      }
       // Inline, next to the thread: the retry must not depend on a toast that
       // may already have been dismissed, and the old rows stay untouched.
       set((state) => ({

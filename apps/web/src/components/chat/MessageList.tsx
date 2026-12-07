@@ -36,6 +36,13 @@ function callLabel(call: NonNullable<MessageDTO['call']>): string {
  */
 export const MAX_TOP_SPACER = 480;
 
+/**
+ * How close to the end counts as "at the newest row": a live message follows a
+ * reader inside this band, and the jump pill is unnecessary there. One number,
+ * so the layout pass and the scroll handler cannot disagree about the edge.
+ */
+const PINNED_THRESHOLD = 160;
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -198,7 +205,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         element.scrollTop = Math.max(0, element.scrollTop + delta);
         setTopSpacer(0);
         pinned.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+          element.scrollHeight - element.scrollTop - element.clientHeight <
+          PINNED_THRESHOLD;
         metrics.current = {
           conversationId: conversation.id,
           firstId,
@@ -221,7 +229,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           // The spacer is a second commit; without these the next pass compares
           // against the pre-trim rows and scrolls by the height difference.
           pinned.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+            element.scrollHeight - element.scrollTop - element.clientHeight <
+            PINNED_THRESHOLD;
           // The reader's place moved in this pass even though the rows settle in
           // the next one, so the jump pill must not keep describing the position
           // from before the trim until then.
@@ -245,7 +254,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       // No layout to measure (jsdom): only the height delta is available.
       element.scrollTop += element.scrollHeight - previous.height;
     }
-    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    pinned.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_THRESHOLD;
     setAtBottom((previous) => (previous === pinned.current ? previous : pinned.current));
     metrics.current = {
       conversationId: conversation.id,
@@ -293,13 +303,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (document.activeElement === document.body) scrollRef.current?.focus();
   }, [hasMore, loading]);
 
+  // The typing row changes height without a message update, so the layout pass
+  // cannot follow it. Follow the newest row only when the reader is pinned to
+  // it: anyone above the pinned band keeps their place, exactly as a live
+  // message leaves them.
   useEffect(() => {
-    if (!scrollRef.current) return;
-    const element = scrollRef.current;
-    const nearBottom =
-      element.scrollHeight - element.scrollTop - element.clientHeight < 220;
-    if (nearBottom) bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, typing.length]);
+    if (!pinned.current) return;
+    bottomRef.current?.scrollIntoView({ block: 'end' });
+  }, [typing.length]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -341,7 +352,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
-    const pinnedNow = element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+    const pinnedNow =
+      element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_THRESHOLD;
     pinned.current = pinnedNow;
     setAtBottom((previous) => (previous === pinnedNow ? previous : pinnedNow));
     anchor.current = readAnchor(element);
