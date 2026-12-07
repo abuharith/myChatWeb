@@ -97,8 +97,12 @@ test('a live message in a full window keeps the reader where they are', async ({
 
   await sendFromPeer(peerTab.page, reader.displayName, 'history line 121');
   await expect.poll(async () => (await scrollState(page)).lastId).not.toBe(full.lastId);
+  // Exact: the seeded "history line 12" is a substring of the new line, and an
+  // exact count of one is the point of the assertion.
   await expect(
-    page.locator('[data-testid="message-scroller"]').getByText('history line 121'),
+    page
+      .locator('[data-testid="message-scroller"]')
+      .getByText('history line 121', { exact: true }),
   ).toHaveCount(1);
 
   const afterTop = await scrollState(page);
