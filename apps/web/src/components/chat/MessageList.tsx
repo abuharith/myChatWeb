@@ -222,6 +222,12 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           // against the pre-trim rows and scrolls by the height difference.
           pinned.current =
             element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+          // The reader's place moved in this pass even though the rows settle in
+          // the next one, so the jump pill must not keep describing the position
+          // from before the trim until then.
+          setAtBottom((previous) =>
+            previous === pinned.current ? previous : pinned.current,
+          );
           metrics.current = {
             conversationId: conversation.id,
             firstId,
