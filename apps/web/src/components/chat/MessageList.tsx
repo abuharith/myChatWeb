@@ -48,6 +48,18 @@ function isNewerSeq(seq: string, than: string): boolean {
   return BigInt(seq) > BigInt(than);
 }
 
+/**
+ * The newest sequence in the window. Optimistic rows have no sequence yet, so
+ * they cannot mark where the reader got to and are skipped.
+ */
+function newestSeq(messages: MessageDTO[]): string | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const row = messages[index];
+    if (row && !row.id.startsWith('temp-')) return row.seq;
+  }
+  return null;
+}
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -280,35 +292,27 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   // A live message while the reader is scrolled away is announced by the jump
   // pill, not by yanking the viewport; count what arrived since they left.
   useEffect(() => {
-    // Optimistic rows have no sequence of their own, so they cannot mark where
-    // the reader got to.
-    let newest: MessageDTO | undefined;
-    for (const row of [...messages].reverse()) {
-      if (!row.id.startsWith('temp-')) {
-        newest = row;
-        break;
-      }
-    }
-    if (!newest) return;
+    const newest = newestSeq(messages);
+    if (newest === null) return;
     const counted = countedSeq.current;
     if (counted === null) {
-      countedSeq.current = newest.seq;
+      countedSeq.current = newest;
       return;
     }
     if (pinned.current) {
-      countedSeq.current = newest.seq;
+      countedSeq.current = newest;
       setUnseen(0);
       return;
     }
     // A page in either direction leaves the newest row where it was; only rows
     // past the sequence already accounted for are arrivals.
-    if (!isNewerSeq(newest.seq, counted)) return;
+    if (!isNewerSeq(newest, counted)) return;
     const arrived = messages.reduce(
       (count, row) =>
         !row.id.startsWith('temp-') && isNewerSeq(row.seq, counted) ? count + 1 : count,
       0,
     );
-    countedSeq.current = newest.seq;
+    countedSeq.current = newest;
     if (arrived > 0) setUnseen((previous) => previous + arrived);
   }, [messages]);
 
@@ -387,6 +391,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     pinned.current = pinnedNow;
     setAtBottom((previous) => (previous === pinnedNow ? previous : pinnedNow));
     anchor.current = readAnchor(element);
+
+    // Reaching the newest row means those arrivals have been seen. Mark them
+    // counted here, or a reader who jumps back and then scrolls away again is
+    // shown the same messages a second time as new.
+    if (pinnedNow) {
+      countedSeq.current = newestSeq(messages) ?? countedSeq.current;
+      setUnseen(0);
+    }
 
     // Remember where the reader is, a few times a second rather than every
     // scroll event; reopening the app lands back on this row.

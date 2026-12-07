@@ -677,6 +677,63 @@ describe('message list forward loading on scroll', () => {
     expect(screen.getByRole('button', { name: '3 new messages' })).toBeTruthy();
   });
 
+  it('clears the unseen count once the reader reaches the newest row again', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3'], scrollTop: 200, clientHeight: 100 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      // No forward page, so only the count can raise the pill.
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
+
+    // The thread opens at its newest row; scrolling away starts the count.
+    fireEvent.scroll(scroller);
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+
+    layout.ids = ['m1', 'm2', 'm3', 'm4'];
+    act(() => {
+      useChatStore.setState({
+        messages: {
+          c1: layout.ids.map((id, index) => message(id, String(index + 1))),
+        },
+      });
+    });
+    patchRows();
+    expect(screen.getByRole('button', { name: '1 new message' })).toBeTruthy();
+
+    // Scrolling back down to the newest row is the same reading as pressing the
+    // pill: those arrivals have been seen, so the count must not survive.
+    layout.scrollTop = layout.ids.length * rowHeight;
+    fireEvent.scroll(scroller);
+    expect(
+      screen.queryByRole('button', { name: /jump to latest|new message/i }),
+    ).toBeNull();
+
+    // Leaving again with nothing new must not hand the reader the messages they
+    // already read a second time.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(
+      screen.queryByRole('button', { name: /jump to latest|new message/i }),
+    ).toBeNull();
+  });
+
   it('does not follow the typing row from the 160-220px band', () => {
     const rowHeight = 100;
     const layout = { ids: ['m1', 'm2', 'm3', 'm4', 'm5'], scrollTop: 0, clientHeight: 250 };
