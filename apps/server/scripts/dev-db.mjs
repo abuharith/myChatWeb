@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import EmbeddedPostgres from 'embedded-postgres';
+import { waitForDatabase } from './wait-for-db.mjs';
 
 const databaseDir = process.env.PGDATA_DIR ?? '/tmp/voidlink-pg';
 const port = Number(process.env.PGPORT ?? 55432);
@@ -61,6 +62,19 @@ if (fresh) {
 }
 
 await pg.start();
+
+// `start()` resolves on the postmaster's "ready to accept connections" line,
+// but a bare port check does not mean queries work: after a crash the cluster
+// listens while it replays WAL and answers FATAL until recovery finishes. Hold
+// the ready line back until a query has actually come back, so a caller that
+// reads "PG_READY" (or waits for the port) has a cluster it can migrate.
+await waitForDatabase({
+  port,
+  onWaiting: (error) =>
+    console.log(
+      `[pg] cluster started but is not accepting queries yet (${error.code ?? error.message})`,
+    ),
+});
 
 try {
   await pg.createDatabase('voidlink');
