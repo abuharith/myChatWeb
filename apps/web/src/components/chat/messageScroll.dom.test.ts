@@ -4,7 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ConversationDTO, MessageDTO } from '@voidlink/shared';
 
-import { MessageList } from './MessageList';
+import { MAX_TOP_SPACER, MessageList } from './MessageList';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 
@@ -383,6 +383,133 @@ describe('message list forward loading on scroll', () => {
     });
     patchRows();
     expect(scroller.querySelector('[data-testid="top-spacer"]')).toBeNull();
+  });
+
+  it('caps the blank band left by trims while the reader sits at the top', () => {
+    const rowHeight = 100;
+    const clientHeight = 300;
+    const layout = {
+      ids: ['m0', 'm1', 'm2', 'm3', 'm4', 'm5'],
+      scrollTop: 0,
+    };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: true },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => layout.scrollTop,
+      set: (value: number) => {
+        layout.scrollTop = value;
+      },
+    });
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => layout.ids.length * rowHeight,
+    });
+    Object.defineProperty(scroller, 'clientHeight', {
+      configurable: true,
+      get: () => clientHeight,
+    });
+    Object.defineProperty(scroller, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 0,
+        bottom: clientHeight,
+        height: clientHeight,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+    });
+
+    const patchRows = () => {
+      for (const row of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
+        const id = row.dataset.messageId!;
+        Object.defineProperty(row, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => {
+            const top = layout.ids.indexOf(id) * rowHeight - layout.scrollTop;
+            return {
+              top,
+              bottom: top + rowHeight,
+              height: rowHeight,
+              left: 0,
+              right: 0,
+              width: 0,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            };
+          },
+        });
+      }
+    };
+    patchRows();
+
+    // A burst of live messages, each trimming the oldest row while the reader
+    // stays parked at the top: every one would otherwise add blank height.
+    for (let index = 0; index < 10; index += 1) {
+      layout.scrollTop = 0;
+      fireEvent.scroll(scroller);
+      layout.ids = [...layout.ids.slice(1), `n${index}`];
+      act(() => {
+        useChatStore.setState({
+          messages: {
+            c1: layout.ids.map((id, offset) => message(id, String(offset + 1))),
+          },
+        });
+      });
+      patchRows();
+    }
+
+    const spacer = scroller.querySelector<HTMLElement>('[data-testid="top-spacer"]');
+    expect(spacer).not.toBeNull();
+    expect(Number.parseInt(spacer!.style.height, 10)).toBe(MAX_TOP_SPACER);
+  });
+
+  it('does not pin to the bottom when a jump to latest fails', async () => {
+    const scroller = renderList(true);
+    sizeScroller(scroller, { scrollHeight: 1200, clientHeight: 500, scrollTop: 100 });
+    fireEvent.scroll(scroller);
+
+    const jumpToLatest = vi.fn().mockResolvedValue(false);
+    act(() => {
+      useChatStore.setState({ jumpToLatest });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }));
+    expect(jumpToLatest).toHaveBeenCalledWith('c1');
+    // Let the rejected jump settle before the next message arrives.
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => {
+      useChatStore.setState({
+        messages: { c1: [message('m1', '42'), message('m2', '43')] },
+      });
+    });
+
+    expect(scroller.scrollTop).toBe(100);
   });
 
   it('offers a jump back to the newest row once the reader scrolls away', () => {
