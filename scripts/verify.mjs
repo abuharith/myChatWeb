@@ -15,6 +15,7 @@
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import process from 'node:process';
+import { waitForDatabase } from '../apps/server/scripts/wait-for-db.mjs';
 
 const PORT = Number(process.env.PGPORT ?? 55432);
 const DATABASE_URL =
@@ -36,6 +37,9 @@ const steps = [
   ['Web build', npm, ['run', 'build', '-w', '@voidlink/web']],
 ];
 
+// Answers "is a cluster already running here?", not "is it ready?". A port can
+// be bound while the postmaster is still replaying WAL after a crash, so every
+// path that goes on to use the database must also wait for real queries.
 function isListening(port) {
   return new Promise((resolve) => {
     const socket = net.connect({ host: '127.0.0.1', port });
@@ -50,6 +54,12 @@ function isListening(port) {
       resolve(false);
     });
   });
+}
+
+function reportWaiting(error) {
+  console.log(
+    `[verify] waiting for the database to accept queries (${error.code ?? error.message})`,
+  );
 }
 
 function run(command, args) {
@@ -71,20 +81,27 @@ async function startPostgres() {
   child.stdout.on('data', (chunk) => process.stdout.write(chunk));
   child.stderr.on('data', (chunk) => process.stderr.write(chunk));
 
-  let exited = null;
-  child.once('exit', (code) => {
-    exited = code;
+  const ready = waitForDatabase({
+    port: PORT,
+    timeoutMs: 120_000,
+    onWaiting: reportWaiting,
   });
-
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    if (exited !== null) throw new Error(`embedded PostgreSQL exited with code ${exited}`);
-    if (await isListening(PORT)) return child;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+  const failed = new Promise((_, reject) => {
+    child.once('exit', (code) =>
+      reject(new Error(`embedded PostgreSQL exited with code ${code}`)),
+    );
+  });
+  // Only one of the two settles first; keep the other from becoming an
+  // unhandled rejection when it loses.
+  ready.catch(() => {});
+  failed.catch(() => {});
+  try {
+    await Promise.race([ready, failed]);
+  } catch (error) {
+    child.kill('SIGTERM');
+    throw error;
   }
-
-  child.kill('SIGTERM');
-  throw new Error(`embedded PostgreSQL did not start on port ${PORT} within 120s`);
+  return child;
 }
 
 function stopPostgres(child) {
@@ -112,6 +129,7 @@ async function main() {
   try {
     if (await isListening(PORT)) {
       console.log(`[verify] reusing PostgreSQL on port ${PORT}`);
+      await waitForDatabase({ port: PORT, onWaiting: reportWaiting });
     } else {
       console.log(`[verify] starting embedded PostgreSQL on port ${PORT}`);
       started = await startPostgres();
