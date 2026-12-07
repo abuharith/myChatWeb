@@ -23,6 +23,35 @@ because an unbounded timeline would grow for as long as a thread is scrolled.
    and a search jump (the hit, centred). Everything else — a page in either
    direction, a live message, a trim — preserves what is on screen.
 
+## When there is no offset left to give
+
+Invariant 2 works by moving `scrollTop`. At the very top of the scroller there
+is nothing left to move: a live message that trims the oldest row while the
+reader is parked at `scrollTop === 0` would drop that row and pull everything
+up. The list gives the missing height to a blank band above the oldest loaded
+row instead — `topSpacer` — so what is on screen holds still, and clears the
+band in the pass where an older page replaces it.
+
+The band is capped by `MAX_TOP_SPACER` (480 px). Without a cap, a reader who
+parks at the top through a long burst would collect a band that eventually
+fills the viewport and can never be scrolled past; past the cap the spacer
+stops growing and the rows take the remaining shift, which is acceptable
+because the older rows are one click away.
+
+Two details keep this correct across commits:
+
+- **The spacer renders in a second commit.** The pass that adds it also stores
+  the pre-spacer metrics and drops the anchor before returning, so the commit
+  that renders the band does not compare itself against the pre-trim rows and
+  scroll by the height difference.
+- **That pass sets `atBottom` from `pinned.current` itself.** The offset and the
+  recorded pin are settled in the first pass even though the rows only move in
+  the second, so without it the jump pill would describe the pre-trim position
+  for one commit. The following spacer commit repairs the flag either way, which
+  is why the settled DOM looks identical: only a per-commit reader can see it,
+  so the `React.Profiler` test in `messageScroll.dom.test.ts` asserts on the
+  commit rather than on the final DOM.
+
 ## Getting back to the newest row
 
 A reader scrolled away can be mid-history, where the newest messages are not
