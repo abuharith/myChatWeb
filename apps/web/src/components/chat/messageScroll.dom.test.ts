@@ -58,6 +58,73 @@ function sizeScroller(
   }
 }
 
+/**
+ * jsdom has no layout, so a scrollable thread has to be modelled: rows sit
+ * `rowHeight` apart and move with the viewport, while the scroller reports the
+ * sizes its own effects read. Call the returned `patchRows` again after the row
+ * set changes.
+ */
+function mockScrollLayout(
+  scroller: HTMLElement,
+  layout: { ids: string[]; scrollTop: number; clientHeight: number },
+  rowHeight = 100,
+) {
+  Object.defineProperty(scroller, 'scrollTop', {
+    configurable: true,
+    get: () => layout.scrollTop,
+    set: (value: number) => {
+      layout.scrollTop = value;
+    },
+  });
+  Object.defineProperty(scroller, 'scrollHeight', {
+    configurable: true,
+    get: () => layout.ids.length * rowHeight,
+  });
+  Object.defineProperty(scroller, 'clientHeight', {
+    configurable: true,
+    get: () => layout.clientHeight,
+  });
+  Object.defineProperty(scroller, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({
+      top: 0,
+      bottom: layout.clientHeight,
+      height: layout.clientHeight,
+      left: 0,
+      right: 0,
+      width: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }),
+  });
+
+  const patchRows = () => {
+    for (const row of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
+      const id = row.dataset.messageId!;
+      Object.defineProperty(row, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => {
+          const top = layout.ids.indexOf(id) * rowHeight - layout.scrollTop;
+          return {
+            top,
+            bottom: top + rowHeight,
+            height: rowHeight,
+            left: 0,
+            right: 0,
+            width: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        },
+      });
+    }
+  };
+  patchRows();
+  return patchRows;
+}
+
 function renderList(hasMoreNewer = true, loadingMessages = false) {
   useChatStore.setState({
     messages: { c1: [message('m1', '42')] },
@@ -262,6 +329,7 @@ describe('message list forward loading on scroll', () => {
       ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
       // Far enough from the bottom that a live message must not follow it.
       scrollTop: 100,
+      clientHeight,
     };
 
     useChatStore.setState({
@@ -282,60 +350,7 @@ describe('message list forward loading on scroll', () => {
     ) as HTMLElement;
     if (!scroller) throw new Error('message scroller missing');
 
-    Object.defineProperty(scroller, 'scrollTop', {
-      configurable: true,
-      get: () => layout.scrollTop,
-      set: (value: number) => {
-        layout.scrollTop = value;
-      },
-    });
-    Object.defineProperty(scroller, 'scrollHeight', {
-      configurable: true,
-      get: () => layout.ids.length * rowHeight,
-    });
-    Object.defineProperty(scroller, 'clientHeight', {
-      configurable: true,
-      get: () => clientHeight,
-    });
-    Object.defineProperty(scroller, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({
-        top: 0,
-        bottom: clientHeight,
-        height: clientHeight,
-        left: 0,
-        right: 0,
-        width: 0,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }),
-    });
-
-    const patchRows = () => {
-      for (const row of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
-        const id = row.dataset.messageId!;
-        Object.defineProperty(row, 'getBoundingClientRect', {
-          configurable: true,
-          value: () => {
-            const index = layout.ids.indexOf(id);
-            const top = index * rowHeight - layout.scrollTop;
-            return {
-              top,
-              bottom: top + rowHeight,
-              height: rowHeight,
-              left: 0,
-              right: 0,
-              width: 0,
-              x: 0,
-              y: 0,
-              toJSON: () => ({}),
-            };
-          },
-        });
-      }
-    };
-    patchRows();
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
 
     // m2 sits at the top of the viewport; the reader is anchored to it. (The
     // opening pass pinned the thread to its bottom, so scroll up first.)
@@ -391,6 +406,7 @@ describe('message list forward loading on scroll', () => {
     const layout = {
       ids: ['m0', 'm1', 'm2', 'm3', 'm4', 'm5'],
       scrollTop: 0,
+      clientHeight,
     };
 
     useChatStore.setState({
@@ -411,59 +427,7 @@ describe('message list forward loading on scroll', () => {
     ) as HTMLElement;
     if (!scroller) throw new Error('message scroller missing');
 
-    Object.defineProperty(scroller, 'scrollTop', {
-      configurable: true,
-      get: () => layout.scrollTop,
-      set: (value: number) => {
-        layout.scrollTop = value;
-      },
-    });
-    Object.defineProperty(scroller, 'scrollHeight', {
-      configurable: true,
-      get: () => layout.ids.length * rowHeight,
-    });
-    Object.defineProperty(scroller, 'clientHeight', {
-      configurable: true,
-      get: () => clientHeight,
-    });
-    Object.defineProperty(scroller, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({
-        top: 0,
-        bottom: clientHeight,
-        height: clientHeight,
-        left: 0,
-        right: 0,
-        width: 0,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }),
-    });
-
-    const patchRows = () => {
-      for (const row of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
-        const id = row.dataset.messageId!;
-        Object.defineProperty(row, 'getBoundingClientRect', {
-          configurable: true,
-          value: () => {
-            const top = layout.ids.indexOf(id) * rowHeight - layout.scrollTop;
-            return {
-              top,
-              bottom: top + rowHeight,
-              height: rowHeight,
-              left: 0,
-              right: 0,
-              width: 0,
-              x: 0,
-              y: 0,
-              toJSON: () => ({}),
-            };
-          },
-        });
-      }
-    };
-    patchRows();
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
 
     // A burst of live messages, each trimming the oldest row while the reader
     // stays parked at the top: every one would otherwise add blank height.
@@ -484,6 +448,84 @@ describe('message list forward loading on scroll', () => {
     const spacer = scroller.querySelector<HTMLElement>('[data-testid="top-spacer"]');
     expect(spacer).not.toBeNull();
     expect(Number.parseInt(spacer!.style.height, 10)).toBe(MAX_TOP_SPACER);
+  });
+
+  it('retires the jump pill in the commit that adds the top spacer', () => {
+    // A trim at the very top has no scroll offset left to give back, so the pass
+    // returns early to commit a spacer. The reader's place has already changed by
+    // then, and a pill describing the pre-trim position must not survive into
+    // that commit. The pass after it repairs atBottom either way, so the commits
+    // are the only place the stale and fixed versions differ: Profiler reports
+    // each commit's DOM, letting the test look at the spacer's own commit.
+    const rowHeight = 100;
+    const layout = {
+      ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
+      scrollTop: 0,
+      clientHeight: 400,
+    };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: true },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const commits: { spacer: boolean; pill: boolean }[] = [];
+    let container: HTMLElement | null = null;
+    const onRender = () => {
+      if (!container) return;
+      commits.push({
+        spacer: container.querySelector('[data-testid="top-spacer"]') !== null,
+        pill: [...container.querySelectorAll('button')].some((button) =>
+          /jump to latest|new message/i.test(button.textContent ?? ''),
+        ),
+      });
+    };
+
+    const rendered = render(
+      React.createElement(
+        React.Profiler,
+        { id: 'message-list', onRender },
+        React.createElement(MessageList, { conversation }),
+      ),
+    );
+    container = rendered.container;
+    const scroller = rendered.container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
+
+    // A short viewport leaves the reader away from the bottom, so the pill shows.
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeTruthy();
+
+    // The viewport grows until the thread nearly fits; the trim at the top then
+    // leaves the reader at the bottom, where no pill is due.
+    commits.length = 0;
+    layout.clientHeight = 500;
+    layout.ids = ['m2', 'm3', 'm4', 'm5', 'm6', 'n0'];
+    act(() => {
+      useChatStore.setState({
+        messages: {
+          c1: layout.ids.map((id, index) => message(id, String(index + 2))),
+        },
+      });
+    });
+    patchRows();
+
+    const spacerCommit = commits.find((commit) => commit.spacer);
+    expect(spacerCommit).toBeTruthy();
+    expect(spacerCommit!.pill).toBe(false);
+    expect(
+      screen.queryByRole('button', { name: /jump to latest|new message/i }),
+    ).toBeNull();
   });
 
   it('does not pin to the bottom when a jump to latest fails', async () => {
@@ -560,60 +602,8 @@ describe('message list forward loading on scroll', () => {
     ) as HTMLElement;
     if (!scroller) throw new Error('message scroller missing');
 
-    let scrollTop = 0;
-    Object.defineProperty(scroller, 'scrollTop', {
-      configurable: true,
-      get: () => scrollTop,
-      set: (value: number) => {
-        scrollTop = value;
-      },
-    });
-    Object.defineProperty(scroller, 'scrollHeight', {
-      configurable: true,
-      get: () => ids.length * rowHeight,
-    });
-    Object.defineProperty(scroller, 'clientHeight', {
-      configurable: true,
-      get: () => clientHeight,
-    });
-    Object.defineProperty(scroller, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({
-        top: 0,
-        bottom: clientHeight,
-        height: clientHeight,
-        left: 0,
-        right: 0,
-        width: 0,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }),
-    });
-
-    const rows = new Map<string, HTMLElement>();
-    for (const id of ids) {
-      const row = scroller.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
-      if (!row) throw new Error(`row ${id} missing`);
-      rows.set(id, row);
-      Object.defineProperty(row, 'getBoundingClientRect', {
-        configurable: true,
-        value: () => {
-          const top = position(id) - scrollTop;
-          return {
-            top,
-            bottom: top + rowHeight,
-            height: rowHeight,
-            left: 0,
-            right: 0,
-            width: 0,
-            x: 0,
-            y: 0,
-            toJSON: () => ({}),
-          };
-        },
-      });
-    }
+    const layout = { ids, scrollTop: 0, clientHeight };
+    mockScrollLayout(scroller, layout, rowHeight);
 
     (
       Element.prototype as unknown as {
@@ -622,14 +612,14 @@ describe('message list forward loading on scroll', () => {
     ).scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions) {
       const id = (this as HTMLElement).dataset.messageId;
       if (!id || options?.block !== 'center') return;
-      scrollTop = position(id) + rowHeight / 2 - clientHeight / 2;
+      layout.scrollTop = position(id) + rowHeight / 2 - clientHeight / 2;
     };
 
     act(() => {
       useChatStore.setState({ focus: { conversationId: 'c1', messageId: 'm5' } });
     });
 
-    const hit = rows.get('m5')!;
+    const hit = scroller.querySelector<HTMLElement>('[data-message-id="m5"]')!;
     const rect = hit.getBoundingClientRect();
     expect(rect.top).toBeGreaterThanOrEqual(0);
     expect(rect.bottom).toBeLessThanOrEqual(clientHeight);
