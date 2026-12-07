@@ -625,4 +625,103 @@ describe('message list forward loading on scroll', () => {
     expect(rect.bottom).toBeLessThanOrEqual(clientHeight);
     expect(rect.top + rect.height / 2).toBe(clientHeight / 2);
   });
+
+  it('counts a burst that trims the row the reader last saw', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3'], scrollTop: 0, clientHeight: 100 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      // No forward page to offer, so only the count can raise the pill.
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
+
+    // Park the reader at the top, away from the newest row.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    // Let the list record the starting height before it changes.
+    act(() => {
+      useChatStore.setState((state) => ({ messages: { c1: [...state.messages.c1!] } }));
+    });
+    expect(
+      screen.queryByRole('button', { name: /jump to latest|new message/i }),
+    ).toBeNull();
+
+    // Three live messages replace the whole window: the row the reader last saw
+    // is gone, so a count read back from that id would come out zero and the
+    // pill would vanish precisely when the most arrived.
+    layout.ids = ['n1', 'n2', 'n3'];
+    act(() => {
+      useChatStore.setState({
+        messages: {
+          c1: ['n1', 'n2', 'n3'].map((id, index) => message(id, String(index + 4))),
+        },
+      });
+    });
+    patchRows();
+
+    expect(screen.getByRole('button', { name: '3 new messages' })).toBeTruthy();
+  });
+
+  it('does not follow the typing row from the 160-220px band', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3', 'm4', 'm5'], scrollTop: 0, clientHeight: 250 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    mockScrollLayout(scroller, layout, rowHeight);
+
+    // 70px down a 500px thread in a 250px viewport leaves 180px below the
+    // reader: inside the old 220px "near bottom" rule, outside the pinned band.
+    layout.scrollTop = 70;
+    fireEvent.scroll(scroller);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+
+    act(() => {
+      useChatStore.setState({
+        typing: {
+          c1: [
+            {
+              conversationId: 'c1',
+              userId: 'u2',
+              displayName: 'Peer',
+              until: Date.now() + 5000,
+            },
+          ],
+        },
+      });
+    });
+
+    expect(scroller.scrollTop).toBe(70);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
 });

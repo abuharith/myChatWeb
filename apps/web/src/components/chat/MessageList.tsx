@@ -43,6 +43,11 @@ export const MAX_TOP_SPACER = 480;
  */
 const PINNED_THRESHOLD = 160;
 
+/** `seq` is the database's `BigInt` sequence carried across the wire as a string. */
+function isNewerSeq(seq: string, than: string): boolean {
+  return BigInt(seq) > BigInt(than);
+}
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -123,7 +128,13 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const anchor = useRef<{ id: string; top: number }[] | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
-  const lastSeen = useRef<string | null>(null);
+  /**
+   * The newest sequence already accounted for. The count is kept from arrivals
+   * rather than read back from a remembered row id: a burst that fills the
+   * window trims the row the reader last saw, and an id that has left the DOM
+   * cannot say how much arrived.
+   */
+  const countedSeq = useRef<string | null>(null);
   const forceBottom = useRef(false);
   const olderButton = useRef<HTMLButtonElement>(null);
   const olderFocus = useRef(false);
@@ -269,17 +280,36 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   // A live message while the reader is scrolled away is announced by the jump
   // pill, not by yanking the viewport; count what arrived since they left.
   useEffect(() => {
-    const last = messages[messages.length - 1];
-    if (!last) return;
+    // Optimistic rows have no sequence of their own, so they cannot mark where
+    // the reader got to.
+    let newest: MessageDTO | undefined;
+    for (const row of [...messages].reverse()) {
+      if (!row.id.startsWith('temp-')) {
+        newest = row;
+        break;
+      }
+    }
+    if (!newest) return;
+    const counted = countedSeq.current;
+    if (counted === null) {
+      countedSeq.current = newest.seq;
+      return;
+    }
     if (pinned.current) {
-      lastSeen.current = last.id;
+      countedSeq.current = newest.seq;
       setUnseen(0);
       return;
     }
-    const index = lastSeen.current
-      ? messages.findIndex((message) => message.id === lastSeen.current)
-      : -1;
-    setUnseen(index >= 0 ? messages.length - index - 1 : 0);
+    // A page in either direction leaves the newest row where it was; only rows
+    // past the sequence already accounted for are arrivals.
+    if (!isNewerSeq(newest.seq, counted)) return;
+    const arrived = messages.reduce(
+      (count, row) =>
+        !row.id.startsWith('temp-') && isNewerSeq(row.seq, counted) ? count + 1 : count,
+      0,
+    );
+    countedSeq.current = newest.seq;
+    if (arrived > 0) setUnseen((previous) => previous + arrived);
   }, [messages]);
 
   // What the status line says after a page lands; the scroller itself no longer
