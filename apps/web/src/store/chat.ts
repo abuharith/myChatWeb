@@ -76,6 +76,8 @@ interface ChatState {
   jumpToLatest: (conversationId: string) => Promise<boolean>;
   /** Remembers the row at the top of the viewport so a reload can land on it. */
   savePosition: (conversationId: string, messageId: string, seq: string) => void;
+  /** Forgets a thread the reader left at its newest row, so it reopens there. */
+  clearPosition: (conversationId: string) => void;
   clearFocus: () => void;
   send: (
     body: string,
@@ -644,6 +646,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   savePosition: (conversationId, messageId, seq) => {
     positions = { ...positions, [conversationId]: { messageId, seq } };
+    persistPositions(get().userId, positions);
+  },
+
+  clearPosition: (conversationId) => {
+    // A reader at the newest row has no place to return to; the next open
+    // should load the newest page. No-op when nothing was stored, so the scroll
+    // handler can call it on every event while pinned without writing storage.
+    if (!positions[conversationId]) return;
+    const next = { ...positions };
+    delete next[conversationId];
+    positions = next;
     persistPositions(get().userId, positions);
   },
 

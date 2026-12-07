@@ -366,4 +366,20 @@ describe('chat store jump-to-message and paging', () => {
     expect(state.focus).toEqual({ conversationId: 'c1', messageId: 'm5', silent: true });
     expect(state.messages.c1?.map((row) => row.id)).toEqual(['m5', 'm6']);
   });
+
+  it('reopens at the newest row once the saved position is cleared', async () => {
+    useChatStore.getState().savePosition('c1', 'm5', '5');
+    // What MessageList does when the reader reaches the bottom: there is no
+    // row to return to, so the next open must ask for the newest page.
+    useChatStore.getState().clearPosition('c1');
+    apiGet.mockResolvedValue(page([message('fresh', '500')], false));
+
+    useChatStore.getState().select('c1');
+
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledTimes(1));
+    expect(apiGet.mock.calls[0]?.[0]).toBe('/v1/conversations/c1/messages');
+    const state = useChatStore.getState();
+    expect(state.focus).toBeNull();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['fresh']);
+  });
 });

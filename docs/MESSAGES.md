@@ -67,6 +67,12 @@ every 400 ms) as `{ messageId, seq }`. Opening a conversation replays that
 position through the same jump path, silently — centred, no flash — and falls
 back to the newest page if the row has since been deleted.
 
+A thread the reader left at its newest row stores nothing: reaching the bottom
+clears the entry, so reopening lands on the newest row instead of on a row the
+window may since have trimmed away. The jump pill counts only other people's
+messages as arrivals — a reader's own send, echoed back with a real sequence,
+is not news to them.
+
 ## Accessibility
 
 The scrollport is no longer an `aria-live` region: a page would re-announce a

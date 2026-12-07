@@ -79,6 +79,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const loadNewer = useChatStore((state) => state.loadNewer);
   const jumpToLatest = useChatStore((state) => state.jumpToLatest);
   const savePosition = useChatStore((state) => state.savePosition);
+  const clearPosition = useChatStore((state) => state.clearPosition);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
   const typing = useChatStore((state) => state.typing[conversation.id] ?? []);
@@ -309,12 +310,18 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (!isNewerSeq(newest, counted)) return;
     const arrived = messages.reduce(
       (count, row) =>
-        !row.id.startsWith('temp-') && isNewerSeq(row.seq, counted) ? count + 1 : count,
+        !row.id.startsWith('temp-') &&
+        isNewerSeq(row.seq, counted) &&
+        // The reader's own send is not news to them: the optimistic row is
+        // skipped above, but the server echo replaces it with a real sequence.
+        !(me?.id && row.sender?.id === me.id)
+          ? count + 1
+          : count,
       0,
     );
     countedSeq.current = newest;
     if (arrived > 0) setUnseen((previous) => previous + arrived);
-  }, [messages]);
+  }, [messages, me?.id]);
 
   // What the status line says after a page lands; the scroller itself no longer
   // carries aria-live, so a page does not re-announce every loaded row.
@@ -401,13 +408,20 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     }
 
     // Remember where the reader is, a few times a second rather than every
-    // scroll event; reopening the app lands back on this row.
-    const top = anchor.current?.[0];
-    const now = Date.now();
-    if (top && now - savedAt.current > 400) {
-      savedAt.current = now;
-      const message = messages.find((item) => item.id === top.id);
-      if (message) savePosition(conversation.id, message.id, message.seq);
+    // scroll event; reopening the app lands back on this row. At the newest row
+    // there is nowhere to return to, so the entry is dropped instead: the
+    // thread reopens at its newest row rather than on a row that may since have
+    // been trimmed away.
+    if (pinnedNow) {
+      clearPosition(conversation.id);
+    } else {
+      const top = anchor.current?.[0];
+      const now = Date.now();
+      if (top && now - savedAt.current > 400) {
+        savedAt.current = now;
+        const message = messages.find((item) => item.id === top.id);
+        if (message) savePosition(conversation.id, message.id, message.seq);
+      }
     }
 
     if (!hasMoreNewer || loading || newerError) return;
