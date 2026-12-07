@@ -27,6 +27,15 @@ function callLabel(call: NonNullable<MessageDTO['call']>): string {
   return noun;
 }
 
+/**
+ * How tall the blank band above the oldest loaded row may grow. It exists so a
+ * trim at the very top cannot move the rows a reader is reading, but a reader
+ * who parks at the top through a long burst would otherwise collect a band that
+ * eats the viewport; past this height the older rows are one click away and the
+ * band stops taking more.
+ */
+export const MAX_TOP_SPACER = 480;
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -205,21 +214,27 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         // top: give the missing height to a spacer so what is on screen holds.
         const deficit = -(element.scrollTop + delta);
         element.scrollTop = 0;
-        setTopSpacer((height) => height + deficit);
-        anchor.current = null;
-        // The spacer is a second commit; without these the next pass compares
-        // against the pre-trim rows and scrolls by the height difference.
-        pinned.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 160;
-        metrics.current = {
-          conversationId: conversation.id,
-          firstId,
-          lastId,
-          height: element.scrollHeight,
-        };
-        return;
+        const next = Math.min(topSpacer + deficit, MAX_TOP_SPACER);
+        if (next > topSpacer) {
+          setTopSpacer(next);
+          anchor.current = null;
+          // The spacer is a second commit; without these the next pass compares
+          // against the pre-trim rows and scrolls by the height difference.
+          pinned.current =
+            element.scrollHeight - element.scrollTop - element.clientHeight < 160;
+          metrics.current = {
+            conversationId: conversation.id,
+            firstId,
+            lastId,
+            height: element.scrollHeight,
+          };
+          return;
+        }
+        // The spacer has hit its cap; the rows take the rest of the shift and
+        // the snapshot is re-read below so the next trim still has an anchor.
+      } else {
+        element.scrollTop += delta;
       }
-      element.scrollTop += delta;
     } else if (shifted && element.scrollHeight !== previous.height) {
       // No layout to measure (jsdom): only the height delta is available.
       element.scrollTop += element.scrollHeight - previous.height;
@@ -346,7 +361,11 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
       // Mid-history: the newest rows are not loaded, so a reload is the honest
       // way back; the layout pass then pins the new bottom.
       forceBottom.current = true;
-      void jumpToLatest(conversation.id);
+      void jumpToLatest(conversation.id).then((jumped) => {
+        // A failed reload leaves the reader where they were; pinning them to the
+        // bottom on the next message would be an unrequested jump.
+        if (!jumped) forceBottom.current = false;
+      });
       return;
     }
     const element = scrollRef.current;

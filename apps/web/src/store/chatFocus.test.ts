@@ -327,13 +327,28 @@ describe('chat store jump-to-message and paging', () => {
     });
     apiGet.mockResolvedValue(page([message('fresh', '500')], false));
 
-    await useChatStore.getState().jumpToLatest('c1');
+    await expect(useChatStore.getState().jumpToLatest('c1')).resolves.toBe(true);
 
     expect(apiGet).toHaveBeenCalledWith('/v1/conversations/c1/messages');
     const state = useChatStore.getState();
     expect(state.messages.c1?.map((row) => row.id)).toEqual(['fresh']);
     expect(state.hasMoreNewer.c1).toBe(false);
     expect(state.focus).toBeNull();
+  });
+
+  it('reports a failed jump to the latest page and keeps the thread intact', async () => {
+    useChatStore.setState({
+      messages: { c1: [message('old', '1')] },
+      hasMoreNewer: { c1: true },
+    });
+    apiGet.mockRejectedValue(new Error('offline'));
+
+    await expect(useChatStore.getState().jumpToLatest('c1')).resolves.toBe(false);
+
+    const state = useChatStore.getState();
+    expect(state.messages.c1?.map((row) => row.id)).toEqual(['old']);
+    expect(state.loadingMessages).toBe(false);
+    expect(state.error).toBe('Could not load messages');
   });
 
   it('reopens a saved reading position instead of the newest row', async () => {

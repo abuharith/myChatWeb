@@ -61,7 +61,8 @@ interface ChatState {
   loadConversations: () => Promise<void>;
   select: (conversationId: string) => void;
   closeActive: () => void;
-  loadMessages: (conversationId: string, before?: string) => Promise<void>;
+  /** Resolves false when the page did not replace the thread (failure or a race). */
+  loadMessages: (conversationId: string, before?: string) => Promise<boolean>;
   loadNewer: (conversationId: string) => Promise<void>;
   focusMessage: (
     conversationId: string,
@@ -71,8 +72,8 @@ interface ChatState {
   ) => Promise<void>;
   /** Reopens a thread where the reader left it, falling back to the newest page. */
   openThread: (conversationId: string) => Promise<void>;
-  /** Drops back to the newest page, for a reader who has scrolled away from it. */
-  jumpToLatest: (conversationId: string) => Promise<void>;
+  /** Drops back to the newest page; false when the reload failed. */
+  jumpToLatest: (conversationId: string) => Promise<boolean>;
   /** Remembers the row at the top of the viewport so a reload can land on it. */
   savePosition: (conversationId: string, messageId: string, seq: string) => void;
   clearFocus: () => void;
@@ -429,7 +430,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const page = await api.get<MessagePage>(
         `/v1/conversations/${conversationId}/messages${query}`,
       );
-      if (epoch !== threadEpoch) return;
+      if (epoch !== threadEpoch) return false;
       set((state) => {
         const merged = before
           ? mergeMessages(state.messages[conversationId] ?? [], page.messages)
@@ -457,9 +458,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
         };
       });
       if (!before) get().markRead(conversationId);
+      return true;
     } catch {
-      if (epoch !== threadEpoch) return;
+      if (epoch !== threadEpoch) return false;
       set({ loadingMessages: false, error: 'Could not load messages' });
+      return false;
     }
   },
 
@@ -616,7 +619,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   jumpToLatest: async (conversationId) => {
     focusRequest += 1;
     set({ focus: null });
-    await get().loadMessages(conversationId);
+    return get().loadMessages(conversationId);
   },
 
   savePosition: (conversationId, messageId, seq) => {
