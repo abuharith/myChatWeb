@@ -13,7 +13,7 @@ import { useChatStore } from '../../store/chat';
 
 const loadNewer = vi.hoisted(() => vi.fn());
 
-function message(id: string, seq: string): MessageDTO {
+function message(id: string, seq: string, senderId?: string): MessageDTO {
   return {
     id,
     clientId: `client-${id}`,
@@ -22,7 +22,16 @@ function message(id: string, seq: string): MessageDTO {
     type: 'TEXT',
     body: `body ${id}`,
     encrypted: false,
-    sender: null,
+    sender: senderId
+      ? {
+          id: senderId,
+          username: senderId,
+          displayName: senderId,
+          avatarUrl: null,
+          presence: 'ONLINE',
+          lastSeenAt: null,
+        }
+      : null,
     replyToId: null,
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
@@ -570,6 +579,116 @@ describe('message list forward loading on scroll', () => {
     });
 
     expect(screen.getByRole('button', { name: '1 new message' })).toBeTruthy();
+  });
+
+  it('does not count the reader’s own send as a new message', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3'], scrollTop: 0, clientHeight: 100 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      // No forward page, so only the count can raise the pill.
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    const patchRows = mockScrollLayout(scroller, layout, rowHeight);
+
+    // Park the reader away from the newest row; the opening pass pinned it.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+
+    // The optimistic row is skipped, but the server echoes it back with a real
+    // sequence. That echo is the reader's own text, not news.
+    layout.ids = ['m1', 'm2', 'm3', 'mine'];
+    act(() => {
+      useChatStore.setState({
+        messages: {
+          c1: [
+            message('m1', '1'),
+            message('m2', '2'),
+            message('m3', '3'),
+            message('mine', '4', 'me'),
+          ],
+        },
+      });
+    });
+    patchRows();
+    expect(
+      screen.queryByRole('button', { name: /jump to latest|new message/i }),
+    ).toBeNull();
+
+    // A peer message after it is the first arrival that counts.
+    layout.ids = ['m1', 'm2', 'm3', 'mine', 'theirs'];
+    act(() => {
+      useChatStore.setState({
+        messages: {
+          c1: [
+            message('m1', '1'),
+            message('m2', '2'),
+            message('m3', '3'),
+            message('mine', '4', 'me'),
+            message('theirs', '5', 'peer'),
+          ],
+        },
+      });
+    });
+    patchRows();
+
+    expect(screen.getByRole('button', { name: '1 new message' })).toBeTruthy();
+  });
+
+  it('drops the saved reading position while the reader sits at the bottom', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3'], scrollTop: 0, clientHeight: 100 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const savePosition = vi.fn();
+    const clearPosition = vi.fn();
+    act(() => {
+      useChatStore.setState({ savePosition, clearPosition });
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    mockScrollLayout(scroller, layout, rowHeight);
+
+    // Away from the newest row, the top visible row is remembered.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(savePosition).toHaveBeenCalledWith('c1', 'm1', '1');
+
+    // Back at the newest row there is nowhere to return to; a thread left here
+    // must reopen at its newest row, not on a row that may have been trimmed.
+    layout.scrollTop = layout.ids.length * rowHeight;
+    fireEvent.scroll(scroller);
+    expect(clearPosition).toHaveBeenCalledWith('c1');
+    expect(savePosition).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a search hit centred once the jump settles', () => {
