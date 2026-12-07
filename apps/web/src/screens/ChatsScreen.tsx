@@ -238,7 +238,7 @@ export function ChatsScreen() {
         {conversation ? (
           <>
             <ChatHeader />
-            <MessageList conversation={conversation} />
+            <MessageList key={conversation.id} conversation={conversation} />
             <Composer conversation={conversation} />
           </>
         ) : (

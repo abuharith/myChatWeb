@@ -19,9 +19,10 @@ because an unbounded timeline would grow for as long as a thread is scrolled.
    far the first row that is _still in the DOM_ moved. Remembering several rows
    matters: when a full window drops the row the reader was anchored to, the next
    row takes over instead of the list falling back to a height guess.
-3. **Two gestures move the viewport on purpose**: opening a thread (newest row)
-   and a search jump (the hit, centred). Everything else — a page in either
-   direction, a live message, a trim — preserves what is on screen.
+3. **Two gestures move the viewport on purpose**: opening a thread — at its
+   saved row, or at the newest row when there is no saved position — and a
+   search jump (the hit, centred). Everything else — a page in either direction,
+   a live message, a trim — preserves what is on screen.
 
 ## When there is no offset left to give
 
@@ -61,8 +62,8 @@ nothing arrived — and clicking it reloads the newest page and pins the bottom
 
 ## Reading position across reloads
 
-The top visible row is saved per account in `localStorage` (throttled, four
-times a second) as `{ messageId, seq }`. Opening a conversation replays that
+The top visible row is saved per account in `localStorage` (at most one write
+every 400 ms) as `{ messageId, seq }`. Opening a conversation replays that
 position through the same jump path, silently — centred, no flash — and falls
 back to the newest page if the row has since been deleted.
 
