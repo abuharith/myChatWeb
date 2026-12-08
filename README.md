@@ -37,8 +37,7 @@ tests, `media:verify` and the web build — against the local embedded PostgreSQ
 `npm run media:verify -w @voidlink/server` (self-contained: spins up S3 + FFmpeg).
 The browser suite (real Chromium, embedded PostgreSQL, position-preserving
 message history) and the 120-row window it guards are described in
-[docs/MESSAGES.md](docs/MESSAGES.md); the call suite is in
-[docs/CALLS.md](docs/CALLS.md).
+[docs/MESSAGES.md](docs/MESSAGES.md).
 
 ## Auth & socket notes
 
