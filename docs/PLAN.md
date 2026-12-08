@@ -643,6 +643,7 @@ flash; `tsc` clean on shared, server and web. **Browser:** the three message spe
 centres it (before and after the flash clears), the jumped window stays bounded
 and keeps paging forwards, alongside the long-thread window and its spacer, the
 jump pill, the restored reading position and a phone-sized viewport. The snippet
-highlight markup is asserted in jsdom rather than in the browser spec. The
+highlight is asserted in the browser as well as in jsdom: the hit's `<mark>`
+elements carry the matched words and no raw sentinel character reaches the DOM. The
 LiveKit-dependent group-call specs remain outside this suite. The remaining
 Phase 6 extras (stories, settings, push, admin) are not started.

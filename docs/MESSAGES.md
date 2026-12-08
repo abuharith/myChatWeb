@@ -88,7 +88,7 @@ the next layout pass pull it back. The browser specs measure real rectangles:
 
 | Spec                            | What it proves                                                                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `message-history.spec.ts`       | opens at the newest row, backward and forward paging, anchored rows, search jump centring, a phone-sized viewport, a paging time ceiling |
+| `message-history.spec.ts`       | opens at the newest row, backward and forward paging, anchored rows, search jump centring, snippet highlighting, a phone-sized viewport, a paging time ceiling |
 | `message-window.spec.ts`        | a live message in a full window (at the top and mid-thread), the jump-to-latest pill, position restored after a reload, keyboard paging  |
 | `message-history-group.spec.ts` | the same anchoring in a group thread, where author names make rows taller and uneven                                                     |
 

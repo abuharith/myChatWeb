@@ -174,6 +174,43 @@ test('a search jump centres its hit and keeps it in view', async ({ browser, req
   await context.close();
 });
 
+test('marks the matched words in a search snippet', async ({ browser, request }) => {
+  const reader = await seedUser(request, 'snippet-a');
+  const peer = await seedUser(request, 'snippet-b');
+  const conversationId = await startDirect(request, reader, peer);
+  await seedThread(conversationId, reader.id, 60);
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, reader);
+  await openThread(page, peer.displayName);
+
+  await page.getByRole('button', { name: 'Search messages' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Search messages' });
+  await dialog.getByPlaceholder('Words from any channel').fill('history line 25');
+  await expect(dialog.getByText(/\d+\+? found/)).toBeVisible();
+
+  const firstHit = dialog.locator('li button').first();
+  await expect(firstHit).toBeVisible();
+
+  // The server marks matches with U+0001/U+0002 instead of HTML; the panel has to
+  // turn those into <mark>, one per matched lexeme.
+  const marks = firstHit.locator('mark');
+  await expect.poll(async () => marks.count()).toBeGreaterThanOrEqual(2);
+  const marked = (await marks.allTextContents()).map((text) => text.trim().toLowerCase());
+  expect(marked).toContain('history');
+  expect(marked).toContain('line');
+  expect(marked.join(' ')).toContain('25');
+
+  // A sentinel that reaches the DOM would render as nothing and leave the match
+  // unmarked, so check the rendered text carries neither character.
+  const rendered = (await firstHit.evaluate((element) => element.textContent)) ?? '';
+  expect(rendered).not.toContain('\u0001');
+  expect(rendered).not.toContain('\u0002');
+
+  await context.close();
+});
+
 test('pages history on a phone-sized viewport without losing the row', async ({
   browser,
   request,
