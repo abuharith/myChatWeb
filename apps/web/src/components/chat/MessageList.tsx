@@ -414,6 +414,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     // been trimmed away.
     if (pinnedNow) {
       clearPosition(conversation.id);
+      // Clearing must not inherit the save throttle: a reader who bounces off
+      // the bottom and straight back up would otherwise carry no position for
+      // up to 400 ms, and a reload in that gap opens at the newest row.
+      savedAt.current = 0;
     } else {
       const top = anchor.current?.[0];
       const now = Date.now();
