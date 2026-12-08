@@ -637,7 +637,12 @@ a dangling focus.
 filter, rank order, sentinel snippets, keyset paging); 7 server integration tests
 for the filters, ordering, snippets and the rank+seq cursor; full server suite 8
 files / 59 tests; 13 web store tests plus 4 jsdom tests for the panel and the
-flash; `tsc` clean on shared, server and web. **Not run:** the browser/e2e path
-(LiveKit and browser binaries are still unavailable in this environment), so the
-panel and the highlight have not been seen in a real chat. The remaining Phase 6
-extras (stories, settings, push, admin) are not started.
+flash; `tsc` clean on shared, server and web. **Browser:** the three message specs
+(8 tests) ran in real Chromium against the embedded PostgreSQL on a fresh
+`npm ci` — the panel opens, a query returns hits, clicking one jumps to it and
+centres it (before and after the flash clears), the jumped window stays bounded
+and keeps paging forwards, alongside the long-thread window and its spacer, the
+jump pill, the restored reading position and a phone-sized viewport. The snippet
+highlight markup is asserted in jsdom rather than in the browser spec. The
+LiveKit-dependent group-call specs remain outside this suite. The remaining
+Phase 6 extras (stories, settings, push, admin) are not started.
