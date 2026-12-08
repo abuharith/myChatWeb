@@ -155,6 +155,11 @@ function renderList(hasMoreNewer = true, loadingMessages = false) {
   return scroller;
 }
 
+// The storage-backed actions are replaced in some tests; keep the real ones so
+// every test in this file starts from the store's own behaviour.
+const realSavePosition = useChatStore.getState().savePosition;
+const realClearPosition = useChatStore.getState().clearPosition;
+
 describe('message list forward loading on scroll', () => {
   beforeEach(() => {
     (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView =
@@ -174,6 +179,10 @@ describe('message list forward loading on scroll', () => {
 
   afterEach(() => {
     cleanup();
+    useChatStore.setState({
+      savePosition: realSavePosition,
+      clearPosition: realClearPosition,
+    });
   });
 
   it('loads the next page when the thread is scrolled near its end', () => {
@@ -689,6 +698,52 @@ describe('message list forward loading on scroll', () => {
     fireEvent.scroll(scroller);
     expect(clearPosition).toHaveBeenCalledWith('c1');
     expect(savePosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves the next position immediately after clearing at the bottom', () => {
+    const rowHeight = 100;
+    const layout = { ids: ['m1', 'm2', 'm3'], scrollTop: 0, clientHeight: 100 };
+
+    useChatStore.setState({
+      messages: { c1: layout.ids.map((id, index) => message(id, String(index + 1))) },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+
+    const savePosition = vi.fn();
+    const clearPosition = vi.fn();
+    act(() => {
+      useChatStore.setState({ savePosition, clearPosition });
+    });
+
+    const { container } = render(React.createElement(MessageList, { conversation }));
+    const scroller = container.querySelector(
+      '[data-testid="message-scroller"]',
+    ) as HTMLElement;
+    if (!scroller) throw new Error('message scroller missing');
+    mockScrollLayout(scroller, layout, rowHeight);
+
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(savePosition).toHaveBeenCalledTimes(1);
+
+    layout.scrollTop = layout.ids.length * rowHeight;
+    fireEvent.scroll(scroller);
+    expect(clearPosition).toHaveBeenCalledWith('c1');
+
+    // Scrolling straight back up lands inside the old 400 ms save window; the
+    // clear must reset it, or this place is never stored and a reload opens at
+    // the newest row instead of here.
+    layout.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(savePosition).toHaveBeenCalledTimes(2);
+    expect(savePosition).toHaveBeenLastCalledWith('c1', 'm1', '1');
   });
 
   it('keeps a search hit centred once the jump settles', () => {
