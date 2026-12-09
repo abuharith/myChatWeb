@@ -17,11 +17,15 @@ import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
 import { get as getConversation } from '../services/conversation.service';
 
+// Uploads and calls share the Redis store search uses, so their buckets also
+// survive a restart and count across instances. Each limiter has its own
+// namespace, so they do not spend each other's budget.
 const uploadLimiter = rateLimit({
   windowMs: 60_000,
   limit: 40,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  store: createRateLimitStore('uploads'),
   message: { error: { code: 'RATE_LIMITED', message: 'Too many uploads, wait a minute' } },
 });
 
@@ -30,6 +34,7 @@ const callLimiter = rateLimit({
   limit: RATE_LIMITS.calls,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  store: createRateLimitStore('calls'),
   // authGuard runs first, so every key is a signed-in user.
   keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
   message: { error: { code: 'RATE_LIMITED', message: 'Too many calls, wait a minute' } },

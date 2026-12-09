@@ -120,7 +120,8 @@ conversation the caller is not in returns an empty page.
 
 The search bucket is per account, not per connection, and it is shared when
 `REDIS_URL` is set: every server instance counts into the same key and the count
-survives a restart. Without `REDIS_URL` each process keeps its own bucket.
+survives a restart. Without `REDIS_URL` each process keeps its own bucket. The
+upload and call buckets work the same way, each with its own key space.
 
 A query that contains no searchable word (for example `..`) is not an error: it
 returns `{ hits: [], hasMore: false, nextCursor: null }`.
