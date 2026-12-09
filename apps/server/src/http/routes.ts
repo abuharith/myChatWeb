@@ -4,6 +4,7 @@ import { RATE_LIMITS } from '@voidlink/shared';
 import { isTest } from '../config/env';
 import { asyncHandler } from './async-handler';
 import { unauthorized } from '../lib/errors';
+import { createRateLimitStore } from '../lib/rate-limit-store';
 import { authGuard } from './middleware/auth';
 import { validateBody } from './middleware/validate';
 import { loginSchema, registerSchema } from '@voidlink/shared';
@@ -36,11 +37,14 @@ const callLimiter = rateLimit({
 
 // Search runs a ranked full-text scan, so it is the most expensive read in the
 // API. Bucket it per account: one user cannot use up another user's budget.
+// With REDIS_URL the buckets are shared, so every instance sees one count and a
+// restart does not hand out a fresh 30.
 const searchLimiter = rateLimit({
   windowMs: 60_000,
   limit: RATE_LIMITS.messages,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  store: createRateLimitStore('search'),
   // authGuard runs first, so every key is a signed-in user.
   keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
   message: { error: { code: 'RATE_LIMITED', message: 'Too many searches, wait a minute' } },

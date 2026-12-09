@@ -118,6 +118,10 @@ conversation the caller is not in returns an empty page.
 | 401    | `UNAUTHORIZED`     | No valid access token.                                      |
 | 429    | `RATE_LIMITED`     | More than 30 searches in a minute for one account.          |
 
+The search bucket is per account, not per connection, and it is shared when
+`REDIS_URL` is set: every server instance counts into the same key and the count
+survives a restart. Without `REDIS_URL` each process keeps its own bucket.
+
 A query that contains no searchable word (for example `..`) is not an error: it
 returns `{ hits: [], hasMore: false, nextCursor: null }`.
 
