@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { type Store } from 'express-rate-limit';
 import { RATE_LIMITS } from '@voidlink/shared';
 import { isTest } from '../config/env';
 import { asyncHandler } from './async-handler';
@@ -17,54 +17,66 @@ import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
 import { get as getConversation } from '../services/conversation.service';
 
-// Uploads and calls share the Redis store search uses, so their buckets also
-// survive a restart and count across instances. Each limiter has its own
-// namespace, so they do not spend each other's budget.
-const uploadLimiter = rateLimit({
-  windowMs: 60_000,
+type StoreFactory = (namespace: string) => Store | undefined;
+
+/**
+ * Uploads and calls share the Redis store search uses, so their buckets also
+ * survive a restart and count across instances. Each limiter has its own
+ * namespace, so they do not spend each other's budget. `storeFactory` is a test
+ * seam, so a test can watch the keys without a live Redis.
+ */
+export function createLimiters(storeFactory: StoreFactory = createRateLimitStore) {
+  const uploads = rateLimit({
+    windowMs: 60_000,
   limit: 40,
   standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  store: createRateLimitStore('uploads'),
-  message: { error: { code: 'RATE_LIMITED', message: 'Too many uploads, wait a minute' } },
-});
+    legacyHeaders: false,
+    store: storeFactory('uploads'),
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many uploads, wait a minute' } },
+  });
 
-const callLimiter = rateLimit({
-  windowMs: 60_000,
-  limit: RATE_LIMITS.calls,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  store: createRateLimitStore('calls'),
-  // authGuard runs first, so every key is a signed-in user.
-  keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
-  message: { error: { code: 'RATE_LIMITED', message: 'Too many calls, wait a minute' } },
-});
+  const calls = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.calls,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('calls'),
+    // authGuard runs first, so every key is a signed-in user.
+    keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many calls, wait a minute' } },
+  });
 
-// Search runs a ranked full-text scan, so it is the most expensive read in the
-// API. Bucket it per account: one user cannot use up another user's budget.
-// With REDIS_URL the buckets are shared, so every instance sees one count and a
-// restart does not hand out a fresh 30.
-const searchLimiter = rateLimit({
-  windowMs: 60_000,
-  limit: RATE_LIMITS.messages,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  store: createRateLimitStore('search'),
-  // authGuard runs first, so every key is a signed-in user.
-  keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
-  message: { error: { code: 'RATE_LIMITED', message: 'Too many searches, wait a minute' } },
-});
+  // Search runs a ranked full-text scan, so it is the most expensive read in the
+  // API. Bucket it per account: one user cannot use up another user's budget.
+  // With REDIS_URL the buckets are shared, so every instance sees one count and
+  // a restart does not hand out a fresh 30.
+  const search = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.messages,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('search'),
+    // authGuard runs first, so every key is a signed-in user.
+    keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many searches, wait a minute' } },
+  });
 
-const authLimiter = rateLimit({
-  windowMs: 60_000,
-  limit: RATE_LIMITS.auth,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  // The browser suite registers and signs in several accounts from one IP, so
-  // the per-IP sign-in limit is off while the server runs as a test server.
-  skip: () => isTest,
-  message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
-});
+  const auth = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.auth,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    // The browser suite registers and signs in several accounts from one IP, so
+    // the per-IP sign-in limit is off while the server runs as a test server.
+    skip: () => isTest,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
+  });
+
+  return { uploads, calls, search, auth };
+}
+
+const { uploads: uploadLimiter, calls: callLimiter, search: searchLimiter, auth: authLimiter } =
+  createLimiters();
 
 export function buildRouter(): Router {
   const router = Router();
