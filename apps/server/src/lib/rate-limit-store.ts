@@ -43,9 +43,10 @@ export class RedisRateLimitStore implements Store {
   private readyWait: Promise<void> | null = null;
   private redisDownUntil = 0;
 
-  constructor(namespace: string) {
+  /** `client` lets a test supply a fake Redis; production always dials REDIS_URL. */
+  constructor(namespace: string, client?: Redis) {
     this.prefix = `rl:${namespace}:`;
-    this.client = new Redis(env.REDIS_URL ?? '', {
+    this.client = client ?? new Redis(env.REDIS_URL ?? '', {
       // Fail fast instead of holding the request while Redis is away; the
       // fallback below takes over.
       connectTimeout: 2_000,
