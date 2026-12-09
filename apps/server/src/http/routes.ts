@@ -34,6 +34,18 @@ const callLimiter = rateLimit({
   message: { error: { code: 'RATE_LIMITED', message: 'Too many calls, wait a minute' } },
 });
 
+// Search runs a ranked full-text scan, so it is the most expensive read in the
+// API. Bucket it per account: one user cannot use up another user's budget.
+const searchLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: RATE_LIMITS.messages,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  // authGuard runs first, so every key is a signed-in user.
+  keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many searches, wait a minute' } },
+});
+
 const authLimiter = rateLimit({
   windowMs: 60_000,
   limit: RATE_LIMITS.auth,
@@ -90,7 +102,7 @@ export function buildRouter(): Router {
   );
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
-  router.get('/messages/search', authGuard, asyncHandler(messagesController.search));
+  router.get('/messages/search', authGuard, searchLimiter, asyncHandler(messagesController.search));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/conversations/:id/read', authGuard, asyncHandler(conversationController.markRead));
 

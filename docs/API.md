@@ -116,6 +116,7 @@ conversation the caller is not in returns an empty page.
 | 400    | `VALIDATION_ERROR` | `q` missing, shorter than 2 or longer than 200; `limit` out of range. |
 | 400    | `BAD_REQUEST`      | `cursor` cannot be decoded (`Invalid search cursor`).       |
 | 401    | `UNAUTHORIZED`     | No valid access token.                                      |
+| 429    | `RATE_LIMITED`     | More than 30 searches in a minute for one account.          |
 
 A query that contains no searchable word (for example `..`) is not an error: it
 returns `{ hits: [], hasMore: false, nextCursor: null }`.

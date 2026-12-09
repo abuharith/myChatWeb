@@ -260,6 +260,28 @@ describe('message search', () => {
     await search(tokenA, 'q=a').expect(400);
   });
 
+  it('rate-limits searches per account', async () => {
+    // Another account's traffic must neither use up nor reopen this budget, so
+    // only user C is pushed to the cap and user B proves it is still open.
+    const statuses: number[] = [];
+    let limited: { code?: string; message?: string } | null = null;
+
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const response = await search(tokenC, 'q=monolith');
+      statuses.push(response.status);
+      if (response.status === 429) {
+        limited = response.body.error;
+        break;
+      }
+    }
+
+    expect(statuses.filter((status) => status === 200).length).toBeGreaterThan(0);
+    expect(statuses[statuses.length - 1]).toBe(429);
+    expect(limited?.code).toBe('RATE_LIMITED');
+
+    await search(tokenB, 'q=monolith').expect(200);
+  });
+
   it('treats a query with no words as an empty page', async () => {
     const response = await search(tokenA, 'q=..').expect(200);
     expect(response.body.data).toEqual({ hits: [], hasMore: false, nextCursor: null });
