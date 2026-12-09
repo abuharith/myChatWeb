@@ -3,6 +3,9 @@ import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
 /** Prefix search keeps "mono" matching "monolith"; a full boolean parser would not. */
 const MAX_TERMS = 12;
 
+/** Letters and digits in any script, so Arabic, Cyrillic and accented words survive. */
+const WORD_RUN = /[\p{L}\p{N}\p{M}]+/gu;
+
 /**
  * Turns free text into a lexeme-prefix `tsquery` for `to_tsquery('simple', …)`.
  * Punctuation and operators are dropped rather than parsed, so a body of
@@ -10,7 +13,7 @@ const MAX_TERMS = 12;
  * Returns null when nothing searchable is left.
  */
 export function toPrefixTsQuery(input: string): string | null {
-  const terms = (input.toLowerCase().match(/[a-z0-9_]+/g) ?? []).slice(0, MAX_TERMS);
+  const terms = (input.toLowerCase().match(WORD_RUN) ?? []).slice(0, MAX_TERMS);
   if (terms.length === 0) return null;
   return terms.map((term) => `${term}:*`).join(' & ');
 }

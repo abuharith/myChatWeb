@@ -42,6 +42,9 @@ const deletedBody = 'monolith deleted for everyone';
 const viewOnceBody = 'monolith view once';
 const expiredBody = 'monolith expired already';
 const encryptedBody = 'monolith ciphertext';
+const arabicBody = 'نص عربي عن المونوليث';
+const cyrillicBody = 'Привет из Москвы';
+const accentedBody = 'un café très fort';
 
 const search = (token: string, query: string) =>
   request(app).get(`/v1/messages/search?${query}`).set(auth(token));
@@ -124,6 +127,16 @@ describe('message search', () => {
     await prisma.message.create({
       data: { ...base, clientId: crypto.randomUUID(), body: encryptedBody, encrypted: true },
     });
+
+    // Non-Latin and accented words must be searchable, so a term extractor that
+    // only knows [a-z] shows up here as an empty page.
+    for (const body of [arabicBody, cyrillicBody, accentedBody]) {
+      await request(app)
+        .post(`/v1/conversations/${convAB}/messages`)
+        .set(auth(tokenA))
+        .send({ clientId: crypto.randomUUID(), type: 'TEXT', body })
+        .expect(201);
+    }
 
     // Equal-rank rows for the keyset cursor: ties are broken by seq.
     for (let index = 1; index <= 7; index += 1) {
@@ -219,6 +232,27 @@ describe('message search', () => {
     expect(pages).toBe(3);
     expect(seen).toHaveLength(7);
     expect(new Set(seen).size).toBe(7);
+  });
+
+  it('matches words in Arabic, Cyrillic and accented scripts', async () => {
+    // Prefix search starts at the beginning of a lexeme, and Arabic joins its
+    // article to the noun, so the query carries the article too.
+    const arabic = await search(tokenA, `q=${encodeURIComponent('المونوليث')}`).expect(200);
+    expect(arabic.body.data.hits).toHaveLength(1);
+    expect(arabic.body.data.hits[0].message.body).toBe(arabicBody);
+    expect(arabic.body.data.hits[0].snippet).toContain(
+      `${SEARCH_HIGHLIGHT.open}المونوليث${SEARCH_HIGHLIGHT.close}`,
+    );
+
+    const cyrillic = await search(tokenA, `q=${encodeURIComponent('Москвы')}`).expect(200);
+    expect(cyrillic.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body)).toEqual([
+      cyrillicBody,
+    ]);
+
+    const accented = await search(tokenA, `q=${encodeURIComponent('café')}`).expect(200);
+    expect(accented.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body)).toEqual([
+      accentedBody,
+    ]);
   });
 
   it('rejects a malformed cursor and a one-character query', async () => {

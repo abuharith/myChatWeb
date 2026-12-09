@@ -60,7 +60,7 @@ conversation. The index is the trigger-maintained `messages.searchVector`
 
 | Name             | Required | Meaning                                                                 |
 | ---------------- | -------- | ----------------------------------------------------------------------- |
-| `q`              | yes      | 2–200 characters. Words are lowercased and matched as prefixes (`mono` finds `monolith`), combined with AND; at most 12 words are used. |
+| `q`              | yes      | 2–200 characters. Words are lowercased and matched as prefixes (`mono` finds `monolith`), combined with AND; at most 12 words are used. Words may be in any script: Arabic, Cyrillic and accented letters are kept, punctuation and symbols are dropped. |
 | `conversationId` | no       | Restricts the search to one conversation the caller is an active member of. |
 | `cursor`         | no       | Opaque value from a previous response's `nextCursor`.                   |
 | `limit`          | no       | 1–60, default 20.                                                       |
