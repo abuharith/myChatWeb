@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import type { SearchCursor } from '../lib/search';
+import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
+import { highlightTerms, type SearchCursor } from '../lib/search';
 import { messageInclude, type MessageRow } from '../services/dto';
 
 /**
@@ -36,6 +37,8 @@ export async function pageMessages(
 export interface SearchMessageOptions {
   /** Lexeme-prefix tsquery built by `toPrefixTsQuery`. */
   terms: string;
+  /** The words of the query, used to mark an accented snippet as well. */
+  matchTerms: string[];
   headlineOptions: string;
   userId: string;
   conversationId?: string;
@@ -119,7 +122,13 @@ export async function searchMessages(options: SearchMessageOptions): Promise<{
 
   const hits = page.flatMap((hit) => {
     const row = byId.get(hit.id);
-    return row ? [{ row, rank: hit.rank, seq: hit.seq, snippet: hit.snippet }] : [];
+    if (!row) return [];
+    // ts_headline marks nothing when the accents it indexed were dropped from
+    // the query, so mark the original characters here instead.
+    const snippet = hit.snippet.includes(SEARCH_HIGHLIGHT.open)
+      ? hit.snippet
+      : highlightTerms(row.body ?? '', options.matchTerms);
+    return [{ row, rank: hit.rank, seq: hit.seq, snippet }];
   });
 
   return { hits, hasMore };

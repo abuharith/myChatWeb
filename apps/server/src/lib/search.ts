@@ -12,10 +12,121 @@ const WORD_RUN = /[\p{L}\p{N}\p{M}]+/gu;
  * `a & !b` can never become a syntax error or an operator injection.
  * Returns null when nothing searchable is left.
  */
+/** The words a query will search for, in the order they were typed. */
+export function extractTerms(input: string): string[] {
+  return (input.toLowerCase().match(WORD_RUN) ?? []).slice(0, MAX_TERMS);
+}
+
 export function toPrefixTsQuery(input: string): string | null {
-  const terms = (input.toLowerCase().match(WORD_RUN) ?? []).slice(0, MAX_TERMS);
+  const terms = extractTerms(input);
   if (terms.length === 0) return null;
   return terms.map((term) => `${term}:*`).join(' & ');
+}
+
+/**
+ * Letters that PostgreSQL's unaccent dictionary folds but NFD does not split.
+ * Keep this in step with the dictionary the migration installs.
+ */
+const EXTRA_FOLDS: Record<string, string> = {
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  ħ: 'h',
+  ł: 'l',
+  ŧ: 't',
+  þ: 'th',
+  ı: 'i',
+};
+
+interface FoldedText {
+  text: string;
+  /** Original start and end offset of each folded UTF-16 unit. */
+  starts: number[];
+  ends: number[];
+}
+
+/** Folds a body the way the search vector is folded, keeping offsets intact. */
+function fold(value: string): FoldedText {
+  let text = '';
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let offset = 0;
+
+  for (const char of value) {
+    const lower = char.toLowerCase();
+    const piece = (EXTRA_FOLDS[lower] ?? lower).normalize('NFD').replace(/\p{M}+/gu, '');
+    for (let index = 0; index < piece.length; index += 1) {
+      starts.push(offset);
+      ends.push(offset + char.length);
+    }
+    text += piece;
+    offset += char.length;
+  }
+
+  return { text, starts, ends };
+}
+
+const SNIPPET_CONTEXT_CHARS = 160;
+
+/**
+ * `ts_headline` cannot mark a word when the query lost its accents, because
+ * the marked body still carries them. This fallback folds the body like
+ * `unaccent()` and marks the original characters, so "café" stays accented and
+ * still gets the marker. Markers are control characters, never HTML.
+ */
+export function highlightTerms(body: string, terms: string[]): string {
+  const folded = fold(body);
+  const ranges: Array<[number, number]> = [];
+
+  for (const term of terms) {
+    const needle = fold(term).text;
+    if (!needle) continue;
+
+    let at = folded.text.indexOf(needle);
+    while (at !== -1) {
+      const before = at === 0 ? ' ' : folded.text[at - 1]!;
+      if (!/[\p{L}\p{N}]/u.test(before)) {
+        ranges.push([folded.starts[at]!, folded.ends[at + needle.length - 1]!]);
+      }
+      at = folded.text.indexOf(needle, at + needle.length);
+    }
+  }
+
+  if (ranges.length === 0) return body;
+  ranges.sort((left, right) => left[0] - right[0]);
+
+  // One window around the matches, cut on word boundaries.
+  let start = Math.max(0, ranges[0]![0] - SNIPPET_CONTEXT_CHARS);
+  if (start > 0) {
+    const space = body.indexOf(' ', start);
+    start = space === -1 ? start : space + 1;
+  }
+  let end = Math.min(body.length, ranges[ranges.length - 1]![1] + SNIPPET_CONTEXT_CHARS);
+  if (end < body.length) {
+    const space = body.lastIndexOf(' ', end);
+    if (space > start) end = space;
+  }
+
+  let snippet = start > 0 ? '… ' : '';
+  let cursor = start;
+  for (const [from, to] of ranges) {
+    if (to <= start || from >= end) continue;
+    const rangeStart = Math.max(from, start);
+    const rangeEnd = Math.min(to, end);
+    if (rangeStart < cursor) continue;
+    snippet +=
+      body.slice(cursor, rangeStart) +
+      SEARCH_HIGHLIGHT.open +
+      body.slice(rangeStart, rangeEnd) +
+      SEARCH_HIGHLIGHT.close;
+    cursor = rangeEnd;
+  }
+  snippet += body.slice(cursor, end);
+
+  return end < body.length ? `${snippet} …` : snippet;
 }
 
 /**

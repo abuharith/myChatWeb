@@ -257,9 +257,12 @@ describe('message search', () => {
 
   it('finds an accented word when the query has no accents', async () => {
     const plain = await search(tokenA, 'q=cafe').expect(200);
-    expect(plain.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body)).toEqual([
-      accentedBody,
-    ]);
+    const hits = plain.body.data.hits as Array<{ message: { body: string }; snippet: string }>;
+    expect(hits.map((hit) => hit.message.body)).toEqual([accentedBody]);
+
+    // The snippet keeps the accent and still marks the matched word.
+    expect(hits[0]!.snippet).toContain(`${SEARCH_HIGHLIGHT.open}café${SEARCH_HIGHLIGHT.close}`);
+    expect(hits[0]!.snippet).not.toContain('<');
 
     // The accented spelling still matches the same message.
     const accented = await search(tokenA, `q=${encodeURIComponent('très')}`).expect(200);

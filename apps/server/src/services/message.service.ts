@@ -15,6 +15,7 @@ import { createMessage, findMessage, searchMessages } from '../repositories/mess
 import {
   decodeSearchCursor,
   encodeSearchCursor,
+  extractTerms,
   headlineOptions,
   toPrefixTsQuery,
   type SearchCursor,
@@ -150,6 +151,7 @@ export async function search(
 
   const { hits, hasMore } = await searchMessages({
     terms,
+    matchTerms: extractTerms(query.q),
     headlineOptions,
     userId,
     conversationId: query.conversationId,
