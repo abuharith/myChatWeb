@@ -69,7 +69,11 @@ export async function searchMessages(options: SearchMessageOptions): Promise<{
   const rows = await prisma.$queryRaw<
     Array<{ id: string; seq: string; rank: string; snippet: string }>
   >`
-    WITH q AS (SELECT to_tsquery('simple', ${options.terms}) AS query),
+    -- unaccent() folds the query the same way the trigger folds the stored
+    -- body, so "cafe" finds "café".
+    WITH q AS (
+      SELECT to_tsquery('simple', unaccent('public.unaccent', ${options.terms})) AS query
+    ),
     ranked AS (
       SELECT m.id, m.seq, voidlink_message_rank(q.query, m."searchVector") AS rank
       FROM messages m

@@ -255,6 +255,19 @@ describe('message search', () => {
     ]);
   });
 
+  it('finds an accented word when the query has no accents', async () => {
+    const plain = await search(tokenA, 'q=cafe').expect(200);
+    expect(plain.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body)).toEqual([
+      accentedBody,
+    ]);
+
+    // The accented spelling still matches the same message.
+    const accented = await search(tokenA, `q=${encodeURIComponent('très')}`).expect(200);
+    expect(
+      accented.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body),
+    ).toEqual([accentedBody]);
+  });
+
   it('rejects a malformed cursor and a one-character query', async () => {
     await search(tokenA, 'q=lighthouse&cursor=not-a-cursor').expect(400);
     await search(tokenA, 'q=a').expect(400);
