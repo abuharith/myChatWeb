@@ -25,7 +25,9 @@ export function toPrefixTsQuery(input: string): string | null {
 
 /**
  * Letters that PostgreSQL's unaccent dictionary folds but NFD does not split.
- * Keep this in step with the dictionary the migration installs.
+ * Keep this in step with the dictionary the migration installs. A letter is
+ * missing here when the query matches in SQL but the snippet cannot mark it.
+ * Keys are lowercase; the uppercase forms fold through `toLowerCase()`.
  */
 const EXTRA_FOLDS: Record<string, string> = {
   ß: 'ss',
@@ -39,6 +41,14 @@ const EXTRA_FOLDS: Record<string, string> = {
   ŧ: 't',
   þ: 'th',
   ı: 'i',
+  ĳ: 'ij',
+  ĸ: 'q',
+  ŀ: 'l',
+  ŉ: "'n",
+  ŋ: 'n',
+  ſ: 's',
+  // The dictionary maps the micro sign to Greek mu.
+  µ: 'μ',
 };
 
 interface FoldedText {

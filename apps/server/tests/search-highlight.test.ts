@@ -24,6 +24,26 @@ describe('highlightTerms', () => {
     expect(snippet).toBe(`${mark('Café')}, ${mark('CAFÉ')} and ${mark('CàFé')}`);
   });
 
+  it('folds the letters the unaccent dictionary folds, so they can be marked', () => {
+    const cases: Array<[string, string]> = [
+      ['ĳ', 'ij'],
+      ['ĸ', 'q'],
+      ['ŀ', 'l'],
+      ['ŋ', 'n'],
+      ['ſ', 's'],
+      ['ŉ', 'n'],
+      ['µ', 'μ'],
+    ];
+
+    for (const [letter, fold] of cases) {
+      expect(highlightTerms(`a ${letter} here`, [fold])).toBe(`a ${mark(letter)} here`);
+    }
+    // The uppercase forms fold through the same lowercase key.
+    expect(highlightTerms('a Ĳ here', ['ij'])).toBe(`a ${mark('Ĳ')} here`);
+    expect(highlightTerms('a Ŋ here', ['n'])).toBe(`a ${mark('Ŋ')} here`);
+    expect(highlightTerms('a Ŀ here', ['l'])).toBe(`a ${mark('Ŀ')} here`);
+  });
+
   it('marks a word that touches punctuation and leaves the punctuation outside', () => {
     const body = '"café," she said (café); café!';
     const snippet = highlightTerms(body, ['cafe']);
