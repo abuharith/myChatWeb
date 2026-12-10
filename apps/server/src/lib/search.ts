@@ -53,10 +53,20 @@ export const EXTRA_FOLDS: Record<string, string> = {
   µ: 'μ',
 };
 
+/**
+ * Letters the dictionary keeps whole. NFD would split the mark off (ǣ → æ),
+ * which the dictionary does not do, so folding them would mark a word that the
+ * query never matched.
+ */
+export const KEEP_WHOLE = new Set(['ǣ', 'ǯ', 'ǽ', 'ǿ', 'ẛ']);
+
 /** Folds one character the way the stored search vector is folded. */
 export function foldChar(char: string): string {
   const lower = char.toLowerCase();
-  return (EXTRA_FOLDS[lower] ?? lower).normalize('NFD').replace(/\p{M}+/gu, '');
+  const mapped = EXTRA_FOLDS[lower];
+  if (mapped !== undefined) return mapped;
+  if (KEEP_WHOLE.has(lower)) return lower;
+  return lower.normalize('NFD').replace(/\p{M}+/gu, '');
 }
 
 interface FoldedText {
