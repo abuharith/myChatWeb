@@ -34,4 +34,47 @@ describe('highlightTerms', () => {
     expect(snippet).not.toContain(`,${SEARCH_HIGHLIGHT.open}`);
     expect(snippet).not.toContain(`${SEARCH_HIGHLIGHT.open}"`);
   });
+
+  it('marks whole words only, so a longer word on the same stem stays plain', () => {
+    const body = 'Meet at the cafeteria, then the café';
+    const snippet = highlightTerms(body, ['cafe']);
+
+    expect(snippet).toBe(`Meet at the cafeteria, then the ${mark('café')}`);
+    expect(snippet).not.toContain(mark('cafeteria'));
+    expect(snippet).not.toContain(mark('cafe'));
+  });
+
+  it('keeps a long snippet short and cuts it on a word boundary', () => {
+    const body = `${'filler '.repeat(200)}café ${'tail '.repeat(200)}`;
+    const snippet = highlightTerms(body, ['cafe']);
+
+    expect(snippet).toContain(mark('café'));
+    expect(snippet.length).toBeLessThan(300);
+    expect(snippet).toMatch(/^… /);
+    expect(snippet).toMatch(/ …$/);
+    // The cut falls between words, never in the middle of one.
+    const firstWord = /^… (\S+) /.exec(snippet)?.[1];
+    const lastWord = /(\S+) …$/.exec(snippet)?.[1];
+    expect(firstWord).toBe('filler');
+    expect(lastWord).toBe('tail');
+  });
+
+  it('keeps a marked word whole when it sits on the cut', () => {
+    const body = `${'a'.repeat(300)} café ${'b'.repeat(300)}`;
+    const snippet = highlightTerms(body, ['cafe']);
+
+    expect(snippet).toContain(mark('café'));
+    expect(snippet).not.toContain(`${SEARCH_HIGHLIGHT.open}caf${SEARCH_HIGHLIGHT.close}`);
+    expect(snippet.length).toBeLessThan(320);
+  });
+
+  it('cuts a long body with no whole-word match instead of returning all of it', () => {
+    const body = `${'cafeteria '.repeat(100)}end`;
+    const snippet = highlightTerms(body, ['cafe']);
+
+    expect(snippet).not.toContain(SEARCH_HIGHLIGHT.open);
+    expect(snippet.length).toBeLessThan(300);
+    expect(snippet).toMatch(/ …$/);
+    expect(snippet.startsWith('cafeteria ')).toBe(true);
+  });
 });

@@ -69,13 +69,26 @@ function fold(value: string): FoldedText {
   return { text, starts, ends };
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
 const SNIPPET_CONTEXT_CHARS = 160;
+
+/** A snippet never gets longer than this, so one long message stays readable. */
+const SNIPPET_MAX_CHARS = 240;
+
+/** Cuts `text` back to its last word break at or before `limit`. */
+function cutAtWord(text: string, limit: number): number {
+  const space = text.lastIndexOf(' ', limit);
+  return space > 0 ? space : limit;
+}
 
 /**
  * `ts_headline` cannot mark a word when the query lost its accents, because
  * the marked body still carries them. This fallback folds the body like
  * `unaccent()` and marks the original characters, so "café" stays accented and
  * still gets the marker. Markers are control characters, never HTML.
+ * Only whole words are marked: "cafe" leaves "cafeteria" alone, as a reader
+ * expects, even though the search query matches by prefix.
  */
 export function highlightTerms(body: string, terms: string[]): string {
   const folded = fold(body);
@@ -87,15 +100,22 @@ export function highlightTerms(body: string, terms: string[]): string {
 
     let at = folded.text.indexOf(needle);
     while (at !== -1) {
+      const after = at + needle.length;
       const before = at === 0 ? ' ' : folded.text[at - 1]!;
-      if (!/[\p{L}\p{N}]/u.test(before)) {
-        ranges.push([folded.starts[at]!, folded.ends[at + needle.length - 1]!]);
+      const next = after >= folded.text.length ? ' ' : folded.text[after]!;
+      if (!WORD_CHAR.test(before) && !WORD_CHAR.test(next)) {
+        ranges.push([folded.starts[at]!, folded.ends[after - 1]!]);
       }
-      at = folded.text.indexOf(needle, at + needle.length);
+      at = folded.text.indexOf(needle, after);
     }
   }
 
-  if (ranges.length === 0) return body;
+  // A prefix-only match ("mono" in "monolith") has no whole word to mark.
+  // Show the start of the body, cut short, rather than the whole message.
+  if (ranges.length === 0) {
+    if (body.length <= SNIPPET_MAX_CHARS) return body;
+    return `${body.slice(0, cutAtWord(body, SNIPPET_MAX_CHARS))} …`;
+  }
   ranges.sort((left, right) => left[0] - right[0]);
 
   // One window around the matches, cut on word boundaries.
@@ -104,10 +124,24 @@ export function highlightTerms(body: string, terms: string[]): string {
     const space = body.indexOf(' ', start);
     start = space === -1 ? start : space + 1;
   }
-  let end = Math.min(body.length, ranges[ranges.length - 1]![1] + SNIPPET_CONTEXT_CHARS);
+  let end = Math.min(
+    body.length,
+    ranges[ranges.length - 1]![1] + SNIPPET_CONTEXT_CHARS,
+    start + SNIPPET_MAX_CHARS,
+  );
   if (end < body.length) {
     const space = body.lastIndexOf(' ', end);
     if (space > start) end = space;
+  }
+  // The cut must not fall inside a marked word: keep it whole.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [from, to] of ranges) {
+      if (from < end && to > end) {
+        end = to;
+        changed = true;
+      }
+    }
   }
 
   let snippet = start > 0 ? '… ' : '';
