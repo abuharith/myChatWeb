@@ -45,6 +45,8 @@ const encryptedBody = 'monolith ciphertext';
 const arabicBody = 'نص عربي عن المونوليث';
 const cyrillicBody = 'Привет из Москвы';
 const accentedBody = 'un café très fort';
+// A whole word and a longer word on the same stem, for the prefix-mark test.
+const prefixBody = 'the grocer and the grocery';
 
 const search = (token: string, query: string) =>
   request(app).get(`/v1/messages/search?${query}`).set(auth(token));
@@ -130,7 +132,7 @@ describe('message search', () => {
 
     // Non-Latin and accented words must be searchable, so a term extractor that
     // only knows [a-z] shows up here as an empty page.
-    for (const body of [arabicBody, cyrillicBody, accentedBody]) {
+    for (const body of [arabicBody, cyrillicBody, accentedBody, prefixBody]) {
       await request(app)
         .post(`/v1/conversations/${convAB}/messages`)
         .set(auth(tokenA))
@@ -269,6 +271,18 @@ describe('message search', () => {
     expect(
       accented.body.data.hits.map((hit: { message: { body: string } }) => hit.message.body),
     ).toEqual([accentedBody]);
+  });
+
+  it('marks whole words only in a ts_headline snippet too', async () => {
+    const response = await search(tokenA, 'q=grocer').expect(200);
+    const hits = response.body.data.hits as Array<{ message: { body: string }; snippet: string }>;
+
+    expect(hits.map((hit) => hit.message.body)).toEqual([prefixBody]);
+    expect(hits[0]!.snippet).toContain(`${SEARCH_HIGHLIGHT.open}grocer${SEARCH_HIGHLIGHT.close}`);
+    expect(hits[0]!.snippet).not.toContain(
+      `${SEARCH_HIGHLIGHT.open}grocery${SEARCH_HIGHLIGHT.close}`,
+    );
+    expect(hits[0]!.snippet).not.toContain(`${SEARCH_HIGHLIGHT.open}grocer)`);
   });
 
   it('rejects a malformed cursor and a one-character query', async () => {

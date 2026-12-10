@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
-import { highlightTerms, type SearchCursor } from '../lib/search';
+import { highlightTerms, markSnippetTerms, type SearchCursor } from '../lib/search';
 import { messageInclude, type MessageRow } from '../services/dto';
 
 /**
@@ -123,10 +123,11 @@ export async function searchMessages(options: SearchMessageOptions): Promise<{
   const hits = page.flatMap((hit) => {
     const row = byId.get(hit.id);
     if (!row) return [];
-    // ts_headline marks nothing when the accents it indexed were dropped from
-    // the query, so mark the original characters here instead.
+    // ts_headline marks by prefix, so rewrite its markers with the same
+    // whole-word rule. When it found nothing to mark (the query lost accents
+    // the body kept), mark the body here instead.
     const snippet = hit.snippet.includes(SEARCH_HIGHLIGHT.open)
-      ? hit.snippet
+      ? markSnippetTerms(hit.snippet, options.matchTerms)
       : highlightTerms(row.body ?? '', options.matchTerms);
     return [{ row, rank: hit.rank, seq: hit.seq, snippet }];
   });

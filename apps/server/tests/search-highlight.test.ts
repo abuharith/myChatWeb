@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
-import { highlightTerms } from '../src/lib/search';
+import { highlightTerms, markSnippetTerms } from '../src/lib/search';
 
 const mark = (text: string) => `${SEARCH_HIGHLIGHT.open}${text}${SEARCH_HIGHLIGHT.close}`;
 
@@ -66,6 +66,20 @@ describe('highlightTerms', () => {
     expect(snippet).toContain(mark('café'));
     expect(snippet).not.toContain(`${SEARCH_HIGHLIGHT.open}caf${SEARCH_HIGHLIGHT.close}`);
     expect(snippet.length).toBeLessThan(320);
+  });
+
+  it('removes the mark ts_headline puts on a longer word', () => {
+    const snippet = `… ${mark('cafe')}teria, ${mark('cafeteria')} and ${mark('cafe')} …`;
+
+    expect(markSnippetTerms(snippet, ['cafe'])).toBe(
+      `… cafeteria, cafeteria and ${mark('cafe')} …`,
+    );
+  });
+
+  it('marks a whole word in a ts_headline fragment that arrived unmarked', () => {
+    const snippet = '… un café très fort …';
+
+    expect(markSnippetTerms(snippet, ['cafe'])).toBe(`… un ${mark('café')} très fort …`);
   });
 
   it('cuts a long body with no whole-word match instead of returning all of it', () => {

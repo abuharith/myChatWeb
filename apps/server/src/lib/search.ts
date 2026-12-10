@@ -82,16 +82,8 @@ function cutAtWord(text: string, limit: number): number {
   return space > 0 ? space : limit;
 }
 
-/**
- * `ts_headline` cannot mark a word when the query lost its accents, because
- * the marked body still carries them. This fallback folds the body like
- * `unaccent()` and marks the original characters, so "café" stays accented and
- * still gets the marker. Markers are control characters, never HTML.
- * Only whole words are marked: "cafe" leaves "cafeteria" alone, as a reader
- * expects, even though the search query matches by prefix.
- */
-export function highlightTerms(body: string, terms: string[]): string {
-  const folded = fold(body);
+/** Whole-word ranges of `terms` in folded text, as original offsets. */
+function wordRanges(folded: FoldedText, terms: string[]): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
 
   for (const term of terms) {
@@ -109,6 +101,39 @@ export function highlightTerms(body: string, terms: string[]): string {
       at = folded.text.indexOf(needle, after);
     }
   }
+
+  return ranges;
+}
+
+/** Wraps each whole-word range of `plain` in the snippet markers. */
+function markRanges(plain: string, ranges: Array<[number, number]>): string {
+  if (ranges.length === 0) return plain;
+  ranges.sort((left, right) => left[0] - right[0]);
+
+  let result = '';
+  let cursor = 0;
+  for (const [from, to] of ranges) {
+    if (from < cursor) continue;
+    result +=
+      plain.slice(cursor, from) +
+      SEARCH_HIGHLIGHT.open +
+      plain.slice(from, to) +
+      SEARCH_HIGHLIGHT.close;
+    cursor = to;
+  }
+  return result + plain.slice(cursor);
+}
+
+/**
+ * `ts_headline` cannot mark a word when the query lost its accents, because
+ * the marked body still carries them. This fallback folds the body like
+ * `unaccent()` and marks the original characters, so "café" stays accented and
+ * still gets the marker. Markers are control characters, never HTML.
+ * Only whole words are marked: "cafe" leaves "cafeteria" alone, as a reader
+ * expects, even though the search query matches by prefix.
+ */
+export function highlightTerms(body: string, terms: string[]): string {
+  const ranges = wordRanges(fold(body), terms);
 
   // A prefix-only match ("mono" in "monolith") has no whole word to mark.
   // Show the start of the body, cut short, rather than the whole message.
@@ -161,6 +186,16 @@ export function highlightTerms(body: string, terms: string[]): string {
   snippet += body.slice(cursor, end);
 
   return end < body.length ? `${snippet} …` : snippet;
+}
+
+/**
+ * `ts_headline` marks by lexeme prefix, so its snippet bolds the start of
+ * "cafeteria" for a search of "cafe". This rewrites its markers with the same
+ * whole-word rule as `highlightTerms`, so both snippet paths agree.
+ */
+export function markSnippetTerms(snippet: string, terms: string[]): string {
+  const plain = snippet.split(SEARCH_HIGHLIGHT.open).join('').split(SEARCH_HIGHLIGHT.close).join('');
+  return markRanges(plain, wordRanges(fold(plain), terms));
 }
 
 /**
