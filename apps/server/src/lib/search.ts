@@ -47,6 +47,13 @@ export const EXTRA_FOLDS: Record<string, string> = {
   ŉ: "'n",
   ŋ: 'n',
   ſ: 's',
+  // Latin Extended Additional (U+1E00–U+1EFF).
+  ẚ: 'a',
+  ẜ: 's',
+  ẝ: 's',
+  ỻ: 'll',
+  ỽ: 'v',
+  ỿ: 'y',
   // The dictionary maps these signs to letters.
   ª: 'a',
   º: 'o',

@@ -9,8 +9,9 @@ import { EXTRA_FOLDS, KEEP_WHOLE, foldChar } from '../src/lib/search';
  *   CREATE EXTENSION IF NOT EXISTS unaccent;
  *   SELECT c, lower(unaccent('public.unaccent', c)) FROM unnest(ARRAY[…]::text[]) AS t(c);
  *
- * `rules` covers every letter in U+00A0–U+017F, which holds every hand-written
- * entry. `extra` holds the letters outside that range that the code special-cases.
+ * `rules` covers every letter in U+00A0–U+017F and U+1E00–U+1EFF, which hold
+ * every hand-written entry. `extra` holds the letters between the ranges that
+ * the code special-cases.
  * Regenerate it only when the dictionary changes; do not edit it to match the code.
  */
 const RULES: Record<string, string> = { ...fixture.rules, ...fixture.extra };
