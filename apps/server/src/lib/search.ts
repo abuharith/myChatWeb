@@ -29,7 +29,7 @@ export function toPrefixTsQuery(input: string): string | null {
  * missing here when the query matches in SQL but the snippet cannot mark it.
  * Keys are lowercase; the uppercase forms fold through `toLowerCase()`.
  */
-const EXTRA_FOLDS: Record<string, string> = {
+export const EXTRA_FOLDS: Record<string, string> = {
   ß: 'ss',
   æ: 'ae',
   œ: 'oe',
@@ -47,9 +47,17 @@ const EXTRA_FOLDS: Record<string, string> = {
   ŉ: "'n",
   ŋ: 'n',
   ſ: 's',
-  // The dictionary maps the micro sign to Greek mu.
+  // The dictionary maps these signs to letters.
+  ª: 'a',
+  º: 'o',
   µ: 'μ',
 };
+
+/** Folds one character the way the stored search vector is folded. */
+export function foldChar(char: string): string {
+  const lower = char.toLowerCase();
+  return (EXTRA_FOLDS[lower] ?? lower).normalize('NFD').replace(/\p{M}+/gu, '');
+}
 
 interface FoldedText {
   text: string;
@@ -66,8 +74,7 @@ function fold(value: string): FoldedText {
   let offset = 0;
 
   for (const char of value) {
-    const lower = char.toLowerCase();
-    const piece = (EXTRA_FOLDS[lower] ?? lower).normalize('NFD').replace(/\p{M}+/gu, '');
+    const piece = foldChar(char);
     for (let index = 0; index < piece.length; index += 1) {
       starts.push(offset);
       ends.push(offset + char.length);

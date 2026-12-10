@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import fixture from './fixtures/unaccent-latin1.json';
+import { EXTRA_FOLDS, foldChar } from '../src/lib/search';
+
+/**
+ * The fixture holds what the Postgres unaccent dictionary does, read from a
+ * database, not from this code. Postgres 19.0:
+ *
+ *   CREATE EXTENSION IF NOT EXISTS unaccent;
+ *   SELECT c, lower(unaccent('public.unaccent', c)) FROM unnest(ARRAY[…]::text[]) AS t(c);
+ *
+ * It covers every letter in U+00A0–U+017F, which holds every hand-written entry.
+ * Regenerate it only when the dictionary changes; do not edit it to match the code.
+ */
+const RULES = fixture.rules as Record<string, string>;
+
+describe('foldChar against the unaccent dictionary', () => {
+  it('folds every letter in the pinned range the way the dictionary does', () => {
+    const wrong = Object.entries(RULES)
+      .filter(([char, fold]) => foldChar(char) !== fold)
+      .map(([char, fold]) => `${char}: dictionary=${fold} code=${foldChar(char)}`);
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('keeps every hand-written entry inside the pinned range', () => {
+    expect(Object.keys(EXTRA_FOLDS).filter((char) => !(char in RULES))).toEqual([]);
+  });
+});
