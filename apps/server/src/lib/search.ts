@@ -1,4 +1,5 @@
 import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
+import { EXTRA_FOLDS } from './unaccent-folds';
 
 /** Prefix search keeps "mono" matching "monolith"; a full boolean parser would not. */
 const MAX_TERMS = 12;
@@ -24,56 +25,18 @@ export function toPrefixTsQuery(input: string): string | null {
 }
 
 /**
- * Letters that PostgreSQL's unaccent dictionary folds but NFD does not split.
- * Keep this in step with the dictionary the migration installs. A letter is
- * missing here when the query matches in SQL but the snippet cannot mark it.
- * Keys are lowercase; the uppercase forms fold through `toLowerCase()`.
+ * What PostgreSQL's unaccent dictionary folds each letter to, where that differs
+ * from plain NFD. A missing letter there matches in SQL but leaves the snippet
+ * unmarked, and a wrong one marks a word SQL never matched. The table is
+ * generated from the dictionary and pinned by tests/unaccent-parity.test.ts.
  */
-export const EXTRA_FOLDS: Record<string, string> = {
-  ß: 'ss',
-  æ: 'ae',
-  œ: 'oe',
-  ø: 'o',
-  đ: 'd',
-  ð: 'd',
-  ħ: 'h',
-  ł: 'l',
-  ŧ: 't',
-  þ: 'th',
-  ı: 'i',
-  ĳ: 'ij',
-  ĸ: 'q',
-  ŀ: 'l',
-  ŉ: "'n",
-  ŋ: 'n',
-  ſ: 's',
-  // Latin Extended Additional (U+1E00–U+1EFF).
-  ẚ: 'a',
-  ẜ: 's',
-  ẝ: 's',
-  ỻ: 'll',
-  ỽ: 'v',
-  ỿ: 'y',
-  // The dictionary maps these signs to letters.
-  ª: 'a',
-  º: 'o',
-  µ: 'μ',
-};
-
-/**
- * Letters the dictionary keeps whole. NFD would split the mark off (ǣ → æ),
- * which the dictionary does not do, so folding them would mark a word that the
- * query never matched.
- */
-export const KEEP_WHOLE = new Set(['ǣ', 'ǯ', 'ǽ', 'ǿ', 'ẛ']);
+export { EXTRA_FOLDS } from './unaccent-folds';
 
 /** Folds one character the way the stored search vector is folded. */
 export function foldChar(char: string): string {
-  const lower = char.toLowerCase();
-  const mapped = EXTRA_FOLDS[lower];
+  const mapped = EXTRA_FOLDS[char];
   if (mapped !== undefined) return mapped;
-  if (KEEP_WHOLE.has(lower)) return lower;
-  return lower.normalize('NFD').replace(/\p{M}+/gu, '');
+  return char.toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '');
 }
 
 interface FoldedText {
