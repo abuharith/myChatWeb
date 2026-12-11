@@ -27,7 +27,13 @@ function presenceOf(user: ContactDTO['user']): 'online' | 'away' | 'dnd' | 'offl
         : 'offline';
 }
 
-function ContactRow({ contact }: { contact: ContactDTO }) {
+function ContactRow({
+  contact,
+  onBlocked,
+}: {
+  contact: ContactDTO;
+  onBlocked: () => void;
+}) {
   const setFavorite = useContactsStore((state) => state.setFavorite);
   const remove = useContactsStore((state) => state.remove);
   const block = useContactsStore((state) => state.block);
@@ -62,7 +68,14 @@ function ContactRow({ contact }: { contact: ContactDTO }) {
         <Button size="sm" variant="ghost" onClick={() => setReporting(true)}>
           Report
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => void block(contact.user.id)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={async () => {
+            await block(contact.user.id);
+            onBlocked();
+          }}
+        >
           Block
         </Button>
         <Button size="sm" variant="danger" onClick={() => void remove(contact.user.id)}>
@@ -106,7 +119,6 @@ function ReportModal({
     if (ok) {
       setSent(true);
       setDetails('');
-      onClose();
     }
   };
 
@@ -120,40 +132,48 @@ function ReportModal({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {sent ? 'Done' : 'Cancel'}
           </Button>
-          <Button variant="danger" loading={sending} onClick={() => void submit()}>
-            {sent ? 'Sent' : 'Send report'}
-          </Button>
+          {sent ? null : (
+            <Button variant="danger" loading={sending} onClick={() => void submit()}>
+              Send report
+            </Button>
+          )}
         </>
       }
     >
-      <div className="space-y-4">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-inscribed font-ui font-medium">Reason</span>
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value as ReportCategory)}
-            className="h-11 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
-          >
-            {REPORT_CATEGORIES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-inscribed font-ui font-medium">What happened</span>
-          <textarea
-            value={details}
-            onChange={(event) => setDetails(event.target.value)}
-            maxLength={2000}
-            rows={4}
-            className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
-          />
-        </label>
-      </div>
+      {sent ? (
+        <p role="status" className="text-sm text-bone/75">
+          Report sent. The moderation queue has it.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-inscribed font-ui font-medium">Reason</span>
+            <select
+              value={category}
+              onChange={(event) => setCategory(event.target.value as ReportCategory)}
+              className="h-11 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+            >
+              {REPORT_CATEGORIES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-inscribed font-ui font-medium">What happened</span>
+            <textarea
+              value={details}
+              onChange={(event) => setDetails(event.target.value)}
+              maxLength={2000}
+              rows={4}
+              className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+            />
+          </label>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -173,6 +193,12 @@ export function ContactsScreen() {
 
   const [query, setQuery] = useState('');
 
+  // A successful add removes the row from the results, so clear the term too;
+  // otherwise the panel claims that no account matches the name still in the box.
+  const addAndClear = async (userId: string) => {
+    if (await add(userId)) setQuery('');
+  };
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -188,6 +214,7 @@ export function ContactsScreen() {
   }, [query, search, clearSearch]);
 
   const known = new Set(contacts.map((contact) => contact.user.id));
+  const blockedIds = new Set(blocked.map((entry) => entry.user.id));
 
   return (
     <div className="flex h-full flex-col overflow-y-auto px-5 pb-28 pt-10 md:px-10">
@@ -230,10 +257,14 @@ export function ContactsScreen() {
                     <Button
                       size="sm"
                       variant="gold"
-                      disabled={known.has(user.id)}
-                      onClick={() => void add(user.id)}
+                      disabled={known.has(user.id) || blockedIds.has(user.id)}
+                      onClick={() => void addAndClear(user.id)}
                     >
-                      {known.has(user.id) ? 'Added' : 'Add'}
+                      {known.has(user.id)
+                        ? 'Added'
+                        : blockedIds.has(user.id)
+                          ? 'Blocked'
+                          : 'Add'}
                     </Button>
                   </li>
                 ))}
@@ -258,7 +289,11 @@ export function ContactsScreen() {
             ) : null}
             <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Contacts">
               {contacts.map((contact) => (
-                <ContactRow key={contact.user.id} contact={contact} />
+                <ContactRow
+                  key={contact.user.id}
+                  contact={contact}
+                  onBlocked={() => setQuery('')}
+                />
               ))}
             </ul>
           </Panel>
