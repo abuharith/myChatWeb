@@ -6,6 +6,8 @@ interface UiState {
   forceReducedMotion: boolean;
   toggleLowPower: () => void;
   toggleReducedMotion: () => void;
+  /** The server's appearance settings, applied after sign-in. */
+  setFlags: (flags: { lowPower: boolean; reducedMotion: boolean }) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -14,6 +16,8 @@ export const useUiStore = create<UiState>((set) => ({
   toggleLowPower: () => set((state) => ({ lowPower: !state.lowPower })),
   toggleReducedMotion: () =>
     set((state) => ({ forceReducedMotion: !state.forceReducedMotion })),
+  setFlags: ({ lowPower, reducedMotion }) =>
+    set({ lowPower, forceReducedMotion: reducedMotion }),
 }));
 
 /**

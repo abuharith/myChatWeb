@@ -4,6 +4,7 @@ import { api, ApiError, refreshSession, setAccessToken } from '../lib/api';
 import { disconnectRealtime } from '../lib/socket';
 import { useChatStore } from './chat';
 import { useSearchStore } from './search';
+import { useSettingsStore } from './settings';
 
 type AuthStatus = 'booting' | 'anonymous' | 'authenticated';
 
@@ -21,6 +22,8 @@ interface AuthState {
     password: string;
   }) => Promise<boolean>;
   logout: () => Promise<void>;
+  /** After a profile change, so the shell shows the new name and avatar. */
+  refreshUser: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -88,7 +91,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     disconnectRealtime();
     useChatStore.getState().reset();
     useSearchStore.getState().reset();
+    useSettingsStore.getState().reset();
     setAccessToken(null);
     set({ status: 'anonymous', user: null });
+  },
+
+  refreshUser: async () => {
+    const { user } = await api.get<{ user: AuthUserDTO }>('/v1/auth/me');
+    set({ user });
   },
 }));

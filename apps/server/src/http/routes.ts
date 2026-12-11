@@ -7,7 +7,12 @@ import { unauthorized } from '../lib/errors';
 import { createRateLimitStore } from '../lib/rate-limit-store';
 import { authGuard } from './middleware/auth';
 import { validateBody } from './middleware/validate';
-import { loginSchema, registerSchema } from '@voidlink/shared';
+import {
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+  updateSettingsSchema,
+} from '@voidlink/shared';
 import * as authController from './controllers/auth.controller';
 import * as usersController from './controllers/users.controller';
 import * as conversationController from './controllers/conversations.controller';
@@ -15,6 +20,7 @@ import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
 import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
+import * as settingsController from './controllers/settings.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 type StoreFactory = (namespace: string) => Store | undefined;
@@ -97,6 +103,26 @@ export function buildRouter(): Router {
   router.get('/auth/me', authGuard, asyncHandler(authController.me));
 
   router.get('/users/search', authGuard, asyncHandler(usersController.search));
+
+  router.get('/users/me/settings', authGuard, asyncHandler(settingsController.get));
+  router.patch(
+    '/users/me/settings',
+    authGuard,
+    validateBody(updateSettingsSchema),
+    asyncHandler(settingsController.update),
+  );
+  router.patch(
+    '/users/me',
+    authGuard,
+    validateBody(updateProfileSchema),
+    asyncHandler(settingsController.updateProfile),
+  );
+  router.get('/users/me/sessions', authGuard, asyncHandler(settingsController.sessions));
+  router.delete(
+    '/users/me/sessions/:id',
+    authGuard,
+    asyncHandler(settingsController.revokeSession),
+  );
 
   router.post(
     '/uploads/presign',

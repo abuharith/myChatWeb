@@ -21,6 +21,7 @@ import {
 import { prisma } from '../lib/prisma';
 import { toConversation, toMessage } from './dto';
 import { invalidateAudience } from './presence.service';
+import { readReceiptsEnabled } from '../repositories/settings.repo';
 
 export async function list(userId: string): Promise<ConversationDTO[]> {
   const rows = await listForUser(userId);
@@ -121,7 +122,8 @@ export async function read(
   await ensureParticipant(conversationId, userId);
   const ids = await markReadRepo(conversationId, userId, messageIds);
 
-  if (ids.length > 0) {
+  // The reader's position is still stored; the others just never hear about it.
+  if (ids.length > 0 && (await readReceiptsEnabled(userId))) {
     emitReceipts({ conversationId, userId, messageIds: ids, state: 'READ' });
   }
 

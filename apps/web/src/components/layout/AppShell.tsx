@@ -3,8 +3,10 @@ import { CallOverlay } from '../call/CallOverlay';
 import { CallsScreen } from '../../screens/CallsScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
+import { SettingsScreen } from '../../screens/SettingsScreen';
 import { useCallStore } from '../../store/call';
 import { useNotificationStore } from '../../store/notifications';
+import { useSettingsStore } from '../../store/settings';
 import { GemDock } from './GemDock';
 
 /**
@@ -16,11 +18,17 @@ export function AppShell() {
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const loadNotifications = useNotificationStore((state) => state.load);
   const phase = useCallStore((state) => state.phase);
+  const loadSettings = useSettingsStore((state) => state.load);
 
   // The badge outlives a reload; the socket only pushes what happens next.
   useEffect(() => {
     void loadNotifications();
   }, [loadNotifications]);
+
+  // Settings drive appearance, so they load with the shell, not with the screen.
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
 
   return (
     <div className="relative z-10 h-[100dvh] w-full overflow-hidden md:pr-[76px]">
@@ -28,6 +36,8 @@ export function AppShell() {
         <ChatsScreen />
       ) : tab === 'calls' ? (
         <CallsScreen />
+      ) : tab === 'settings' ? (
+        <SettingsScreen />
       ) : (
         <PlaceholderScreen id={tab} />
       )}

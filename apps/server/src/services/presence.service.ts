@@ -2,6 +2,7 @@ import type { Presence, PresenceUpdate } from '@voidlink/shared';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { findConversationPartnerIds } from '../repositories/users.repo';
+import { hiddenLastSeen } from '../repositories/settings.repo';
 import { emitPresence, emitPresenceSnapshot } from '../lib/realtime';
 
 interface Entry {
@@ -45,6 +46,13 @@ async function audience(userId: string): Promise<string[]> {
   return ids;
 }
 
+/** A reader who hides last seen still shows online, but never the time. */
+async function visible(update: PresenceUpdate): Promise<PresenceUpdate> {
+  if (!update.lastSeenAt) return update;
+  const hidden = await hiddenLastSeen([update.userId]);
+  return hidden.has(update.userId) ? { ...update, lastSeenAt: null } : update;
+}
+
 /** Called when a socket opens. The first socket wins; later sockets keep status. */
 export async function connect(userId: string, socketId: string): Promise<PresenceUpdate> {
   const entry = entryFor(userId);
@@ -60,7 +68,7 @@ export async function connect(userId: string, socketId: string): Promise<Presenc
     .catch((error) => logger.warn('presence write failed', { error: String(error) }));
 
   const update = snapshotOf(userId);
-  if (wasOffline) emitPresence(await audience(userId), update);
+  if (wasOffline) emitPresence(await audience(userId), await visible(update));
   return update;
 }
 
@@ -75,7 +83,7 @@ export async function setStatus(
     .update({ where: { id: userId }, data: { presence: status } })
     .catch((error) => logger.warn('presence write failed', { error: String(error) }));
   const update = snapshotOf(userId);
-  emitPresence(await audience(userId), update);
+  emitPresence(await audience(userId), await visible(update));
   return update;
 }
 
@@ -92,7 +100,7 @@ export async function disconnect(
 
   entry.lastSeenAt = new Date();
   const update = snapshotOf(userId);
-  emitPresence(await audience(userId), update);
+  emitPresence(await audience(userId), await visible(update));
 
   await prisma.user
     .update({ where: { id: userId }, data: { presence: 'OFFLINE', lastSeenAt: entry.lastSeenAt } })
@@ -109,7 +117,11 @@ export async function disconnect(
 
 export async function snapshotFor(userId: string): Promise<PresenceUpdate[]> {
   const ids = await audience(userId);
-  return ids.map((id) => snapshotOf(id));
+  const hidden = await hiddenLastSeen(ids);
+  return ids.map((id) => {
+    const update = snapshotOf(id);
+    return hidden.has(id) ? { ...update, lastSeenAt: null } : update;
+  });
 }
 
 export async function sendSnapshot(userId: string): Promise<void> {

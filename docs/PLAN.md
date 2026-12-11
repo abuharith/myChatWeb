@@ -645,5 +645,37 @@ and keeps paging forwards, alongside the long-thread window and its spacer, the
 jump pill, the restored reading position and a phone-sized viewport. The snippet
 highlight is asserted in the browser as well as in jsdom: the hit's `<mark>`
 elements carry the matched words and no raw sentinel character reaches the DOM. The
-LiveKit-dependent group-call specs remain outside this suite. The remaining
-Phase 6 extras (stories, settings, push, admin) are not started.
+LiveKit-dependent group-call specs remain outside this suite.
+
+### Phase 6a — Settings (done)
+
+**Contract.** `packages/shared/src/settings.ts`: `updateSettingsSchema` (every
+`UserSettings` field, optional, with `themeIntensity` 0.6–1.4, `masterVolume` 0–1
+and the sound-pack enum), `updateProfileSchema` (display name, avatar URL),
+`UserSettingsDTO` and `SessionDTO`.
+
+**Server.** `repositories/settings.repo.ts` + `services/settings.service.ts` behind
+`GET/PATCH /v1/users/me/settings`, `PATCH /v1/users/me`,
+`GET /v1/users/me/sessions` and `DELETE /v1/users/me/sessions/:id` (scoped by user,
+so one account cannot sign another account's devices out; the list marks the
+session that asked, using the refresh cookie or an `x-refresh-token` header for
+the browser suite). Privacy is enforced where the data leaves:
+`conversationService.read` stores the read position but emits no `receipt:update`
+when `readReceipts` is off, and the presence snapshot and its broadcasts drop
+`lastSeenAt` for accounts with `lastSeenVisible` off. `whoCanCall` was already
+refused for `NOBODY` in `call.service.create`.
+
+**Client.** `store/settings.ts` (optimistic patches, appearance applied through
+`useUiStore.setFlags`), `screens/SettingsScreen.tsx` (profile, privacy,
+notifications, appearance, devices) replacing the placeholder for the settings
+gem, and `useAuthStore.refreshUser` so a renamed account shows up at once.
+
+**Verified.** 6 server tests over the real app, database and chat sockets: defaults
+and a persisted patch, out-of-range values rejected with 400, profile visible in
+`/v1/auth/me`, session list and remote sign-out, no `receipt:update` while
+receipts are off (and one when they are back on), and a hidden last-seen time.
+`tsc` clean on shared, server and web.
+
+**Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): the avatar in
+Settings is a URL field, not an uploader; the theme intensity slider is stored but
+does not yet scale the CSS glow.

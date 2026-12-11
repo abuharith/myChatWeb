@@ -2,4 +2,5 @@ export * from './constants';
 export * from './calls';
 export * from './notifications';
 export * from './schemas';
+export * from './settings';
 export * from './events';
