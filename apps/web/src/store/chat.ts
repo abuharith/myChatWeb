@@ -22,6 +22,7 @@ import {
 import { nextUnread, replayUnread, type UnreadEvent } from '../lib/unread';
 import { bindCallSocket, resetCallSession } from './call';
 import { useStoriesStore } from './stories';
+import { useContactsStore } from './contacts';
 
 interface QueueItem {
   conversationId: string;
@@ -364,6 +365,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   reset: () => {
     resetCallSession();
     useStoriesStore.getState().reset();
+    useContactsStore.getState().reset();
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();

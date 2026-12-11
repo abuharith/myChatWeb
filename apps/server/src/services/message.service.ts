@@ -21,6 +21,8 @@ import {
   type SearchCursor,
 } from '../lib/search';
 import { findBlockBetween } from '../repositories/users.repo';
+import { isContact } from '../repositories/contacts.repo';
+import { messagePolicy } from '../repositories/settings.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
 import { toMessage } from './dto';
 
@@ -40,7 +42,9 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
   if (!conversation) throw notFound('Conversation not found');
 
   if (conversation.type === 'DIRECT') {
-    const recipients = (await getParticipantIds(conversation.id)).filter((id) => id !== userId);
+    const recipients = (await getParticipantIds(conversation.id)).filter(
+      (id) => id !== userId,
+    );
     const other = recipients[0];
     if (other) {
       const block = await findBlockBetween(userId, other);
@@ -50,6 +54,15 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
             ? 'Unblock this account to send messages'
             : 'You cannot message this account',
         );
+      }
+
+      // The recipient's privacy choice is enforced here, on the server.
+      const policy = await messagePolicy(other);
+      if (policy === 'NOBODY') {
+        throw forbidden('This account is not taking messages');
+      }
+      if (policy === 'CONTACTS' && !(await isContact(other, userId))) {
+        throw forbidden('This account only takes messages from contacts');
       }
     }
   }
@@ -104,9 +117,15 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
 
   const derivedType =
     input.type === 'TEXT' && uploaded.length > 0
-      ? ({ IMAGE: 'IMAGE', VIDEO: 'VIDEO', AUDIO: 'AUDIO', VOICE: 'VOICE', FILE: 'FILE' } as const)[
-          uploaded[0]!.kind
-        ]
+      ? (
+          {
+            IMAGE: 'IMAGE',
+            VIDEO: 'VIDEO',
+            AUDIO: 'AUDIO',
+            VOICE: 'VOICE',
+            FILE: 'FILE',
+          } as const
+        )[uploaded[0]!.kind]
       : input.type;
 
   const recipientIds = await getParticipantIds(input.conversationId);
@@ -161,7 +180,10 @@ export async function search(
 
   const last = hits.at(-1);
   return {
-    hits: hits.map((hit) => ({ message: toMessage(hit.row, userId), snippet: hit.snippet })),
+    hits: hits.map((hit) => ({
+      message: toMessage(hit.row, userId),
+      snippet: hit.snippet,
+    })),
     hasMore,
     nextCursor:
       hasMore && last
@@ -198,7 +220,9 @@ export async function remove(
   });
   if (!message) throw notFound('Message not found');
 
-  const participant = message.conversation.participants.some((row) => row.userId === userId);
+  const participant = message.conversation.participants.some(
+    (row) => row.userId === userId,
+  );
   if (!participant) throw forbidden('You are not part of this conversation');
 
   if (input.scope === 'me') {

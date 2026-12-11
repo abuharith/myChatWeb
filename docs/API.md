@@ -171,3 +171,44 @@ returned to the author alone. A block hides stories both ways.
 `{ viewCount }`. `GET /v1/stories/:id/views` lists `{ views, viewCount }` to the
 author only. Media URLs are short-lived signed links; a story past its fuse
 answers `404` on the media route even if the sweep has not run yet.
+
+---
+
+## Contacts, blocks and reports
+
+```
+GET    /v1/contacts
+POST   /v1/contacts
+PATCH  /v1/contacts/:userId
+DELETE /v1/contacts/:userId
+
+GET    /v1/contacts/blocked
+POST   /v1/contacts/blocks
+DELETE /v1/contacts/blocks/:userId
+
+GET  /v1/contacts/reports
+POST /v1/contacts/reports
+```
+
+A contact is one row per owner and account. `POST /v1/contacts` takes `{ userId }`
+and answers the new `ContactDTO`; adding the same account twice keeps one row and
+revives a contact that was removed. `PATCH /v1/contacts/:userId` takes
+`{ alias?, favorite? }`; `favorite` puts the contact in the close circle, so they
+also see `CLOSE_CIRCLE` stories. `DELETE /v1/contacts/:userId` hides the contact
+without deleting the row, so adding it again restores it.
+
+`POST /v1/contacts/blocks` takes `{ userId, reason? }` and answers the blocked
+account. A block hides the contact from both lists, hides stories both ways and
+stops direct messages and calls in both directions. You must unblock an account
+before you can add it as a contact. `GET /v1/contacts/blocked` lists your blocks;
+`DELETE /v1/contacts/blocks/:userId` removes one.
+
+`POST /v1/contacts/reports` takes `{ userId, category, details? }` where
+`category` is `SPAM`, `HARASSMENT`, `NUDITY`, `VIOLENCE`, `IMPERSONATION`, `SCAM`
+or `OTHER`. It stores an `OPEN` report for the moderation queue and returns the
+`ReportDTO`; the other account is not told. `GET /v1/contacts/reports` lists the
+reports the caller filed.
+
+The recipient's `whoCanMessage` setting is enforced when a direct message is sent:
+`CONTACTS` admits only accounts the recipient lists as contacts, and `NOBODY`
+refuses the message with `403`.

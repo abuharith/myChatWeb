@@ -1,4 +1,5 @@
 export * from './constants';
+export * from './contacts';
 export * from './calls';
 export * from './notifications';
 export * from './schemas';

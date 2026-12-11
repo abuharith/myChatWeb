@@ -14,11 +14,19 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - Story media is signed against the story id and served through `/v1/media/:id`;
   a holder of a live token can fetch it until the token or the story expires.
 
+## Contacts (6d)
+
+- Adding a contact is immediate; there is no request or acceptance step.
+- No QR code or invite link; people are found through the existing name search.
+- The contact alias is stored and returned but the screen does not edit it yet.
+- Reports land in the queue as `OPEN`; no moderator screen reads them yet.
+- Blocks stop direct messages and calls, but a shared group conversation is not
+  split or hidden.
+
 ## Settings (6a)
 
 - The avatar field takes an image URL. It does not reuse the presign upload picker yet.
 - `themeIntensity` is stored and returned but does not yet multiply the CSS glow.
-- `whoCanMessage` is stored; `NOBODY` is not refused at send time yet (blocks land in 6d).
 - Sound packs are stored and exposed; no audio plays them yet.
 - Sessions show the user agent, not a friendly device name.
 

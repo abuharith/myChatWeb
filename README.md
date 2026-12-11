@@ -7,8 +7,9 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > jump-to-result has landed too, and Phase 6 extras are under way: Settings is
 > live (profile, privacy, notifications, appearance, devices and sessions), and
 > so are stories (photo, video or text, a 24-hour fuse, story rings, a
-> full-screen viewer and the author's view list).
-> Next: push, contacts, admin and the remaining messaging features.
+> full-screen viewer and the author's view list) and contacts (add people,
+> close circle, blocks and reports).
+> Next: push, admin and the remaining messaging features.
 
 ## Quickstart
 

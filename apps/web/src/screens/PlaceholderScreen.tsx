@@ -39,19 +39,6 @@ const CONTENT: Record<string, Placeholder> = {
       'Lightbox with zoom, swipe and view-once burn',
     ],
   },
-  contacts: {
-    eyebrow: 'The bound',
-    title: 'Contacts',
-    description:
-      'Sigil search, QR invitations, blocks and reports land with Phase 6.',
-    gem: 'crimson',
-    phase: 'Phase 6',
-    details: [
-      'Add by sigil, QR code or invite link',
-      'Block, report and trust tiers',
-      'Fuzzy contact search powered by pg_trgm',
-    ],
-  },
   settings: {
     eyebrow: 'The creed',
     title: 'Settings',

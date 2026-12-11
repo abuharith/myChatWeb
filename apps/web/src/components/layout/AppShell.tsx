@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CallOverlay } from '../call/CallOverlay';
 import { CallsScreen } from '../../screens/CallsScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
+import { ContactsScreen } from '../../screens/ContactsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { StatusScreen } from '../../screens/StatusScreen';
@@ -39,6 +40,8 @@ export function AppShell() {
         <CallsScreen />
       ) : tab === 'status' ? (
         <StatusScreen />
+      ) : tab === 'contacts' ? (
+        <ContactsScreen />
       ) : tab === 'settings' ? (
         <SettingsScreen />
       ) : (

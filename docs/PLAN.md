@@ -721,3 +721,36 @@ web.
 **Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): close circle is
 the contact's favourite flag; there is no separate replies sheet or reactions
 from the story viewer yet.
+
+### Phase 6d — Contacts, blocks and reports (done)
+
+**Contract.** `packages/shared/src/contacts.ts`: `addContactSchema`,
+`updateContactSchema`, `blockUserSchema`, `reportUserSchema`, `ContactDTO`,
+`BlockedUserDTO` and `ReportDTO`.
+
+**Server.** `repositories/contacts.repo.ts` +
+`services/contacts.service.ts` behind `/v1/contacts` (list, add, update, remove),
+`/v1/contacts/blocked`, `/v1/contacts/blocks` and `/v1/contacts/reports`. A
+contact is a favourite flag plus an alias on the existing `Contact` row; removing
+it sets `deletedAt`, so adding the account again revives the row instead of
+colliding on the unique key. Blocks list in both directions, hide the contact,
+hide stories both ways (the 6b feed already did this) and stop direct messages
+and calls. Reports store an `OPEN` row for the moderation queue and never tell
+the reported account. The recipient's `whoCanMessage` setting is now enforced at
+send time: `CONTACTS` requires the sender to be in the recipient's list and
+`NOBODY` refuses the message.
+
+**Client.** `store/contacts.ts` and `screens/ContactsScreen.tsx` replace the
+contacts placeholder: account search to add people, a contact list with a
+close-circle toggle, remove, block and a report sheet, and a blocked list with
+unblock. The store resets with the rest of the session.
+
+**Verified.** 4 server tests over the real app and database: add, favourite,
+remove and revive; block hides the contact, refuses a direct message and
+restores both after unblock; a report is stored as `OPEN` and listed for the
+reporter only; and `whoCanMessage` refuses a stranger, admits a contact, then
+refuses everyone under `NOBODY`. `tsc` clean on shared, server and web.
+
+**Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): no contact
+requests or acceptance (adding is immediate), no QR or invite link, and the
+report queue has no moderator screen yet.

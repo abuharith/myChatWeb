@@ -24,6 +24,15 @@ export async function readReceiptsEnabled(userId: string): Promise<boolean> {
   return row?.readReceipts ?? true;
 }
 
+/** Who a new direct message is allowed to come from, resolved at send time. */
+export async function messagePolicy(userId: string): Promise<'EVERYONE' | 'CONTACTS' | 'NOBODY'> {
+  const row = await prisma.userSettings.findUnique({
+    where: { userId },
+    select: { whoCanMessage: true },
+  });
+  return row?.whoCanMessage ?? 'EVERYONE';
+}
+
 /** Ids among `ids` who keep their last-seen time to themselves. */
 export async function hiddenLastSeen(ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();

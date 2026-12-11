@@ -8,8 +8,12 @@ import { createRateLimitStore } from '../lib/rate-limit-store';
 import { authGuard } from './middleware/auth';
 import { validateBody } from './middleware/validate';
 import {
+  addContactSchema,
+  blockUserSchema,
   createStorySchema,
   loginSchema,
+  reportUserSchema,
+  updateContactSchema,
   registerSchema,
   updateProfileSchema,
   updateSettingsSchema,
@@ -21,6 +25,7 @@ import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
 import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
+import * as contactsController from './controllers/contacts.controller';
 import * as settingsController from './controllers/settings.controller';
 import * as storiesController from './controllers/stories.controller';
 import { get as getConversation } from '../services/conversation.service';
@@ -105,6 +110,36 @@ export function buildRouter(): Router {
   router.get('/auth/me', authGuard, asyncHandler(authController.me));
 
   router.get('/users/search', authGuard, asyncHandler(usersController.search));
+
+  router.get('/contacts', authGuard, asyncHandler(contactsController.list));
+  router.get('/contacts/blocked', authGuard, asyncHandler(contactsController.blocked));
+  router.get('/contacts/reports', authGuard, asyncHandler(contactsController.reports));
+  router.post(
+    '/contacts',
+    authGuard,
+    validateBody(addContactSchema),
+    asyncHandler(contactsController.add),
+  );
+  router.patch(
+    '/contacts/:userId',
+    authGuard,
+    validateBody(updateContactSchema),
+    asyncHandler(contactsController.update),
+  );
+  router.delete('/contacts/:userId', authGuard, asyncHandler(contactsController.remove));
+  router.post(
+    '/contacts/blocks',
+    authGuard,
+    validateBody(blockUserSchema),
+    asyncHandler(contactsController.block),
+  );
+  router.delete('/contacts/blocks/:userId', authGuard, asyncHandler(contactsController.unblock));
+  router.post(
+    '/contacts/reports',
+    authGuard,
+    validateBody(reportUserSchema),
+    asyncHandler(contactsController.report),
+  );
 
   router.get('/users/me/settings', authGuard, asyncHandler(settingsController.get));
   router.patch(
