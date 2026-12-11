@@ -28,6 +28,9 @@ const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const steps = [
   ['Generate Prisma client', npx, ['prisma', 'generate', '--schema', 'apps/server/prisma/schema.prisma']],
   ['Apply migrations', npx, ['prisma', 'migrate', 'deploy', '--schema', 'apps/server/prisma/schema.prisma']],
+  // A Postgres upgrade can change the unaccent dictionary under a committed
+  // fold table; this fails instead of letting snippets drift.
+  ['Fold table matches the dictionary', npm, ['run', 'db:check-folds', '-w', '@voidlink/server']],
   ['Typecheck shared', npm, ['run', 'typecheck', '-w', '@voidlink/shared']],
   ['Typecheck server', npm, ['run', 'typecheck', '-w', '@voidlink/server']],
   ['Typecheck web', npm, ['run', 'typecheck', '-w', '@voidlink/web']],
