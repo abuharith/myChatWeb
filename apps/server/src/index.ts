@@ -6,6 +6,7 @@ import { prisma } from './lib/prisma';
 import { ensureBucket } from './lib/storage';
 import { createSocketServers } from './sockets';
 import { startMediaSweep } from './services/media-lifecycle.service';
+import { startStorySweep } from './services/story-lifecycle.service';
 import { reapInterruptedCalls, startCallSweep } from './services/call.service';
 
 const app = createApp();
@@ -17,7 +18,10 @@ const storageReady = env.S3_EMBEDDED
   : ensureBucket();
 
 void storageReady
-  .then(() => startMediaSweep())
+  .then(() => {
+    startMediaSweep();
+    startStorySweep();
+  })
   .catch((error) =>
     logger.warn('media bucket unavailable; uploads will fail until storage is reachable', {
       error: error instanceof Error ? error.message : String(error),

@@ -679,3 +679,45 @@ receipts are off (and one when they are back on), and a hidden last-seen time.
 **Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): the avatar in
 Settings is a URL field, not an uploader; the theme intensity slider is stored but
 does not yet scale the CSS glow.
+
+### Phase 6b — Stories (done)
+
+**Contract.** `packages/shared/src/stories.ts`: `createStorySchema` (kind, upload,
+caption, visibility, duration, backdrop), `StoryDTO`, `StoryGroupDTO`,
+`StoryFeedDTO`, `StoryViewsDTO` and the 24-hour `STORY_TTL_MS`. The `/chat`
+namespace gained `story:new` and `story:expired`.
+
+**Server.** `repositories/stories.repo.ts` +
+`services/story.service.ts` behind `GET/POST /v1/stories`,
+`POST /v1/stories/:id/view` and `GET /v1/stories/:id/views`. A photo or video
+story takes a completed presigned upload; the story keeps the attachment's
+objects. The feed is grouped by author and filtered on the server: an author's
+contacts see `CONTACTS`, favourite contacts also see `CLOSE_CIRCLE`, and
+`ONLY_ME` stays with the author. Blocks hide stories in both directions. A view
+is one row per viewer, so repeated looks do not inflate the count, and only the
+author learns the number or the names. Story media is signed with the story id:
+`resolveMedia` now falls back from an attachment to a story and refuses it after
+`expiresAt`, so a story stops loading at the fuse even before the sweep runs.
+`services/story-lifecycle.service.ts` deletes the media first and writes the
+tombstone only after every object is gone; a failure is retried next pass. The
+sweep is scheduled at boot (`STORY_SWEEP_*`).
+
+**Client.** `store/stories.ts`, a status screen replacing the placeholder
+(`screens/StatusScreen.tsx`), a full-screen viewer with a progress bar per story,
+tap-left/right and tap-to-advance, and the author's view list
+(`components/stories/StoryViewer.tsx`), plus a composer for text, photo and video
+with visibility and backdrop (`components/stories/StoryComposer.tsx`). The
+`Avatar` gained a story ring: bright for unseen, dim once seen. Socket pushes keep
+the feed current across tabs.
+
+**Verified.** 4 server tests over the real app, database and object storage: a
+photo story reaches a contact and not a stranger (and its signed URL serves the
+object), a view counts once and lists the viewer for the author only
+(403 otherwise), close-circle and only-me filtering, and expiry — the sweep
+removes both objects, the row is tombstoned, the feed drops it, the media URL
+returns 404 and a second pass claims nothing. `tsc` clean on shared, server and
+web.
+
+**Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): close circle is
+the contact's favourite flag; there is no separate replies sheet or reactions
+from the story viewer yet.

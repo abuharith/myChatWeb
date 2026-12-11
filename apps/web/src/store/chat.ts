@@ -21,6 +21,7 @@ import {
 } from '../lib/socket';
 import { nextUnread, replayUnread, type UnreadEvent } from '../lib/unread';
 import { bindCallSocket, resetCallSession } from './call';
+import { useStoriesStore } from './stories';
 
 interface QueueItem {
   conversationId: string;
@@ -324,6 +325,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
       onConversation: (conversation) => get().addConversation(conversation),
+      onStory: (story) => useStoriesStore.getState().applyNew(story),
+      onStoryExpired: (event) => useStoriesStore.getState().applyExpired(event),
       onPresence: (update) => get().applyPresence(update),
       onPresenceSnapshot: (entries) => {
         set((state) => {
@@ -360,6 +363,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   reset: () => {
     resetCallSession();
+    useStoriesStore.getState().reset();
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();

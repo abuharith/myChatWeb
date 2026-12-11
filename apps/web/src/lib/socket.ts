@@ -10,6 +10,8 @@ import type {
   PresenceServerEvents,
   PresenceUpdate,
   ReceiptUpdate,
+  StoryDTO,
+  StoryExpiredEvent,
   SignalingClientEvents,
   SignalingServerEvents,
   TypingUpdate,
@@ -26,6 +28,8 @@ export interface RealtimeHandlers {
   onReceipt: (update: ReceiptUpdate) => void;
   onTyping: (update: TypingUpdate) => void;
   onConversation: (conversation: ConversationDTO) => void;
+  onStory: (story: StoryDTO) => void;
+  onStoryExpired: (event: StoryExpiredEvent) => void;
   onPresence: (update: PresenceUpdate) => void;
   onPresenceSnapshot: (entries: PresenceUpdate[]) => void;
   onConnectionChange: (online: boolean) => void;
@@ -89,6 +93,8 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   chatSocket.on('receipt:update', handlers.onReceipt);
   chatSocket.on('typing', handlers.onTyping);
   chatSocket.on('conversation:new', handlers.onConversation);
+  chatSocket.on('story:new', handlers.onStory);
+  chatSocket.on('story:expired', handlers.onStoryExpired);
 
   presenceSocket.on('presence:update', handlers.onPresence);
   presenceSocket.on('presence:snapshot', handlers.onPresenceSnapshot);

@@ -1,0 +1,202 @@
+import { useEffect, useState } from 'react';
+import { STORY_TTL_MS, type StoryGroupDTO } from '@voidlink/shared';
+import { StoryComposer } from '../components/stories/StoryComposer';
+import { StoryViewer } from '../components/stories/StoryViewer';
+import { Avatar } from '../components/ui/Avatar';
+import { Button } from '../components/ui/Button';
+import { GemIcon } from '../components/ui/GemIcon';
+import { formatLastSeen } from '../lib/format';
+import { useAuthStore } from '../store/auth';
+import { useStoriesStore } from '../store/stories';
+
+function expiresIn(expiresAt: string): string {
+  const left = Date.parse(expiresAt) - Date.now();
+  if (left <= 0) return 'expiring';
+  const hours = Math.floor(left / 3_600_000);
+  if (hours >= 1) return `${hours}h left`;
+  return `${Math.max(1, Math.floor(left / 60_000))}m left`;
+}
+
+interface GroupRowProps {
+  group: StoryGroupDTO;
+  isOwn: boolean;
+  onOpen: (authorId: string) => void;
+}
+
+function GroupRow({ group, isOwn, onOpen }: GroupRowProps) {
+  const latest = group.stories[group.stories.length - 1]!;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(group.author.id)}
+        className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] sm:px-5"
+      >
+        <Avatar
+          name={group.author.displayName}
+          src={group.author.avatarUrl ?? undefined}
+          size="lg"
+          gem={isOwn ? 'gold' : 'emerald'}
+          storyRing={group.allViewed ? 'seen' : 'unseen'}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-bone/85">
+            {isOwn ? 'Your status' : group.author.displayName}
+          </p>
+          <p className="mt-0.5 text-xs text-bone/40">
+            {group.stories.length} {group.stories.length === 1 ? 'story' : 'stories'} ·{' '}
+            {formatLastSeen(latest.createdAt)}
+          </p>
+        </div>
+        <span className="shrink-0 text-right">
+          <span className="block font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/30">
+            {expiresIn(latest.expiresAt)}
+          </span>
+          {isOwn && latest.viewCount > 0 ? (
+            <span className="mt-1 block text-[0.65rem] text-[color:var(--titan-gold-300)]">
+              {latest.viewCount} {latest.viewCount === 1 ? 'view' : 'views'}
+            </span>
+          ) : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+export function StatusScreen() {
+  const me = useAuthStore((state) => state.user);
+  const groups = useStoriesStore((state) => state.groups);
+  const loading = useStoriesStore((state) => state.loading);
+  const error = useStoriesStore((state) => state.error);
+  const load = useStoriesStore((state) => state.load);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [viewingAuthor, setViewingAuthor] = useState<string | null>(null);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // A story ring only means something for the story's lifetime; reload when the
+  // tab returns so stale rings do not outlive their stories.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [load]);
+
+  const own = groups.find((group) => group.author.id === me?.id) ?? null;
+  const others = groups.filter((group) => group.author.id !== me?.id);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-5 py-4">
+        <div>
+          <p className="text-inscribed">Fleeting visions</p>
+          <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Status</h1>
+        </div>
+        <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
+          New story
+        </Button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {error ? (
+          <p className="border-b border-[color:var(--hairline)] px-5 py-2 text-xs text-[color:var(--ember)]">
+            {error}
+          </p>
+        ) : null}
+
+        {loading && groups.length === 0 ? (
+          <div className="flex h-full min-h-[240px] items-center justify-center">
+            <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/35">
+              Gathering visions…
+            </p>
+          </div>
+        ) : null}
+
+        {!loading && groups.length === 0 ? (
+          <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-6 text-center">
+            <GemIcon gem="emerald" size={38} socket />
+            <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
+              Nothing fades yet
+            </p>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
+              Post a photo, a video or a few words. It will stay for twenty-four hours.
+            </p>
+            <Button
+              className="mt-5"
+              size="sm"
+              variant="gold"
+              onClick={() => setComposerOpen(true)}
+            >
+              Post the first story
+            </Button>
+          </div>
+        ) : null}
+
+        {groups.length > 0 ? (
+          <>
+            <div className="flex items-center gap-3 px-4 pb-1 pt-4 sm:px-5">
+              <Avatar
+                name={me?.displayName ?? 'You'}
+                src={me?.avatarUrl ?? undefined}
+                size="lg"
+                gem="gold"
+                storyRing={!own ? undefined : own.allViewed ? 'seen' : 'unseen'}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-bone/85">Your status</p>
+                <p className="mt-0.5 text-xs text-bone/40">
+                  {own
+                    ? `${own.stories.length} ${own.stories.length === 1 ? 'story' : 'stories'} live`
+                    : 'Tap to add a story'}
+                </p>
+              </div>
+              {own ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setViewingAuthor(me?.id ?? null)}
+                >
+                  Open
+                </Button>
+              ) : null}
+            </div>
+
+            <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Stories">
+              {others.map((group) => (
+                <GroupRow
+                  key={group.author.id}
+                  group={group}
+                  isOwn={false}
+                  onOpen={setViewingAuthor}
+                />
+              ))}
+            </ul>
+
+            {others.length === 0 ? (
+              <p className="px-5 py-6 text-center text-xs text-bone/35">
+                Your contacts have not posted anything yet.
+              </p>
+            ) : null}
+
+            <p className="px-5 py-4 text-center font-mono text-[0.55rem] uppercase tracking-[0.14em] text-bone/25">
+              Stories last {Math.round(STORY_TTL_MS / 3_600_000)} hours
+            </p>
+          </>
+        ) : null}
+      </div>
+
+      <StoryComposer open={composerOpen} onClose={() => setComposerOpen(false)} />
+      {viewingAuthor ? (
+        <StoryViewer
+          groups={groups}
+          initialAuthorId={viewingAuthor}
+          onClose={() => setViewingAuthor(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

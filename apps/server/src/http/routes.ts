@@ -8,6 +8,7 @@ import { createRateLimitStore } from '../lib/rate-limit-store';
 import { authGuard } from './middleware/auth';
 import { validateBody } from './middleware/validate';
 import {
+  createStorySchema,
   loginSchema,
   registerSchema,
   updateProfileSchema,
@@ -21,6 +22,7 @@ import * as callsController from './controllers/calls.controller';
 import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
 import * as settingsController from './controllers/settings.controller';
+import * as storiesController from './controllers/stories.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 type StoreFactory = (namespace: string) => Store | undefined;
@@ -135,6 +137,16 @@ export function buildRouter(): Router {
   router.post('/attachments/:id/view', authGuard, asyncHandler(mediaController.viewOnce));
   // Token-signed delivery so <img>/<video> can load private objects without a header.
   router.get('/media/:id', asyncHandler(mediaController.stream));
+
+  router.get('/stories', authGuard, asyncHandler(storiesController.feed));
+  router.post(
+    '/stories',
+    authGuard,
+    validateBody(createStorySchema),
+    asyncHandler(storiesController.create),
+  );
+  router.post('/stories/:id/view', authGuard, asyncHandler(storiesController.view));
+  router.get('/stories/:id/views', authGuard, asyncHandler(storiesController.views));
 
   router.get('/conversations', authGuard, asyncHandler(conversationController.list));
   router.post('/conversations', authGuard, asyncHandler(conversationController.create));

@@ -144,3 +144,30 @@ and `SearchPanel` (`apps/web/src/components/chat/SearchPanel.tsx`). Selecting a 
 calls `useChatStore.focusMessage`, which loads the page ending on the hit
 (`before = seq + 1`) when it is not already loaded, then scrolls to and flashes
 the row.
+
+---
+
+## Stories
+
+```
+GET  /v1/stories
+POST /v1/stories
+POST /v1/stories/:id/view
+GET  /v1/stories/:id/views
+```
+
+A story lives for 24 hours. `POST /v1/stories` takes `kind` (`IMAGE`, `VIDEO` or
+`TEXT`), an optional `visibility` (`CONTACTS`, `CLOSE_CIRCLE` or `ONLY_ME`,
+defaulting to the account's setting), a `caption`, and — for a photo or video — an
+`uploadId` from the presigned upload flow. Text stories also take a `background`
+gradient token. The response is the new `StoryDTO`.
+
+`GET /v1/stories` returns `{ groups: StoryGroupDTO[] }`, one group per author,
+oldest story first. The server decides who sees what: the author's contacts see
+`CONTACTS` stories, favourite contacts also see `CLOSE_CIRCLE`, and `ONLY_ME` is
+returned to the author alone. A block hides stories both ways.
+
+`POST /v1/stories/:id/view` records one view per viewer and answers
+`{ viewCount }`. `GET /v1/stories/:id/views` lists `{ views, viewCount }` to the
+author only. Media URLs are short-lived signed links; a story past its fuse
+answers `404` on the media route even if the sweep has not run yet.

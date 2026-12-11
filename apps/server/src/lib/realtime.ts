@@ -18,6 +18,8 @@ import type {
   SignalingClientEvents,
   SignalingServerEvents,
   SocketData,
+  StoryDTO,
+  StoryExpiredEvent,
   TypingUpdate,
 } from '@voidlink/shared';
 
@@ -184,6 +186,18 @@ export function emitTyping(update: TypingUpdate, exceptSocketId?: string) {
 
 export function emitConversationToUser(userId: string, conversation: ConversationDTO) {
   chatServer?.to(rooms.user(userId)).emit('conversation:new', conversation);
+}
+
+/** One story broadcast to every account that can see it, plus the author. */
+export function emitStory(userIds: string[], story: StoryDTO) {
+  if (!chatServer) return;
+  for (const userId of new Set(userIds)) {
+    chatServer.to(rooms.user(userId)).emit('story:new', story);
+  }
+}
+
+export function emitStoryExpired(userId: string, event: StoryExpiredEvent) {
+  chatServer?.to(rooms.user(userId)).emit('story:expired', event);
 }
 
 export function emitPresence(userIds: string[], update: PresenceUpdate) {

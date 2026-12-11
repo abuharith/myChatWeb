@@ -55,6 +55,13 @@ const schema = z.object({
   MEDIA_VIEW_ONCE_GRACE_SECONDS: z.coerce.number().int().min(0).default(300),
   /** Unsent attachments (uploaded but never posted) are reclaimed after this. */
   MEDIA_ORPHAN_GRACE_SECONDS: z.coerce.number().int().min(0).default(86_400),
+  /** Background job that expires stories after 24 hours and purges their media. */
+  STORY_SWEEP_DISABLED: z
+    .string()
+    .default('false')
+    .transform((value) => value === 'true'),
+  STORY_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(900),
+  STORY_SWEEP_BATCH: z.coerce.number().int().min(1).max(1000).default(200),
   FFMPEG_PATH: z.string().default('ffmpeg'),
   FFPROBE_PATH: z.string().default('ffprobe'),
 

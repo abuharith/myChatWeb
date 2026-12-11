@@ -2,6 +2,18 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Stories (6b)
+
+- Close circle reuses the contact's `isFavorite` flag; there is no separate
+  close-circle editor yet.
+- The viewer shows views and advances; replies, reactions and a story archive
+  are not built.
+- The story attachment keeps `messageId = null`, so the media sweep treats it as
+  an orphan. The 24-hour orphan grace matches the story fuse, but a story that
+  outlives it (clock skew) could lose its media early.
+- Story media is signed against the story id and served through `/v1/media/:id`;
+  a holder of a live token can fetch it until the token or the story expires.
+
 ## Settings (6a)
 
 - The avatar field takes an image URL. It does not reuse the presign upload picker yet.

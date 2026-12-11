@@ -546,7 +546,7 @@ export async function resolveMedia(
     where: { id: attachmentId },
     include: { message: { select: { deletedForEveryone: true, deletedAt: true } } },
   });
-  if (!attachment) throw notFound('Attachment not found');
+  if (!attachment) return resolveStoryMedia(attachmentId, variant);
   assertMediaAvailable(attachment);
 
   const key = variant === 'thumb' ? attachment.thumbnailKey : attachment.storageKey;
@@ -557,5 +557,53 @@ export async function resolveMedia(
     mimeType: variant === 'thumb' ? 'image/jpeg' : attachment.mimeType,
     sizeBytes: Number(attachment.sizeBytes),
     viewOnce: attachment.viewOnce,
+  };
+}
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+};
+
+/**
+ * Story media is signed with the story id. Expiry is checked on every read, so
+ * a story stops loading the moment its 24 hours are over, even before the
+ * sweep has removed the objects.
+ */
+async function resolveStoryMedia(
+  storyId: string,
+  variant: 'full' | 'thumb',
+): Promise<ResolvedMedia> {
+  const story = await prisma.story.findUnique({
+    where: { id: storyId },
+    select: {
+      storageKey: true,
+      thumbnailKey: true,
+      expiresAt: true,
+      deletedAt: true,
+    },
+  });
+  if (!story) throw notFound('Attachment not found');
+  if (story.deletedAt || story.expiresAt <= new Date()) {
+    throw notFound('This story has expired');
+  }
+
+  const key = variant === 'thumb' ? story.thumbnailKey : story.storageKey;
+  if (!key) throw notFound('This story has no media');
+
+  const extension = key.split('.').pop()?.toLowerCase() ?? '';
+  return {
+    key,
+    mimeType:
+      variant === 'thumb' ? 'image/jpeg' : (MIME_BY_EXTENSION[extension] ?? 'application/octet-stream'),
+    sizeBytes: 0,
+    viewOnce: false,
   };
 }

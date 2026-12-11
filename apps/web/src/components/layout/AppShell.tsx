@@ -4,6 +4,7 @@ import { CallsScreen } from '../../screens/CallsScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
+import { StatusScreen } from '../../screens/StatusScreen';
 import { useCallStore } from '../../store/call';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
@@ -36,6 +37,8 @@ export function AppShell() {
         <ChatsScreen />
       ) : tab === 'calls' ? (
         <CallsScreen />
+      ) : tab === 'status' ? (
+        <StatusScreen />
       ) : tab === 'settings' ? (
         <SettingsScreen />
       ) : (

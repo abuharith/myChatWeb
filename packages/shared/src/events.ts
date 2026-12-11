@@ -11,6 +11,7 @@ import type {
 } from './calls';
 import type { CallNotificationDTO, NotificationReadEvent } from './notifications';
 import type { SendMessageInput } from './schemas';
+import type { StoryDTO, StoryExpiredEvent } from './stories';
 
 export type Presence = 'ONLINE' | 'AWAY' | 'DND' | 'OFFLINE';
 export type ReceiptState = 'SENT' | 'DELIVERED' | 'READ';
@@ -199,6 +200,9 @@ export interface ChatServerEvents {
   'receipt:update': (update: ReceiptUpdate) => void;
   typing: (update: TypingUpdate) => void;
   'conversation:new': (conversation: ConversationDTO) => void;
+  /** A contact posted a story, or this account posted one itself. */
+  'story:new': (story: StoryDTO) => void;
+  'story:expired': (event: StoryExpiredEvent) => void;
 }
 
 export interface ChatClientEvents {

@@ -77,7 +77,7 @@ function putWithProgress(
   });
 }
 
-export async function uploadMedia(
+export async function uploadMediaWithId(
   file: File,
   options: {
     kind?: MediaKind;
@@ -85,7 +85,7 @@ export async function uploadMedia(
     waveform?: number[];
     onProgress?: (percent: number) => void;
   } = {},
-): Promise<AttachmentDTO> {
+): Promise<{ attachment: AttachmentDTO; uploadId: string }> {
   const kind = options.kind ?? kindForFile(file);
   const prepared = kind === 'IMAGE' ? await compressImage(file) : file;
   const mimeType = prepared.type || file.type || 'application/octet-stream';
@@ -108,5 +108,18 @@ export async function uploadMedia(
     },
   );
 
-  return completed.attachment;
+  return { attachment: completed.attachment, uploadId: presigned.uploadId };
+}
+
+export async function uploadMedia(
+  file: File,
+  options: {
+    kind?: MediaKind;
+    durationMs?: number;
+    waveform?: number[];
+    onProgress?: (percent: number) => void;
+  } = {},
+): Promise<AttachmentDTO> {
+  const { attachment } = await uploadMediaWithId(file, options);
+  return attachment;
 }

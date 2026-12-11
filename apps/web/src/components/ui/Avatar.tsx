@@ -28,6 +28,8 @@ export interface AvatarProps {
   gem?: GemTone;
   className?: string;
   ring?: boolean;
+  /** A story ring around the frame: bright for an unseen story, dim once seen. */
+  storyRing?: 'unseen' | 'seen';
 }
 
 function initialsOf(name: string): string {
@@ -51,6 +53,7 @@ export function Avatar({
   gem = 'violet',
   className,
   ring = true,
+  storyRing,
 }: AvatarProps) {
   const dims = SIZES[size];
   const tone = GEMS[gem];
@@ -61,6 +64,22 @@ export function Avatar({
       className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
       style={{ width: dims.box, height: dims.box }}
     >
+      {storyRing ? (
+        <div
+          aria-hidden
+          className="hex-frame absolute transition-opacity duration-300"
+          style={{
+            inset: -3,
+            background:
+              storyRing === 'unseen'
+                ? 'linear-gradient(150deg, var(--gem-emerald), var(--titan-gold-300) 55%, var(--gem-violet))'
+                : 'linear-gradient(150deg, rgba(201,162,39,0.55), rgba(90,74,110,0.5))',
+            boxShadow:
+              storyRing === 'unseen' ? '0 0 14px -3px var(--gem-emerald)' : undefined,
+            opacity: storyRing === 'unseen' ? 1 : 0.65,
+          }}
+        />
+      ) : null}
       <div
         className="hex-frame absolute inset-0 transition-shadow duration-300"
         style={{
