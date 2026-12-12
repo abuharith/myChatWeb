@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
+import { MessageText } from './MessageText';
 
 function callLabel(call: NonNullable<MessageDTO['call']>): string {
   const noun = call.kind === 'VIDEO' ? 'Video call' : 'Audio call';
@@ -579,7 +580,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                             message.attachments.length > 0 && 'mt-1.5',
                           )}
                         >
-                          {message.body}
+                          <MessageText body={message.body} />
                         </span>
                       ) : null}
                     </>

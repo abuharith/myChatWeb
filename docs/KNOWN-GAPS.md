@@ -13,10 +13,16 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - New messages push to offline recipients. Mentions push to the named account
   even when its tab is open, so an open app can show both the message and the
   notification.
-- A mention is plain `@username` text. There is no mention picker, no highlight
-  in the chat, and no `mentions` column: the server reads the body at send time.
+- A mention is plain `@username` text, with no `mentions` column: the server
+  reads the body at send time. The composer picker only writes that text.
 - A mention of a name that matches nobody, or of someone outside the
   conversation, sends nothing.
+- The picker has no scroll list and offers at most 6 people: a large group
+  needs a longer name to narrow the list.
+- Mentions are highlighted in the message text only. The conversation preview,
+  search snippets and notifications keep plain text.
+- A mention typed by hand can add a name faster than the picker offers it, so
+  typing a full username plus a space is the same as choosing from the list.
 - A missed call pushes only after the call closes. A caller who cancels before
   an answer counts as a missed call, so the callee is told even for a short
   ring.

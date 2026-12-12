@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AttachmentDTO, ConversationDTO } from '@voidlink/shared';
+import type { AttachmentDTO, ConversationDTO, UserSummaryDTO } from '@voidlink/shared';
 import { formatBytes } from '../../lib/format';
 import { cn } from '../../lib/cn';
 import { uploadMedia } from '../../lib/media';
+import { matchMentionPeople, mentionQueryAt, type MentionQuery } from '../../lib/mentions';
 import { useVoiceRecorder } from '../../hooks/useVoiceRecorder';
 import { useChatStore } from '../../store/chat';
+import { useAuthStore } from '../../store/auth';
 import { getChatSocket } from '../../lib/socket';
+import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
 
 const TYPING_INTERVAL = 2200;
@@ -19,7 +22,9 @@ function clock(ms: number): string {
 export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const [value, setValue] = useState('');
   const [staged, setStaged] = useState<AttachmentDTO[]>([]);
-  const [uploading, setUploading] = useState<{ name: string; percent: number } | null>(null);
+  const [uploading, setUploading] = useState<{ name: string; percent: number } | null>(
+    null,
+  );
   const [viewOnce, setViewOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -27,16 +32,56 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   const send = useChatStore((state) => state.send);
   const online = useChatStore((state) => state.online);
+  const me = useAuthStore((state) => state.user);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastTypingRef = useRef(0);
   const recorder = useVoiceRecorder();
+
+  // Only people in this conversation can be mentioned; the server enforces the
+  // same limit when it reads the sent text.
+  const mentionPeople = mention
+    ? matchMentionPeople(
+        conversation.participants.filter((person) => person.id !== me?.id),
+        mention.query,
+      )
+    : [];
+
+  /** Re-reads the word at the caret, so the picker follows typing and clicks. */
+  const syncMention = (next: string, caret: number) => {
+    setMention(mentionQueryAt(next, caret));
+    setMentionIndex(0);
+  };
+
+  /** Replaces the half-typed `@name` with the chosen username and a space. */
+  const chooseMention = (person: UserSummaryDTO) => {
+    if (!mention) return;
+    const insert = `@${person.username} `;
+    const next = `${value.slice(0, mention.start)}${insert}${value.slice(mention.end)}`;
+    const caret = mention.start + insert.length;
+    setValue(next);
+    setMention(null);
+    setMentionIndex(0);
+    const element = textareaRef.current;
+    if (element) {
+      // Write the text now and place the caret in the same step: React re-renders
+      // with this same string, so it leaves the caret where it was put. A later
+      // frame would race a fast typist and eat the first character.
+      element.value = next;
+      element.focus();
+      element.setSelectionRange(caret, caret);
+    }
+  };
 
   useEffect(() => {
     setValue('');
     setStaged([]);
     setViewOnce(false);
     setError(null);
+    setMention(null);
+    setMentionIndex(0);
     lastTypingRef.current = 0;
   }, [conversation.id]);
 
@@ -91,6 +136,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     setStaged([]);
     setViewOnce(false);
     setError(null);
+    setMention(null);
     getChatSocket()?.emit('typing:stop', { conversationId: conversation.id });
     await send(body, attachments, { viewOnce: once });
     textareaRef.current?.focus();
@@ -114,7 +160,9 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       );
       await send('', [attachment]);
     } catch (voiceError) {
-      setError(voiceError instanceof Error ? voiceError.message : 'Voice note failed to upload');
+      setError(
+        voiceError instanceof Error ? voiceError.message : 'Voice note failed to upload',
+      );
     } finally {
       setUploading(null);
       setSendingVoice(false);
@@ -257,15 +305,16 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             {clock(recorder.elapsedMs)}
           </span>
           <span className="flex h-8 min-w-0 flex-1 items-center gap-[2px]">
-            {(recorder.levels.length > 0 ? recorder.levels.slice(-48) : [0.15, 0.25, 0.15]).map(
-              (level, index) => (
-                <span
-                  key={index}
-                  className="w-full min-w-[1px] rounded-full bg-[color:var(--titan-gold-300)]/80"
-                  style={{ height: `${Math.max(12, Math.min(100, level * 100))}%` }}
-                />
-              ),
-            )}
+            {(recorder.levels.length > 0
+              ? recorder.levels.slice(-48)
+              : [0.15, 0.25, 0.15]
+            ).map((level, index) => (
+              <span
+                key={index}
+                className="w-full min-w-[1px] rounded-full bg-[color:var(--titan-gold-300)]/80"
+                style={{ height: `${Math.max(12, Math.min(100, level * 100))}%` }}
+              />
+            ))}
           </span>
           <button
             type="button"
@@ -313,20 +362,115 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               className="flex h-8 w-8 items-center justify-center text-bone/50 transition-colors hover:text-[color:var(--gem-cyan)]"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-                <rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                <rect
+                  x="9"
+                  y="3.5"
+                  width="6"
+                  height="11"
+                  rx="3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                />
+                <path
+                  d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
               </svg>
             </button>
           </div>
 
-          <div className="flex min-w-0 flex-1 items-end border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 transition-colors focus-within:border-[color:var(--titan-gold-500)]">
+          <div className="relative flex min-w-0 flex-1 items-end border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 transition-colors focus-within:border-[color:var(--titan-gold-500)]">
+            {mention && mentionPeople.length > 0 ? (
+              <div
+                role="listbox"
+                aria-label="Mention someone in this conversation"
+                className="absolute bottom-full left-0 z-20 mb-1 w-full border border-[color:var(--hairline)] bg-[color:rgba(12,8,20,0.98)] shadow-glow-gold"
+              >
+                {mentionPeople.map((person, index) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === mentionIndex}
+                    // Keep the caret in the textarea: the choice runs on mousedown.
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      chooseMention(person);
+                    }}
+                    onMouseEnter={() => setMentionIndex(index)}
+                    className={cn(
+                      'flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
+                      index === mentionIndex
+                        ? 'bg-[rgba(75,29,122,0.45)]'
+                        : 'hover:bg-white/[0.04]',
+                    )}
+                  >
+                    <Avatar
+                      name={person.displayName}
+                      src={person.avatarUrl ?? undefined}
+                      size="sm"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs text-bone/85">
+                        {person.displayName}
+                      </span>
+                      <span className="block truncate font-mono text-[0.55rem] text-bone/40">
+                        @{person.username}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <textarea
               ref={textareaRef}
               rows={1}
               value={value}
-              onChange={(event) => signalTyping(event.target.value)}
-              onBlur={() => getChatSocket()?.emit('typing:stop', { conversationId: conversation.id })}
+              onChange={(event) => {
+                const next = event.target.value;
+                signalTyping(next);
+                syncMention(next, event.target.selectionStart ?? next.length);
+              }}
+              onClick={(event) =>
+                syncMention(
+                  event.currentTarget.value,
+                  event.currentTarget.selectionStart ?? 0,
+                )
+              }
+              onBlur={() => {
+                setMention(null);
+                setMentionIndex(0);
+                getChatSocket()?.emit('typing:stop', { conversationId: conversation.id });
+              }}
               onKeyDown={(event) => {
+                if (mention && mentionPeople.length > 0) {
+                  const last = mentionPeople.length - 1;
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setMentionIndex((current) => (current >= last ? 0 : current + 1));
+                    return;
+                  }
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setMentionIndex((current) => (current <= 0 ? last : current - 1));
+                    return;
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setMention(null);
+                    return;
+                  }
+                  if (event.key === 'Enter' || event.key === 'Tab') {
+                    event.preventDefault();
+                    const person = mentionPeople[Math.min(mentionIndex, last)];
+                    if (person) chooseMention(person);
+                    return;
+                  }
+                }
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
                   void submit();
@@ -334,6 +478,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               }}
               placeholder={`Message ${conversation.title ?? conversation.peer?.displayName ?? 'the channel'}…`}
               aria-label="Message text"
+              aria-autocomplete="list"
+              aria-expanded={mention !== null && mentionPeople.length > 0}
               className="max-h-40 w-full resize-none bg-transparent text-sm leading-relaxed text-bone outline-none placeholder:text-bone/25"
             />
           </div>
@@ -364,7 +510,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       )}
 
       <p className="mt-1.5 hidden px-1 font-mono text-[0.55rem] text-bone/20 md:block">
-        Enter to send · Shift+Enter for a new line · drag, paste or attach media
+        Enter to send · Shift+Enter for a new line · @ to mention · drag, paste or attach
+        media
       </p>
     </div>
   );

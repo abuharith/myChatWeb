@@ -887,5 +887,28 @@ outside the conversation pushes nothing, a caller who ends a ringing call pushes
 tab gets no missed-call push. The file now holds 7 tests and all pass; `tsc`
 clean on server.
 
-**Next in this phase.** Quiet hours for sends, and a mention picker in the
-composer.
+**Mention picker and highlight.** `apps/web/src/lib/mentions.ts` holds the web side of the
+same `@name` rule the server reads: the split for display, the word at the caret
+and the people to suggest. `Composer.tsx` watches the word at the caret: an `@` at the start of
+the text or after a space opens a list of the other people in the conversation,
+filtered by username and then display name. Arrow keys move, Enter or Tab picks,
+Escape closes. A choice writes `@username ` and puts the caret after it, and the
+sent text is unchanged, so the server parses it exactly as before. The dropdown
+renders above the input inside the composer, so it never covers the thread.
+
+`MessageText.tsx` splits a message body into plain and mention runs and draws a
+mention in gold. It builds text nodes, never HTML, so a body cannot inject
+markup. An e-mail such as `me@voidlink.app` stays plain because a mention has to
+start a word.
+
+**Verified.** 3 web unit tests on the helpers: a body splits into plain and
+mention runs, an e-mail and a too-short name stay plain, the query at the caret
+is found (and not inside an e-mail or after a space), and people are offered by
+username prefix first, then display name. `tsc` clean on web. In the real cloud
+browser as `ashka`, in the group chat: typing `@` opened a list with Rune Kael
+and Sable Orr, `@ru` narrowed it to Rune Kael, Enter wrote `@rune `, and the
+sent message showed `@rune` in the mention colour. The first run found a bug: a
+caret set on the next frame could eat the first typed character, so the caret is
+now placed in the same step.
+
+**Next in this phase.** Quiet hours for sends.
