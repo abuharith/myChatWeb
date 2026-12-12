@@ -31,7 +31,15 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Quiet hours (`dndStartsAt` / `dndEndsAt`) are not applied to sends.
+- Quiet hours (`dndStartsAt` / `dndEndsAt`) are read on the server's clock in
+  UTC, because no account stores a time zone. A window set as 22:00–07:00 is
+  quiet from 22:00 to 07:00 UTC, not local time.
+- A push inside quiet hours is skipped, not queued: nothing arrives when the
+  window ends. A missed call is lost for the same reason.
+- Settings has no quiet-hours control yet; the pair can only be written through
+  the database or a settings request that sets the two fields.
+- The Settings "Send test" button and the test route ignore quiet hours, because
+  the user asked for that notification right now.
 - A subscription endpoint is unique across accounts, so signing in as another
   account on the same browser moves it; the first account silently loses that
   device.

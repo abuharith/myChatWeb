@@ -12,8 +12,9 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > service worker, a Settings switch per device, a test button, and a push to
 > offline recipients when a new message arrives, a mention alerts the named
 > account even with the app open (a picker in the composer writes it and the
-> chat marks it in gold), a missed call reaches a closed tab, and signing out
-> drops this device's subscription.
+> chat marks it in gold), a missed call reaches a closed tab, quiet hours skip
+> pushes inside the account's window, and signing out drops this device's
+> subscription.
 > Next: admin and the remaining messaging features.
 
 ## Quickstart

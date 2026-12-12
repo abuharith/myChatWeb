@@ -270,3 +270,10 @@ display name as the title, `Missed call` or `Missed video call` as the body, and
 the tag `call:<callId>`. A refusal (`DECLINED`) does not push, because the caller
 was in the app. Both paths respect `UserSettings.pushEnabled` and log a failure
 without failing the call or the send.
+
+Quiet hours also apply to message, mention and missed-call pushes.
+`dndStartsAt` and `dndEndsAt` are `HH:MM` strings read in UTC; the start is
+inside the window and the end is not, and a start later than the end crosses
+midnight. An unset, equal or malformed pair means no quiet hours. A push inside
+the window is skipped, not queued. `POST /v1/push/test` and the Settings test
+button ignore the window.

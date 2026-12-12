@@ -911,4 +911,21 @@ sent message showed `@rune` in the mention colour. The first run found a bug: a
 caret set on the next frame could eat the first typed character, so the caret is
 now placed in the same step.
 
-**Next in this phase.** Quiet hours for sends.
+**Quiet hours.** `lib/quiet-hours.ts` reads the two `HH:MM` settings and
+answers whether a moment falls inside them. Both ends are on the server clock
+in UTC, because no account stores a time zone; the start is inside and the end
+is not, and a start later than the end crosses midnight. `push.repo.deliveryState`
+reads the push switch and the window in one query and answers `allowed`,
+`muted` or `quiet`. Message, mention and missed-call pushes all go through
+`deliver`, so all three respect the window. A push inside it is counted as
+`quiet` and skipped, not queued: a message read hours later says nothing
+useful, and there is no scheduler in this pass. The test button still sends,
+because that is the user asking for it now.
+
+**Verified.** 3 unit tests on the window: inside one day, across midnight, and
+the end excluded; a missing, equal or malformed pair means no quiet hours.
+2 server tests over the real app, database and settings row, with the push sender
+replaced: a recipient whose window covers now gets no push, and a recipient
+whose window lies two hours ahead still gets one. `tsc` clean on server.
+
+**Next in this phase.** A quiet-hours control in Settings.

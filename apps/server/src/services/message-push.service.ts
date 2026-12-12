@@ -24,13 +24,15 @@ export interface MessagePushSummary {
   mentioned: number;
   /** Recipients who turned push off. */
   muted: number;
+  /** Recipients inside their quiet hours, so the push was skipped. */
+  quiet: number;
   sent: number;
   failed: number;
   removed: number;
 }
 
 function emptySummary(): MessagePushSummary {
-  return { offline: 0, mentioned: 0, muted: 0, sent: 0, failed: 0, removed: 0 };
+  return { offline: 0, mentioned: 0, muted: 0, quiet: 0, sent: 0, failed: 0, removed: 0 };
 }
 
 /** The short line a message shows; encrypted and view-once text stays private. */
@@ -77,15 +79,24 @@ async function mentionedIds(
   );
 }
 
-/** Sends one payload to each account that still has push on. */
+/**
+ * Sends one payload to each account that still has push on. An account inside
+ * its quiet hours is counted and skipped, not queued: a notification read hours
+ * later says nothing useful about a message or a call.
+ */
 async function deliver(
   userIds: string[],
   payload: PushPayload,
   summary: MessagePushSummary,
 ): Promise<void> {
   for (const userId of userIds) {
-    if (!(await pushRepo.pushEnabled(userId))) {
+    const state = await pushRepo.deliveryState(userId, new Date());
+    if (state === 'muted') {
       summary.muted += 1;
+      continue;
+    }
+    if (state === 'quiet') {
+      summary.quiet += 1;
       continue;
     }
     // The switch was just read here, so `sendToUser` need not read it again.
@@ -141,6 +152,7 @@ export async function pushNewMessage(
       conversationId: message.conversationId,
       offline: summary.offline,
       mentioned: summary.mentioned,
+      quiet: summary.quiet,
       failed: summary.failed,
     });
   }
@@ -179,6 +191,7 @@ export async function pushMissedCall(input: {
     logger.warn('missed call push partly failed', {
       callId: input.callId,
       offline: summary.offline,
+      quiet: summary.quiet,
       failed: summary.failed,
     });
   }

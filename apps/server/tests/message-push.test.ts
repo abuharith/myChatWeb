@@ -50,6 +50,19 @@ const tokens: Record<keyof typeof accounts, string> = { sender: '', recipient: '
 const ids: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
 let conversationId = '';
 
+/** `HH:MM` on the clock the server reads quiet hours with. */
+function hhmm(date: Date): string {
+  return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+/** The account has no setting route for quiet hours yet, so write the row. */
+function setQuietHours(start: string | null, end: string | null) {
+  return prisma.userSettings.update({
+    where: { userId: ids.recipient },
+    data: { dndStartsAt: start, dndEndsAt: end },
+  });
+}
+
 function send(clientId: string, body: string) {
   return request(app)
     .post(`/v1/conversations/${conversationId}/messages`)
@@ -138,6 +151,30 @@ describe('message delivery pushes', () => {
       .set(auth(tokens.recipient))
       .send({ pushEnabled: true })
       .expect(200);
+  });
+
+  it('skips the push inside the recipient quiet hours', async () => {
+    const now = Date.now();
+    await setQuietHours(hhmm(new Date(now - 3_600_000)), hhmm(new Date(now + 3_600_000)));
+
+    try {
+      await send(crypto.randomUUID(), 'Shh, night').expect(201);
+      expect(sendToUser).not.toHaveBeenCalled();
+    } finally {
+      await setQuietHours(null, null);
+    }
+  });
+
+  it('pushes outside the recipient quiet hours', async () => {
+    const now = Date.now();
+    await setQuietHours(hhmm(new Date(now + 7_200_000)), hhmm(new Date(now + 10_800_000)));
+
+    try {
+      await send(crypto.randomUUID(), 'Daylight').expect(201);
+      expect(sendToUser).toHaveBeenCalledTimes(1);
+    } finally {
+      await setQuietHours(null, null);
+    }
   });
 
   it('pushes a mention even when the mentioned account has a tab open', async () => {
