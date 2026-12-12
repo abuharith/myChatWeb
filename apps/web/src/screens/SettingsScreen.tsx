@@ -167,6 +167,90 @@ function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
   );
 }
 
+/** The IANA zone of this device, so the server reads the window on its clock. */
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Quiet hours: a start and an end on the account's own clock. The device zone is
+ * saved with the window, so delivery never has to guess where the person is.
+ */
+function QuietHours({ settings }: { settings: UserSettingsDTO }) {
+  const update = useSettingsStore((state) => state.update);
+  const zone = deviceTimeZone();
+  const on = Boolean(settings.dndStartsAt && settings.dndEndsAt);
+  const start = settings.dndStartsAt ?? '22:00';
+  const end = settings.dndEndsAt ?? '07:00';
+  const shownZone = settings.timeZone ?? zone ?? 'UTC';
+
+  const setWindow = (patch: { dndStartsAt?: string; dndEndsAt?: string }) => {
+    void update({
+      dndStartsAt: patch.dndStartsAt ?? start,
+      dndEndsAt: patch.dndEndsAt ?? end,
+      ...(zone ? { timeZone: zone } : {}),
+    });
+  };
+
+  return (
+    <div className="border-t border-[color:var(--hairline)] pt-1">
+      <Switch
+        label="Quiet hours"
+        hint={`Push notifications pause inside this window, on your clock (${shownZone}).`}
+        checked={on}
+        onChange={(value) =>
+          void (value
+            ? update({
+                dndStartsAt: start,
+                dndEndsAt: end,
+                ...(zone ? { timeZone: zone } : {}),
+              })
+            : update({ dndStartsAt: null, dndEndsAt: null }))
+        }
+      />
+
+      {on ? (
+        <div className="flex flex-wrap items-center gap-3 pb-2 pl-1">
+          <label className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-bone/45">
+            From
+            <input
+              type="time"
+              value={start}
+              aria-label="Quiet hours start"
+              onChange={(event) => setWindow({ dndStartsAt: event.target.value })}
+              className="border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
+            />
+          </label>
+          <label className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-bone/45">
+            To
+            <input
+              type="time"
+              value={end}
+              aria-label="Quiet hours end"
+              onChange={(event) => setWindow({ dndEndsAt: event.target.value })}
+              className="border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
+            />
+          </label>
+        </div>
+      ) : null}
+
+      {on && zone && settings.timeZone && settings.timeZone !== zone ? (
+        <button
+          type="button"
+          onClick={() => setWindow({})}
+          className="mb-2 pl-1 text-left text-[0.65rem] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+        >
+          Use this device's time zone ({zone})
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function PushOnThisDevice() {
   const status = usePushStore((state) => state.status);
   const busy = usePushStore((state) => state.busy);
@@ -278,6 +362,7 @@ function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
         checked={settings.desktopEnabled}
         onChange={(value) => void update({ desktopEnabled: value })}
       />
+      <QuietHours settings={settings} />
       <PushOnThisDevice />
     </Panel>
   );

@@ -305,8 +305,9 @@ model UserSettings {
   // notifications
   pushEnabled       Boolean @default(true)
   desktopEnabled    Boolean @default(true)
-  dndStartsAt       String? // "22:00"
+  dndStartsAt       String? // "22:00", on the clock below
   dndEndsAt         String? // "07:00"
+  timeZone          String? // IANA zone for quiet hours, e.g. "Europe/Berlin"
 
   // calls
   preferredCameraId String?

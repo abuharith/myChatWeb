@@ -64,10 +64,18 @@ export type DeliveryState = 'allowed' | 'muted' | 'quiet';
 export async function deliveryState(userId: string, now: Date): Promise<DeliveryState> {
   const row = await prisma.userSettings.findUnique({
     where: { userId },
-    select: { pushEnabled: true, dndStartsAt: true, dndEndsAt: true },
+    select: {
+      pushEnabled: true,
+      dndStartsAt: true,
+      dndEndsAt: true,
+      timeZone: true,
+    },
   });
   if (row && !row.pushEnabled) return 'muted';
-  return inQuietHours(row?.dndStartsAt, row?.dndEndsAt, now) ? 'quiet' : 'allowed';
+  // The window is read on the account's own clock, not the server's.
+  return inQuietHours(row?.dndStartsAt, row?.dndEndsAt, now, row?.timeZone)
+    ? 'quiet'
+    : 'allowed';
 }
 
 /** The account's own push switch; a missing settings row means the default (on). */

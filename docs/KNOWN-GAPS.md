@@ -31,15 +31,18 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Quiet hours (`dndStartsAt` / `dndEndsAt`) are read on the server's clock in
-  UTC, because no account stores a time zone. A window set as 22:00–07:00 is
-  quiet from 22:00 to 07:00 UTC, not local time.
+- Quiet hours are read on the zone the device sent when the window was saved
+  (`UserSettings.timeZone`). A person who travels or changes the device zone has
+  to open Settings and use the "Use this device's time zone" line; the window
+  does not follow the device on its own.
+- Without a saved zone, or with one the server does not know, the window is read
+  in UTC.
 - A push inside quiet hours is skipped, not queued: nothing arrives when the
   window ends. A missed call is lost for the same reason.
-- Settings has no quiet-hours control yet; the pair can only be written through
-  the database or a settings request that sets the two fields.
 - The Settings "Send test" button and the test route ignore quiet hours, because
   the user asked for that notification right now.
+- The zone list is whatever the running Node build knows; an unusual zone name
+  that the browser accepts but Node does not is refused with a 400.
 - A subscription endpoint is unique across accounts, so signing in as another
   account on the same browser moves it; the first account silently loses that
   device.

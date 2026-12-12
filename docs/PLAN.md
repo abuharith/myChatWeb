@@ -928,4 +928,29 @@ the end excluded; a missing, equal or malformed pair means no quiet hours.
 replaced: a recipient whose window covers now gets no push, and a recipient
 whose window lies two hours ahead still gets one. `tsc` clean on server.
 
-**Next in this phase.** A quiet-hours control in Settings.
+**Quiet-hours control.** Settings → Notifications has a "Quiet hours" switch.
+Turning it on writes `22:00`–`07:00`; the switch expands into a `From` and a `To`
+time input, and turning it off clears both ends. Every save sends the device's
+IANA zone, so the window is read on the person's own clock. If the saved zone no
+longer matches the device, a "Use this device's time zone" line appears.
+
+**Server.** `user_settings.timeZone` is a new nullable column (migration
+`20260101000700_settings_time_zone`). `updateSettingsSchema` takes
+`dndStartsAt`, `dndEndsAt` and `timeZone`, each nullable, with `HH:MM` and a
+known IANA name enforced before the row is written. `lib/quiet-hours.ts` now
+reads the clock through a cached `Intl.DateTimeFormat` for the account's zone
+and falls back to UTC when the zone is missing or unknown;
+`push.repo.deliveryState` selects the zone with the window.
+
+**Verified.** 1 new unit test group on the zone: a 07:00–09:00 window is quiet at
+22:30 UTC in Tokyo but not in UTC, 00:30 UTC is already past its end, a
+half-hour zone keeps its offset, and an unknown zone falls back to UTC. The two
+server delivery tests now set their window on `Pacific/Kiritimati`. 1 new
+settings test: the window and zone are stored and read back, `25:00` and
+`Mars/Olympus` are refused with `400`, and `null` clears both ends. `tsc` clean
+on shared, server and web. In the real cloud browser as `ashka`: turning the
+switch on showed 22:00 and 07:00, an edit to 23:30 and 06:30 saved, and the row
+held `23:30`, `06:30` and `America/New_York`.
+
+**Next in this phase.** A quiet-hours control that follows a zone change on its
+own.

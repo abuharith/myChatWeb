@@ -272,8 +272,11 @@ was in the app. Both paths respect `UserSettings.pushEnabled` and log a failure
 without failing the call or the send.
 
 Quiet hours also apply to message, mention and missed-call pushes.
-`dndStartsAt` and `dndEndsAt` are `HH:MM` strings read in UTC; the start is
-inside the window and the end is not, and a start later than the end crosses
-midnight. An unset, equal or malformed pair means no quiet hours. A push inside
-the window is skipped, not queued. `POST /v1/push/test` and the Settings test
-button ignore the window.
+`PATCH /v1/users/me/settings` takes `dndStartsAt` and `dndEndsAt` as `HH:MM`
+strings (or `null` to clear them) and `timeZone` as an IANA zone name (or
+`null`). The two times are read on that zone: the start is inside the window and
+the end is not, and a start later than the end crosses midnight. An unset,
+equal or malformed pair means no quiet hours. Without a zone, delivery reads the
+window in UTC. An unknown zone or a time that is not `HH:MM` is refused with
+`400`. A push inside the window is skipped, not queued. `POST /v1/push/test` and
+the Settings test button ignore the window.

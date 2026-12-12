@@ -33,6 +33,9 @@ function toDto(row: Awaited<ReturnType<typeof repo.ensure>>): UserSettingsDTO {
     soundOnSend: row.soundOnSend,
     pushEnabled: row.pushEnabled,
     desktopEnabled: row.desktopEnabled,
+    dndStartsAt: row.dndStartsAt,
+    dndEndsAt: row.dndEndsAt,
+    timeZone: row.timeZone,
   };
 }
 

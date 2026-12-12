@@ -50,18 +50,30 @@ const tokens: Record<keyof typeof accounts, string> = { sender: '', recipient: '
 const ids: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
 let conversationId = '';
 
-/** `HH:MM` on the clock the server reads quiet hours with. */
-function hhmm(date: Date): string {
-  return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+/** `HH:MM` on a named clock, which is where the account reads its window. */
+function hhmm(date: Date, timeZone = 'UTC'): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  return `${parts.find((part) => part.type === 'hour')?.value}:${parts.find((part) => part.type === 'minute')?.value}`;
 }
 
-/** The account has no setting route for quiet hours yet, so write the row. */
-function setQuietHours(start: string | null, end: string | null) {
+function setQuietHours(
+  start: string | null,
+  end: string | null,
+  timeZone: string | null = null,
+) {
   return prisma.userSettings.update({
     where: { userId: ids.recipient },
-    data: { dndStartsAt: start, dndEndsAt: end },
+    data: { dndStartsAt: start, dndEndsAt: end, timeZone },
   });
 }
+
+// Far from UTC, so a window set on this clock cannot match the UTC hour by luck.
+const QUIET_ZONE = 'Pacific/Kiritimati';
 
 function send(clientId: string, body: string) {
   return request(app)
@@ -155,7 +167,11 @@ describe('message delivery pushes', () => {
 
   it('skips the push inside the recipient quiet hours', async () => {
     const now = Date.now();
-    await setQuietHours(hhmm(new Date(now - 3_600_000)), hhmm(new Date(now + 3_600_000)));
+    await setQuietHours(
+      hhmm(new Date(now - 3_600_000), QUIET_ZONE),
+      hhmm(new Date(now + 3_600_000), QUIET_ZONE),
+      QUIET_ZONE,
+    );
 
     try {
       await send(crypto.randomUUID(), 'Shh, night').expect(201);
@@ -167,7 +183,11 @@ describe('message delivery pushes', () => {
 
   it('pushes outside the recipient quiet hours', async () => {
     const now = Date.now();
-    await setQuietHours(hhmm(new Date(now + 7_200_000)), hhmm(new Date(now + 10_800_000)));
+    await setQuietHours(
+      hhmm(new Date(now + 7_200_000), QUIET_ZONE),
+      hhmm(new Date(now + 10_800_000), QUIET_ZONE),
+      QUIET_ZONE,
+    );
 
     try {
       await send(crypto.randomUUID(), 'Daylight').expect(201);

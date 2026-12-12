@@ -12,6 +12,29 @@ export type SoundPack = z.infer<typeof soundPackSchema>;
 /** The appearance slider runs from dulled to blazing; the CSS uses it as a multiplier. */
 export const THEME_INTENSITY = { min: 0.6, max: 1.4 } as const;
 
+/** Quiet hours use a 24-hour clock without seconds, read in the account's zone. */
+export const quietHoursTimeSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use 24-hour time, for example 22:00');
+
+/** True when the runtime knows this IANA zone name, e.g. `Europe/Berlin`. */
+export function isKnownTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isKnownTimeZone, 'Unknown time zone');
+
 /** Everything the Settings screen can change, one optional field at a time. */
 export const updateSettingsSchema = z.object({
   readReceipts: z.boolean().optional(),
@@ -34,6 +57,10 @@ export const updateSettingsSchema = z.object({
 
   pushEnabled: z.boolean().optional(),
   desktopEnabled: z.boolean().optional(),
+  dndStartsAt: quietHoursTimeSchema.nullable().optional(),
+  dndEndsAt: quietHoursTimeSchema.nullable().optional(),
+  /** The IANA zone the two quiet-hours times are read in. */
+  timeZone: timeZoneSchema.nullable().optional(),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
@@ -68,6 +95,11 @@ export interface UserSettingsDTO {
 
   pushEnabled: boolean;
   desktopEnabled: boolean;
+  /** `HH:MM` on the account's time zone; both ends unset means no quiet hours. */
+  dndStartsAt: string | null;
+  dndEndsAt: string | null;
+  /** IANA zone for the quiet hours, null when the account never set them. */
+  timeZone: string | null;
 }
 
 export interface SessionDTO {

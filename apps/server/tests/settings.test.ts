@@ -168,6 +168,47 @@ describe('settings', () => {
       .expect(400);
   });
 
+  it('stores a quiet-hours window on the account clock', async () => {
+    const patched = await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ dndStartsAt: '22:00', dndEndsAt: '07:00', timeZone: 'Europe/Berlin' })
+      .expect(200);
+    expect(patched.body.data).toMatchObject({
+      dndStartsAt: '22:00',
+      dndEndsAt: '07:00',
+      timeZone: 'Europe/Berlin',
+    });
+
+    const reloaded = await request(app)
+      .get('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .expect(200);
+    expect(reloaded.body.data.dndStartsAt).toBe('22:00');
+    expect(reloaded.body.data.timeZone).toBe('Europe/Berlin');
+
+    // A bad time and an unknown zone are refused before they reach the row.
+    await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ dndStartsAt: '25:00' })
+      .expect(400);
+    await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ timeZone: 'Mars/Olympus' })
+      .expect(400);
+
+    // Turning the window off clears both ends.
+    const cleared = await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ dndStartsAt: null, dndEndsAt: null })
+      .expect(200);
+    expect(cleared.body.data.dndStartsAt).toBeNull();
+    expect(cleared.body.data.dndEndsAt).toBeNull();
+  });
+
   it('changes the profile the shell shows', async () => {
     await request(app)
       .patch('/v1/users/me')
