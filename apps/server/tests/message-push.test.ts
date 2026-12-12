@@ -1,0 +1,131 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+
+// The push service is replaced so these checks see exactly who was asked for a
+// push and with what. Everything else — the app, the database, the settings row
+// and the conversation — is real.
+const sendToUser = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/push.service', () => ({
+  isEnabled: () => true,
+  publicKey: () => 'test-public-key',
+  sendToUser,
+  subscribe: vi.fn(),
+  list: vi.fn(),
+  unsubscribe: vi.fn(),
+  sendToSubscriptions: vi.fn(),
+}));
+
+import { createApp } from '../src/app';
+import { prisma } from '../src/lib/prisma';
+
+const app = createApp();
+const suffix = Math.random().toString(36).slice(2, 8);
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+const accounts = {
+  sender: {
+    username: `mpush_a_${suffix}`,
+    displayName: 'Push Ashka',
+    email: `mpush_a_${suffix}@voidlink.test`,
+    password: 'voidlink-test-pass',
+  },
+  recipient: {
+    username: `mpush_b_${suffix}`,
+    displayName: 'Push Rune',
+    email: `mpush_b_${suffix}@voidlink.test`,
+    password: 'voidlink-test-pass',
+  },
+};
+
+const tokens: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
+const ids: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
+let conversationId = '';
+
+function send(clientId: string, body: string) {
+  return request(app)
+    .post(`/v1/conversations/${conversationId}/messages`)
+    .set(auth(tokens.sender))
+    .send({ clientId, type: 'TEXT', body });
+}
+
+describe('message delivery pushes', () => {
+  beforeAll(async () => {
+    await prisma.user.deleteMany({
+      where: {
+        username: { in: Object.values(accounts).map((account) => account.username) },
+      },
+    });
+
+    for (const key of Object.keys(accounts) as Array<keyof typeof accounts>) {
+      const response = await request(app)
+        .post('/v1/auth/register')
+        .send(accounts[key])
+        .expect(201);
+      tokens[key] = response.body.data.accessToken;
+      ids[key] = response.body.data.user.id;
+    }
+
+    const conversation = await request(app)
+      .post('/v1/conversations')
+      .set(auth(tokens.sender))
+      .send({ type: 'DIRECT', participantId: ids.recipient })
+      .expect(201);
+    conversationId = conversation.body.data.conversation.id;
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({
+      where: {
+        username: { in: Object.values(accounts).map((account) => account.username) },
+      },
+    });
+    await prisma.$disconnect();
+  });
+
+  beforeEach(() => {
+    sendToUser.mockReset();
+    sendToUser.mockResolvedValue({ enabled: true, sent: 1, failed: 0, removed: 0 });
+  });
+
+  it('pushes a new message to the recipient who has no tab open', async () => {
+    await send(crypto.randomUUID(), 'The gate holds').expect(201);
+
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+    const [userId, payload, options] = sendToUser.mock.calls[0]!;
+    expect(userId).toBe(ids.recipient);
+    expect(payload).toEqual({
+      title: 'Push Ashka',
+      body: 'The gate holds',
+      url: '/',
+      tag: `conversation:${conversationId}`,
+    });
+    expect(options).toEqual({ ignoreSettings: true });
+  });
+
+  it('does not push again when the same client id is retried', async () => {
+    const clientId = crypto.randomUUID();
+
+    await send(clientId, 'One ember').expect(201);
+    await send(clientId, 'One ember').expect(200);
+
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing to a recipient who muted push', async () => {
+    await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(tokens.recipient))
+      .send({ pushEnabled: false })
+      .expect(200);
+
+    await send(crypto.randomUUID(), 'Quiet night').expect(201);
+    expect(sendToUser).not.toHaveBeenCalled();
+
+    await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(tokens.recipient))
+      .send({ pushEnabled: true })
+      .expect(200);
+  });
+});

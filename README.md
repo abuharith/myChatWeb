@@ -9,9 +9,9 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > so are stories (photo, video or text, a 24-hour fuse, story rings, a
 > full-screen viewer and the author's view list) and contacts (add people,
 > close circle, blocks and reports). Push notifications have landed too: a
-> service worker, a Settings switch per device and a test button, with delivery
-> for new messages still to come.
-> Next: push on message delivery, admin and the remaining messaging features.
+> service worker, a Settings switch per device, a test button, and a push to
+> offline recipients when a new message arrives.
+> Next: admin and the remaining messaging features.
 
 ## Quickstart
 

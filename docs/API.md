@@ -27,11 +27,11 @@ GET /v1/conversations/:id/messages
 Pages one conversation, always returning rows oldest-first. The caller must be an
 active participant; hidden messages are omitted.
 
-| Name     | Required | Meaning                                                              |
-| -------- | -------- | -------------------------------------------------------------------- |
-| `before` | no       | Exclusive sequence cursor: the page of messages older than it.       |
-| `after`  | no       | Exclusive sequence cursor: the page of messages newer than it.        |
-| `limit`  | no       | 1–60, default 30.                                                    |
+| Name     | Required | Meaning                                                        |
+| -------- | -------- | -------------------------------------------------------------- |
+| `before` | no       | Exclusive sequence cursor: the page of messages older than it. |
+| `after`  | no       | Exclusive sequence cursor: the page of messages newer than it. |
+| `limit`  | no       | 1–60, default 30.                                              |
 
 `before` and `after` are mutually exclusive (`400` when both are sent). With
 neither, the newest page is returned. The response is
@@ -58,12 +58,12 @@ conversation. The index is the trigger-maintained `messages.searchVector`
 
 ### Query parameters
 
-| Name             | Required | Meaning                                                                 |
-| ---------------- | -------- | ----------------------------------------------------------------------- |
+| Name             | Required | Meaning                                                                                                                                                                                                                                                  |
+| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `q`              | yes      | 2–200 characters. Words are lowercased and matched as prefixes (`mono` finds `monolith`), combined with AND; at most 12 words are used. Words may be in any script: Arabic, Cyrillic and accented letters are kept, punctuation and symbols are dropped. |
-| `conversationId` | no       | Restricts the search to one conversation the caller is an active member of. |
-| `cursor`         | no       | Opaque value from a previous response's `nextCursor`.                   |
-| `limit`          | no       | 1–60, default 20.                                                       |
+| `conversationId` | no       | Restricts the search to one conversation the caller is an active member of.                                                                                                                                                                              |
+| `cursor`         | no       | Opaque value from a previous response's `nextCursor`.                                                                                                                                                                                                    |
+| `limit`          | no       | 1–60, default 20.                                                                                                                                                                                                                                        |
 
 ### Response
 
@@ -111,12 +111,12 @@ conversation the caller is not in returns an empty page.
 
 ### Errors
 
-| Status | Code               | When                                                        |
-| ------ | ------------------ | ----------------------------------------------------------- |
+| Status | Code               | When                                                                  |
+| ------ | ------------------ | --------------------------------------------------------------------- |
 | 400    | `VALIDATION_ERROR` | `q` missing, shorter than 2 or longer than 200; `limit` out of range. |
-| 400    | `BAD_REQUEST`      | `cursor` cannot be decoded (`Invalid search cursor`).       |
-| 401    | `UNAUTHORIZED`     | No valid access token.                                      |
-| 429    | `RATE_LIMITED`     | More than 30 searches in a minute for one account.          |
+| 400    | `BAD_REQUEST`      | `cursor` cannot be decoded (`Invalid search cursor`).                 |
+| 401    | `UNAUTHORIZED`     | No valid access token.                                                |
+| 429    | `RATE_LIMITED`     | More than 30 searches in a minute for one account.                    |
 
 The search bucket is per account, not per connection, and it is shared when
 `REDIS_URL` is set: every server instance counts into the same key and the count
@@ -248,5 +248,12 @@ push service outage must not lose the device. Without VAPID keys the answer is
 `{ enabled: false, sent: 0, failed: 0, removed: 0 }`.
 
 Delivery respects `UserSettings.pushEnabled`: `sendToUser` (used by the test
-route with the switch bypassed, and by message delivery later) sends nothing for
-an account that turned push off.
+route with the switch bypassed, and by message delivery) sends nothing for an
+account that turned push off.
+
+A new message pushes to every recipient account that has no open tab. The title
+is the sender's display name, the body is the text (at most 140 characters) or
+the attachment kind, the tag is the conversation and the URL is `/`. Encrypted
+and view-once messages send only "Sent a message" or the attachment kind. A
+retried `clientId` stores and pushes once. A push failure is logged and does not
+fail the send.

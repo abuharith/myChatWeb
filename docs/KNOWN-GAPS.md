@@ -10,8 +10,12 @@ Short list of what a phase left out on purpose, so the final review sees it.
   still unproven. The notification click was not tried.
 - The suite runs without VAPID keys and covers the stored rows and the disabled
   path only.
-- No message, mention or call event sends a push yet; only `POST /v1/push/test`
-  delivers.
+- New messages push to offline recipients. Mentions and missed calls do not.
+- The offline check reads the chat namespace, so with more than one API instance
+  the Redis adapter must be on; otherwise a tab open on another instance gets a
+  second alert.
+- A push is awaited before the send answers. Enough offline devices on a slow
+  push service can add seconds to the send.
 - Signing out does not drop this browser's subscription, so the server keeps the
   old account's endpoint until the push service reports it gone.
 - Quiet hours (`dndStartsAt` / `dndEndsAt`) are not applied to sends.

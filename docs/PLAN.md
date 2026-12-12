@@ -781,7 +781,7 @@ refuses everyone under `NOBODY`. `tsc` clean on shared, server and web.
 requests or acceptance (adding is immediate), no QR or invite link, and the
 report queue has no moderator screen yet.
 
-### Phase 6c — Push notifications (client landed)
+### Phase 6c — Push notifications (message delivery landed)
 
 **Contract.** `packages/shared/src/push.ts`: `pushSubscribeSchema` (https
 endpoint, `p256dh`/`auth` keys, optional user agent), `pushUnsubscribeSchema`,
@@ -833,5 +833,22 @@ worker through the DevTools protocol with a JSON payload showed the expected
 title, body, tag and url. No notification appeared from the real FCM send, and
 the notification click was not tried.
 
-**Next in this phase.** Delivery for new messages through the same `sendToUser`,
-and dropping the device subscription on sign-out.
+**Message delivery.** `services/message-push.service.ts` runs after a message is
+stored and emitted, and only for a send that was not a duplicate. It asks the
+chat namespace which recipient accounts hold a socket on any instance, then
+pushes only the offline ones: the title is the sender's display name, the body is
+the text (cut at 140 characters) or the kind of attachment, `url` is `/` and the
+tag is the conversation, so a thread replaces its own older notification. An
+encrypted or view-once message keeps its content off the lock screen, a call log
+message is left to the missed-call path, and an account with `pushEnabled` off is
+counted and skipped without a delivery attempt. A failing push is logged and
+never fails the send.
+
+**Verified.** 3 server tests over the real app, database and settings rows, with
+the push sender replaced: a new message pushes once to the offline recipient with
+the expected title, body, tag and switch bypass, a retried client id pushes
+nothing the second time, and a recipient who muted push is never called.
+`tsc` clean on server.
+
+**Next in this phase.** Dropping the device subscription on sign-out, and
+mention or missed-call pushes.

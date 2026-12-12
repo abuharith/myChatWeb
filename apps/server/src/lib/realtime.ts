@@ -153,6 +153,21 @@ export function emitCallEnded(call: CallDTO) {
   signalingServer?.socketsLeave(rooms.call(call.id));
 }
 
+/**
+ * Which of these accounts have a chat socket on any instance. Used to decide
+ * whether a new message needs a push: an open tab already got the message.
+ */
+export async function socketsOnline(userIds: string[]): Promise<Set<string>> {
+  if (!chatServer || userIds.length === 0) return new Set();
+  const wanted = new Set(userIds);
+  const online = new Set<string>();
+  for (const socket of await chatServer.fetchSockets()) {
+    const userId = socket.data.userId;
+    if (wanted.has(userId)) online.add(userId);
+  }
+  return online;
+}
+
 /** Best-effort fan-out: REST writes still succeed when no socket server is attached (tests). */
 export function emitMessage(conversationId: string, message: MessageDTO) {
   chatServer?.to(rooms.conversation(conversationId)).emit('message:new', message);
