@@ -781,7 +781,7 @@ refuses everyone under `NOBODY`. `tsc` clean on shared, server and web.
 requests or acceptance (adding is immediate), no QR or invite link, and the
 report queue has no moderator screen yet.
 
-### Phase 6c — Push notifications (message delivery landed)
+### Phase 6c — Push notifications (mentions and missed calls landed)
 
 **Contract.** `packages/shared/src/push.ts`: `pushSubscribeSchema` (https
 endpoint, `p256dh`/`auth` keys, optional user agent), `pushUnsubscribeSchema`,
@@ -861,4 +861,31 @@ endpoint on the server, unsubscribes the device and clears the store, and a
 failed server delete still unsubscribes the device and lets sign-out finish.
 `tsc` clean on web.
 
-**Next in this phase.** Mention or missed-call pushes.
+**Mentions.** `lib/mentions.ts` reads `@username` from the text of a message
+(letters, numbers and underscore, 3 to 32 characters, the same rule the sign-up
+schema uses). `message-push.service.ts` resolves the names against the people in
+that conversation only, so a stray name can never alert a stranger, and skips
+encrypted and view-once bodies because the server cannot read them. A mentioned
+account gets one push even when its tab is open, with the body
+`Mentioned you: <preview>`; an offline account that is not mentioned gets the
+plain message push as before. The mention text stays unchanged in the chat.
+
+**Missed calls.** `notification.service.recordCallNotifications` already builds
+the missed-call rows; it now calls `pushMissedCall` for an outcome of `MISSED`.
+The callees with no open tab get the caller's display name as the title,
+`Missed call` or `Missed video call` as the body, and the tag `call:<callId>` so
+a missed-call notice and the chat push do not replace each other. A `DECLINED`
+refusal does not push. A push failure is logged and the call close still
+succeeds.
+
+**Verified.** 4 new server tests in `tests/message-push.test.ts`, over the real
+app, database and conversations, with the push sender and the socket lookup
+replaced: a mention of an open-tab account pushes once with the mention body
+while an ordinary message to that account pushes nothing, a mention of a name
+outside the conversation pushes nothing, a caller who ends a ringing call pushes
+`Missed call` to the offline callee with the call tag, and a callee with an open
+tab gets no missed-call push. The file now holds 7 tests and all pass; `tsc`
+clean on server.
+
+**Next in this phase.** Quiet hours for sends, and a mention picker in the
+composer.

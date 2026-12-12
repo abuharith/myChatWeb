@@ -5,6 +5,7 @@ import request from 'supertest';
 // push and with what. Everything else — the app, the database, the settings row
 // and the conversation — is real.
 const sendToUser = vi.hoisted(() => vi.fn());
+const socketsOnline = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/push.service', () => ({
   isEnabled: () => true,
@@ -15,6 +16,13 @@ vi.mock('../src/services/push.service', () => ({
   unsubscribe: vi.fn(),
   sendToSubscriptions: vi.fn(),
 }));
+
+// Presence only decides who has a tab open here; the rest of the realtime layer
+// stays real, so the app still emits its events.
+vi.mock('../src/lib/realtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/realtime')>();
+  return { ...actual, socketsOnline };
+});
 
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
@@ -86,6 +94,9 @@ describe('message delivery pushes', () => {
   beforeEach(() => {
     sendToUser.mockReset();
     sendToUser.mockResolvedValue({ enabled: true, sent: 1, failed: 0, removed: 0 });
+    // No tab open unless a test says so.
+    socketsOnline.mockReset();
+    socketsOnline.mockResolvedValue(new Set<string>());
   });
 
   it('pushes a new message to the recipient who has no tab open', async () => {
@@ -127,5 +138,80 @@ describe('message delivery pushes', () => {
       .set(auth(tokens.recipient))
       .send({ pushEnabled: true })
       .expect(200);
+  });
+
+  it('pushes a mention even when the mentioned account has a tab open', async () => {
+    socketsOnline.mockResolvedValue(new Set([ids.recipient]));
+
+    // An open tab already has an ordinary message, so no push goes out.
+    await send(crypto.randomUUID(), 'No mention here').expect(201);
+    expect(sendToUser).not.toHaveBeenCalled();
+
+    await send(
+      crypto.randomUUID(),
+      `@${accounts.recipient.username} the gate holds`,
+    ).expect(201);
+
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+    const [userId, payload, options] = sendToUser.mock.calls[0]!;
+    expect(userId).toBe(ids.recipient);
+    expect(payload).toEqual({
+      title: 'Push Ashka',
+      body: `Mentioned you: @${accounts.recipient.username} the gate holds`,
+      url: '/',
+      tag: `conversation:${conversationId}`,
+    });
+    expect(options).toEqual({ ignoreSettings: true });
+  });
+
+  it('does not push a mention of an account outside the conversation', async () => {
+    socketsOnline.mockResolvedValue(new Set([ids.recipient]));
+
+    await send(crypto.randomUUID(), '@someone_else the gate holds').expect(201);
+
+    expect(sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('pushes a missed call to the callee who has no tab open', async () => {
+    const created = await request(app)
+      .post('/v1/calls')
+      .set(auth(tokens.sender))
+      .send({ conversationId, kind: 'AUDIO' })
+      .expect(201);
+    const callId = created.body.data.call.id as string;
+
+    // The caller withdraws before an answer: the callee missed the call.
+    await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
+
+    const missed = sendToUser.mock.calls.filter(
+      ([, payload]) => payload.body === 'Missed call',
+    );
+    expect(missed).toHaveLength(1);
+    const [userId, payload, options] = missed[0]!;
+    expect(userId).toBe(ids.recipient);
+    expect(payload).toEqual({
+      title: 'Push Ashka',
+      body: 'Missed call',
+      url: '/',
+      tag: `call:${callId}`,
+    });
+    expect(options).toEqual({ ignoreSettings: true });
+  });
+
+  it('does not push a missed call to a callee whose tab is open', async () => {
+    socketsOnline.mockResolvedValue(new Set([ids.recipient]));
+
+    const created = await request(app)
+      .post('/v1/calls')
+      .set(auth(tokens.sender))
+      .send({ conversationId, kind: 'VIDEO' })
+      .expect(201);
+    const callId = created.body.data.call.id as string;
+
+    await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
+
+    expect(
+      sendToUser.mock.calls.filter(([, payload]) => payload.body === 'Missed video call'),
+    ).toHaveLength(0);
   });
 });

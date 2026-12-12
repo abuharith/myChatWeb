@@ -10,7 +10,16 @@ Short list of what a phase left out on purpose, so the final review sees it.
   still unproven. The notification click was not tried.
 - The suite runs without VAPID keys and covers the stored rows and the disabled
   path only.
-- New messages push to offline recipients. Mentions and missed calls do not.
+- New messages push to offline recipients. Mentions push to the named account
+  even when its tab is open, so an open app can show both the message and the
+  notification.
+- A mention is plain `@username` text. There is no mention picker, no highlight
+  in the chat, and no `mentions` column: the server reads the body at send time.
+- A mention of a name that matches nobody, or of someone outside the
+  conversation, sends nothing.
+- A missed call pushes only after the call closes. A caller who cancels before
+  an answer counts as a missed call, so the callee is told even for a short
+  ring.
 - The offline check reads the chat namespace, so with more than one API instance
   the Redis adapter must be on; otherwise a tab open on another instance gets a
   second alert.

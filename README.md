@@ -10,8 +10,9 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > full-screen viewer and the author's view list) and contacts (add people,
 > close circle, blocks and reports). Push notifications have landed too: a
 > service worker, a Settings switch per device, a test button, and a push to
-> offline recipients when a new message arrives, and signing out drops this
-> device's subscription.
+> offline recipients when a new message arrives, a mention alerts the named
+> account even with the app open, a missed call reaches a closed tab, and
+> signing out drops this device's subscription.
 > Next: admin and the remaining messaging features.
 
 ## Quickstart

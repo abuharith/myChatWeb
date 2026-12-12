@@ -46,6 +46,15 @@ export async function searchUsers(query: string, excludeId: string) {
   });
 }
 
+/** Usernames for a known set of ids, used to resolve `@mention` text. */
+export async function findUsernamesByIds(ids: string[]) {
+  if (ids.length === 0) return [];
+  return prisma.user.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, username: true },
+  });
+}
+
 /** Users who share at least one conversation — the presence audience. */
 export async function findConversationPartnerIds(userId: string): Promise<string[]> {
   const rows = await prisma.participant.findMany({

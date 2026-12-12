@@ -257,3 +257,16 @@ the attachment kind, the tag is the conversation and the URL is `/`. Encrypted
 and view-once messages send only "Sent a message" or the attachment kind. A
 retried `clientId` stores and pushes once. A push failure is logged and does not
 fail the send.
+
+A mention is `@username` in the text of a message. A mentioned person in that
+conversation gets one notification even when a tab is open, with the body
+`Mentioned you: <preview>`. The server reads mentions only from readable text:
+a text message that is not encrypted or view-once. A name outside the
+conversation, including a name that matches nobody, sends nothing. The mention
+must be inside the message body; it stays as written in the chat.
+
+A missed call pushes to the callees whose tabs are closed, with the caller's
+display name as the title, `Missed call` or `Missed video call` as the body, and
+the tag `call:<callId>`. A refusal (`DECLINED`) does not push, because the caller
+was in the app. Both paths respect `UserSettings.pushEnabled` and log a failure
+without failing the call or the send.
