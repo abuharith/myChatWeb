@@ -55,7 +55,9 @@ function ContactRow({
         </p>
         <p className="truncate text-xs text-bone/40">@{contact.user.username}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      {/* Four labels do not fit beside the name on a phone, so they take their
+          own line and wrap there instead of running past the clipped panel. */}
+      <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto sm:shrink-0">
         <Button
           size="sm"
           variant={contact.favorite ? 'gold' : 'ghost'}
