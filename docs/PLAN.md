@@ -9,11 +9,11 @@
 **Feeling.** Standing inside a dead titan's ribcage, adrift in a nebula. The room is
 obsidian — not flat black, but a stone that drinks light — and everything structural is
 edged in a single hairline of old gold, like inlaid funerary script. Light does not
-flood the space; it *leaks* from six gem sockets and from the slow drift of purple gas
+flood the space; it _leaks_ from six gem sockets and from the slow drift of purple gas
 outside the walls.
 
-**Palette impression.** Near-black violet base. Purple is the *energy* (calls, focus,
-primary action). Gold is the *civilisation* (borders, active states, titles, the crest).
+**Palette impression.** Near-black violet base. Purple is the _energy_ (calls, focus,
+primary action). Gold is the _civilisation_ (borders, active states, titles, the crest).
 The six gems are the only saturated full-chroma colours in the product — they read as
 jewellery set into armour, never as status badges.
 
@@ -25,6 +25,7 @@ bubbles carry a 1px gold chamfer along the sending edge only.
 
 **Motion language.** Heavy, slow, inevitable — the movement of something massive
 waking up, not a bouncy consumer app.
+
 - Inertia-first easing: `cubic-bezier(0.16, 1, 0.3, 1)` for entrances, `cubic-bezier(0.7, 0, 0.84, 0)` for exits.
 - Nothing scales above 1.06. Nothing bounces. Nothing spins faster than 40s per revolution.
 - Light travels along edges (gold sweep), never across whole panels.
@@ -53,23 +54,42 @@ properties on `:root` and is mirrored into Tailwind theme tokens, so the Phase 7
 ```css
 :root {
   /* Void scale */
-  --void-black:#05030A; --abyss:#0D0715; --obsidian:#141020; --basalt:#1C1729;
+  --void-black: #05030a;
+  --abyss: #0d0715;
+  --obsidian: #141020;
+  --basalt: #1c1729;
   /* Titan purple */
-  --titan-purple-900:#2A0F45; --titan-purple-700:#4B1D7A; --titan-purple-500:#7B2FBE;
-  --titan-purple-300:#A768E8;
+  --titan-purple-900: #2a0f45;
+  --titan-purple-700: #4b1d7a;
+  --titan-purple-500: #7b2fbe;
+  --titan-purple-300: #a768e8;
   /* Armour gold */
-  --titan-gold-700:#8A6E14; --titan-gold-500:#C9A227; --titan-gold-300:#F2D472;
+  --titan-gold-700: #8a6e14;
+  --titan-gold-500: #c9a227;
+  --titan-gold-300: #f2d472;
   /* Semantic */
-  --ember:#FF5A1F; --ash:#8C8599; --bone:#EDE7F6;
+  --ember: #ff5a1f;
+  --ash: #8c8599;
+  --bone: #ede7f6;
   /* Six power gems */
-  --gem-violet:#9B5CFF; --gem-azure:#3FA9FF; --gem-emerald:#2FD39B;
-  --gem-amber:#FFB63D; --gem-crimson:#FF4D6D; --gem-cyan:#3FE0E0;
+  --gem-violet: #9b5cff;
+  --gem-azure: #3fa9ff;
+  --gem-emerald: #2fd39b;
+  --gem-amber: #ffb63d;
+  --gem-crimson: #ff4d6d;
+  --gem-cyan: #3fe0e0;
   /* Structure */
-  --hairline:rgba(201,162,39,.18); --glass:rgba(20,16,32,.62);
-  --blur-panel:18px; --noise-opacity:.035;
+  --hairline: rgba(201, 162, 39, 0.18);
+  --glass: rgba(20, 16, 32, 0.62);
+  --blur-panel: 18px;
+  --noise-opacity: 0.035;
   /* Motion */
-  --ease-inertia:cubic-bezier(.16,1,.3,1); --ease-collapse:cubic-bezier(.7,0,.84,0);
-  --dur-fast:140ms; --dur-base:260ms; --dur-slow:520ms; --dur-dissolve:1200ms;
+  --ease-inertia: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-collapse: cubic-bezier(0.7, 0, 0.84, 0);
+  --dur-fast: 140ms;
+  --dur-base: 260ms;
+  --dur-slow: 520ms;
+  --dur-dissolve: 1200ms;
 }
 ```
 
@@ -202,7 +222,7 @@ Upload ──1:1── Attachment                (presigned PUT lifecycle → at
 
 ### 4.2 Key decisions
 
-- **Message ordering.** `seq BIGSERIAL` global monotonic id *plus* `@@index([conversationId, seq])`.
+- **Message ordering.** `seq BIGSERIAL` global monotonic id _plus_ `@@index([conversationId, seq])`.
   Cursor pagination is `WHERE conversationId = ? AND seq < ? ORDER BY seq DESC LIMIT 30`,
   which is stable under concurrent writes and drives infinite scroll in both directions.
 - **Idempotency.** `Message.clientId` (client UUID) is unique per conversation, so an
@@ -210,7 +230,7 @@ Upload ──1:1── Attachment                (presigned PUT lifecycle → at
 - **Delivery states.** `MessageReceipt` holds `deliveredAt` / `readAt` per recipient.
   Single service writes it; both REST and socket paths reuse it.
 - **E2EE.** `IdentityKey` (X25519 + Ed25519 signed prekey) per user, `PreKey` one-time
-  pool, and `KeyEnvelope` wrapping the conversation key per *device*. Server never sees
+  pool, and `KeyEnvelope` wrapping the conversation key per _device_. Server never sees
   plaintext conversation keys. `Message.encrypted` marks payloads stored as ciphertext.
 - **"For me" vs "for everyone".** `Message.deletedForEveryone` + `deletedAt` scope the
   tombstone; per-user hides live in `MessageHide` (user, message) so a delete-for-me
@@ -302,52 +322,55 @@ payload is parsed by a Zod schema from `packages/shared`; failures emit `error` 
 rate-limited per socket (token bucket in Redis).
 
 ### `/chat`
-| Direction | Event | Payload |
-| --- | --- | --- |
-| C→S | `conversation:join` / `conversation:leave` | `{ conversationId }` |
-| C→S | `message:send` | `{ conversationId, clientId, type, body, replyToId?, attachments[], encrypted? }` |
-| S→C | `message:new` | full `MessageDTO` + `tempId` echo |
-| S→C | `message:ack` | `{ clientId, messageId, seq, sentAt }` |
-| C→S | `message:edit` / `message:delete` | `{ messageId, body? , scope? }` |
-| S→C | `message:updated` / `message:deleted` | `{ messageId, scope, patch? }` |
-| C→S | `message:delivered` / `message:read` | `{ conversationId, messageIds[] }` |
-| S→C | `receipt:update` | `{ conversationId, userId, messageId, state, at }` |
-| C→S | `typing:start` / `typing:stop` | `{ conversationId }` |
-| S→C | `typing` | `{ conversationId, userId, until }` |
-| C→S | `reaction:toggle` | `{ messageId, emoji }` |
-| S→C | `reaction:updated` | `{ messageId, reactions[] }` |
-| C→S | `message:pin` | `{ messageId, pinned }` |
-| S→C | `conversation:updated` | `{ conversationId, patch }` |
-| S→C | `conversation:created` | `ConversationDTO` |
-| S→C | `member:joined` / `member:left` / `member:role` | membership deltas |
-| S→C | `story:new` / `story:expired` | `StoryDTO` |
+
+| Direction | Event                                           | Payload                                                                           |
+| --------- | ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| C→S       | `conversation:join` / `conversation:leave`      | `{ conversationId }`                                                              |
+| C→S       | `message:send`                                  | `{ conversationId, clientId, type, body, replyToId?, attachments[], encrypted? }` |
+| S→C       | `message:new`                                   | full `MessageDTO` + `tempId` echo                                                 |
+| S→C       | `message:ack`                                   | `{ clientId, messageId, seq, sentAt }`                                            |
+| C→S       | `message:edit` / `message:delete`               | `{ messageId, body? , scope? }`                                                   |
+| S→C       | `message:updated` / `message:deleted`           | `{ messageId, scope, patch? }`                                                    |
+| C→S       | `message:delivered` / `message:read`            | `{ conversationId, messageIds[] }`                                                |
+| S→C       | `receipt:update`                                | `{ conversationId, userId, messageId, state, at }`                                |
+| C→S       | `typing:start` / `typing:stop`                  | `{ conversationId }`                                                              |
+| S→C       | `typing`                                        | `{ conversationId, userId, until }`                                               |
+| C→S       | `reaction:toggle`                               | `{ messageId, emoji }`                                                            |
+| S→C       | `reaction:updated`                              | `{ messageId, reactions[] }`                                                      |
+| C→S       | `message:pin`                                   | `{ messageId, pinned }`                                                           |
+| S→C       | `conversation:updated`                          | `{ conversationId, patch }`                                                       |
+| S→C       | `conversation:created`                          | `ConversationDTO`                                                                 |
+| S→C       | `member:joined` / `member:left` / `member:role` | membership deltas                                                                 |
+| S→C       | `story:new` / `story:expired`                   | `StoryDTO`                                                                        |
 
 ### `/presence`
-| Direction | Event | Payload |
-| --- | --- | --- |
-| C→S | `presence:set` | `{ status: ONLINE\|AWAY\|DND\|OFFLINE, manual?: boolean }` |
-| S→C | `presence:update` | `{ userId, status, lastSeenAt }` |
-| S→C | `presence:snapshot` | `{ entries[] }` for the caller's contact graph |
-| S→C | `presence:typing` | multiplexed typing (mirrors `/chat`) |
+
+| Direction | Event               | Payload                                                    |
+| --------- | ------------------- | ---------------------------------------------------------- |
+| C→S       | `presence:set`      | `{ status: ONLINE\|AWAY\|DND\|OFFLINE, manual?: boolean }` |
+| S→C       | `presence:update`   | `{ userId, status, lastSeenAt }`                           |
+| S→C       | `presence:snapshot` | `{ entries[] }` for the caller's contact graph             |
+| S→C       | `presence:typing`   | multiplexed typing (mirrors `/chat`)                       |
 
 Presence is Redis-backed with a 60s heartbeat TTL and a debounced Postgres
 `lastSeenAt` write (max 1 write/user/30s).
 
 ### `/signaling`
-| Direction | Event | Payload |
-| --- | --- | --- |
-| C→S | `call:invite` | `{ conversationId, kind: audio\|video, calleeIds[] }` |
-| S→C | `call:incoming` | `{ callId, from, kind, conversationId, expiresAt }` |
-| C→S | `call:accept` / `call:decline` / `call:end` / `call:busy` | `{ callId }` |
-| C→S | `rtc:offer` / `rtc:answer` / `rtc:ice` | `{ callId, toUserId, sdp?/candidate }` |
-| S→C | `rtc:signal` | `{ callId, fromUserId, kind, sdp?/candidate }` |
-| C→S | `call:media` | `{ callId, muted?, cameraOn?, screenSharing? }` |
-| S→C | `call:participant` | `{ callId, participant, state }` |
-| S→C | `call:quality` | `{ callId, userId, rtt, loss, level }` |
-| C→S | `call:hand` | `{ callId, raised }` |
-| S→C | `call:ended` | `{ callId, reason, durationSeconds }` |
-| C→S | `call:reaction` | `{ callId, emoji }` |
-| C→S | `call:reconnect` | `{ callId }` → resumes ICE/state |
+
+| Direction | Event                                                     | Payload                                               |
+| --------- | --------------------------------------------------------- | ----------------------------------------------------- |
+| C→S       | `call:invite`                                             | `{ conversationId, kind: audio\|video, calleeIds[] }` |
+| S→C       | `call:incoming`                                           | `{ callId, from, kind, conversationId, expiresAt }`   |
+| C→S       | `call:accept` / `call:decline` / `call:end` / `call:busy` | `{ callId }`                                          |
+| C→S       | `rtc:offer` / `rtc:answer` / `rtc:ice`                    | `{ callId, toUserId, sdp?/candidate }`                |
+| S→C       | `rtc:signal`                                              | `{ callId, fromUserId, kind, sdp?/candidate }`        |
+| C→S       | `call:media`                                              | `{ callId, muted?, cameraOn?, screenSharing? }`       |
+| S→C       | `call:participant`                                        | `{ callId, participant, state }`                      |
+| S→C       | `call:quality`                                            | `{ callId, userId, rtt, loss, level }`                |
+| C→S       | `call:hand`                                               | `{ callId, raised }`                                  |
+| S→C       | `call:ended`                                              | `{ callId, reason, durationSeconds }`                 |
+| C→S       | `call:reaction`                                           | `{ callId, emoji }`                                   |
+| C→S       | `call:reconnect`                                          | `{ callId }` → resumes ICE/state                      |
 
 **Scaling:** `@socket.io/redis-adapter` with a dedicated pub/sub pair; all rooms are
 `conv:{id}` / `call:{id}` so any node can broadcast. WebRTC ICE uses coturn
@@ -358,17 +381,18 @@ use LiveKit with per-participant JWTs scoped to one room, max 8 publishers.
 
 ## 7. Roadmap & per-phase test checklists
 
-| Phase | Deliverable | "How to test" |
-| --- | --- | --- |
-| **1 Plan** ✅ | moodboard, structure, schema, tokens, API/socket contract | `npm run prisma:validate`; review docs; confirm schema covers every Phase 3–6 feature |
-| **2 Design system** ✅ | Tailwind config, tokens.css, UI primitives, NebulaScene + fallbacks, GemDock, `/` gallery | `npm run dev` → gallery; toggle reduced motion + low power in the masthead |
-| 3 Auth & messaging | register/login/refresh, sockets, send/receive, receipts, typing, presence | two browsers, two accounts: message appears <150ms, states advance sending→read, refresh keeps session, offline queue replays |
-| 4 Media | presigned uploads, thumbs, lightbox, voice recorder, Dust Dissolve | drop PNG/MP4/voice clip; check thumbnail + blurhash, swipe/zoom lightbox, view-once burns after open |
-| 5 Calls | 1-to-1 WebRTC, group SFU, screen share, PiP, history | two tabs → audio/video connects, mute/camera/screenshare, hang up writes duration; 8-client group room |
-| 6 Extras | stories, search, settings, push, admin | story expires in 24h (seeded clock), FTS returns hits, push test fires, admin bans a user |
-| 7 Hardening | unit + integration + Playwright, security review, perf, deploy docs | `pnpm test`, `pnpm e2e`, Lighthouse desktop ≥90, `docker compose up` on clean machine |
+| Phase                  | Deliverable                                                                               | "How to test"                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **1 Plan** ✅          | moodboard, structure, schema, tokens, API/socket contract                                 | `npm run prisma:validate`; review docs; confirm schema covers every Phase 3–6 feature                                         |
+| **2 Design system** ✅ | Tailwind config, tokens.css, UI primitives, NebulaScene + fallbacks, GemDock, `/` gallery | `npm run dev` → gallery; toggle reduced motion + low power in the masthead                                                    |
+| 3 Auth & messaging     | register/login/refresh, sockets, send/receive, receipts, typing, presence                 | two browsers, two accounts: message appears <150ms, states advance sending→read, refresh keeps session, offline queue replays |
+| 4 Media                | presigned uploads, thumbs, lightbox, voice recorder, Dust Dissolve                        | drop PNG/MP4/voice clip; check thumbnail + blurhash, swipe/zoom lightbox, view-once burns after open                          |
+| 5 Calls                | 1-to-1 WebRTC, group SFU, screen share, PiP, history                                      | two tabs → audio/video connects, mute/camera/screenshare, hang up writes duration; 8-client group room                        |
+| 6 Extras               | stories, search, settings, push, admin                                                    | story expires in 24h (seeded clock), FTS returns hits, push test fires, admin bans a user                                     |
+| 7 Hardening            | unit + integration + Playwright, security review, perf, deploy docs                       | `pnpm test`, `pnpm e2e`, Lighthouse desktop ≥90, `docker compose up` on clean machine                                         |
 
 ### Phase 7 exit criteria (agreed up front)
+
 TypeScript strict with zero `any` in app code · all mutating routes validated by Zod ·
 no secret in client bundle · uploads MIME-sniffed server-side · CSRF on cookie flows ·
 rate limits proven by test · axe pass on chat + call screens · Lighthouse desktop ≥90.
@@ -417,36 +441,36 @@ WebRTC for 1-to-1, MinIO locally / Cloudflare R2 in production with presigned up
 ### Phase 3 — Auth & messaging core (done)
 
 - **Search drift fixed and proven.** PostgreSQL 19 applied both migrations; Prisma's
-diff went from “DROP the GIN index, DROP the trigram indexes, ALTER COLUMN … DROP DEFAULT”
-to **“This is an empty migration.”** The column is now trigger-maintained
-(`messages_search_vector_trg`) and the four search indexes are declared in
-`schema.prisma` with Prisma-canonical names, so no future migration undoes them.
-Verified by `scripts/verify-search.mjs`: insert, edit, E2EE exclusion, rank helper,
-all four indexes, `pg_trgm`.
+  diff went from “DROP the GIN index, DROP the trigram indexes, ALTER COLUMN … DROP DEFAULT”
+  to **“This is an empty migration.”** The column is now trigger-maintained
+  (`messages_search_vector_trg`) and the four search indexes are declared in
+  `schema.prisma` with Prisma-canonical names, so no future migration undoes them.
+  Verified by `scripts/verify-search.mjs`: insert, edit, E2EE exclusion, rank helper,
+  all four indexes, `pg_trgm`.
 - **Auth:** Argon2id hashing, 15-minute access JWTs, 30-day rotating refresh tokens
-stored only as SHA-256 digests in `Session`, reuse detection revoking the session
-family, httpOnly SameSite=Lax cookie scoped to `/v1/auth`, helmet/CORS/rate limits,
-Zod validation, unified error envelope.
+  stored only as SHA-256 digests in `Session`, reuse detection revoking the session
+  family, httpOnly SameSite=Lax cookie scoped to `/v1/auth`, helmet/CORS/rate limits,
+  Zod validation, unified error envelope.
 - **Messaging:** REST + `/chat` socket share one service layer. Optimistic sends,
-socket ack reconciliation, `(conversationId, clientId)` idempotency, cursor pagination
-by `seq`, per-recipient `MessageReceipt` states, delivery/read fan-out, typing
-broadcasts, presence snapshots and online/offline transitions with persisted
-`lastSeenAt`, block enforcement on direct sends.
+  socket ack reconciliation, `(conversationId, clientId)` idempotency, cursor pagination
+  by `seq`, per-recipient `MessageReceipt` states, delivery/read fan-out, typing
+  broadcasts, presence snapshots and online/offline transitions with persisted
+  `lastSeenAt`, block enforcement on direct sends.
 - **Realtime:** `/chat` and `/presence` namespaces with handshake auth, private
-`user:{id}` rooms and `conv:{id}` rooms; Redis adapter when `REDIS_URL` is set;
-token rotation on reconnect; in-process presence/send limits.
+  `user:{id}` rooms and `conv:{id}` rooms; Redis adapter when `REDIS_URL` is set;
+  token rotation on reconnect; in-process presence/send limits.
 - **Client:** login/register with seeded demo accounts, conversation list, new-link
-search, chamfered bubbles with delivery ticks, typing embers, unread badges, offline
-queue in `localStorage` with replay, mobile single-column layout, themed placeholders
-for the four later chambers.
+  search, chamfered bubbles with delivery ticks, typing embers, unread badges, offline
+  queue in `localStorage` with replay, mobile single-column layout, themed placeholders
+  for the four later chambers.
 - **Verified:** 7/7 supertest integration tests (register, duplicate conflict, bad
-credentials, login, idempotent direct conversation, message send/dedupe/read,
-refresh rotation + reuse detection); 7/7 realtime socket checks (auth, presence,
-typing, delivery, read receipt, idempotency); `tsc` clean on shared, server and web;
-`vite build` clean; login and socket handshake work through the Vite proxy.
+  credentials, login, idempotent direct conversation, message send/dedupe/read,
+  refresh rotation + reuse detection); 7/7 realtime socket checks (auth, presence,
+  typing, delivery, read receipt, idempotency); `tsc` clean on shared, server and web;
+  `vite build` clean; login and socket handshake work through the Vite proxy.
 - **Local database:** no Docker/root in this environment, so `scripts/dev-db.mjs`
-runs a real PostgreSQL 19 via the dev-only `embedded-postgres` package on port 55432.
-Docker Compose remains the documented path for normal machines.
+  runs a real PostgreSQL 19 via the dev-only `embedded-postgres` package on port 55432.
+  Docker Compose remains the documented path for normal machines.
 
 #### Phase 3 review — unread badges
 
@@ -498,6 +522,7 @@ attachment tray, lightbox with zoom/download, waveform voice notes with seek and
 view-once shroud, and Dust Dissolve (120 canvas motes, reduced-motion fade).
 
 **Verified.**
+
 - `npm run media:verify -w @voidlink/server` — 12/12 checks against a real S3 API, real
   sharp and real FFmpeg: presign+PUT+complete, orientation applied, EXIF removed,
   2048 cap, ≤480 thumbnail, blurhash, attachment delivery to the recipient, cross-account
@@ -548,7 +573,7 @@ one transaction and assembles DTOs/history. `call.service.ts`:
   plus per-participant duration;
 - `issueToken` returns a LiveKit JWT scoped to one room (identity = userId, 8-publisher
   cap) or coturn credentials: `username = <expiry>:<userId>`, `credential =
-  base64(HMAC-SHA1(TURN_SHARED_SECRET, username))`, 10-minute TTL;
+base64(HMAC-SHA1(TURN_SHARED_SECRET, username))`, 10-minute TTL;
 - `sweepRingingCalls()` marks `MISSED`/`TIMEOUT` past `ringExpiresAt` on the existing
   interval pattern.
 
@@ -582,6 +607,7 @@ follows the sound-pack setting; `documentPictureInPicture` with a pop-out fallba
 screen becomes history.
 
 **Verification.** Planned checks, in the style of `media:verify`:
+
 - `tests/calls.test.ts` (supertest): create/accept/end writes duration; outsider 404;
   blocked callee rejected; group token required and 1-to-1 token refused; TURN
   credential expiry/HMAC; two invites race → one conflict; ring-timeout sweep.
@@ -755,7 +781,7 @@ refuses everyone under `NOBODY`. `tsc` clean on shared, server and web.
 requests or acceptance (adding is immediate), no QR or invite link, and the
 report queue has no moderator screen yet.
 
-### Phase 6c — Push notifications (server side landed)
+### Phase 6c — Push notifications (client landed)
 
 **Contract.** `packages/shared/src/push.ts`: `pushSubscribeSchema` (https
 endpoint, `p256dh`/`auth` keys, optional user agent), `pushUnsubscribeSchema`,
@@ -781,6 +807,31 @@ required, unsubscribe touches only the caller's row and is idempotent, and the
 test route answers `enabled: false` without VAPID keys. `tsc` clean on shared,
 server and web.
 
-**Next in this phase.** The web client: a service worker with a `push` handler, a
-Settings section that asks permission and stores the subscription, and a test
-button. Then delivery for new messages through the same `sendToUser`.
+**Web client.** `apps/web/public/sw.js` is a plain, unbuilt service worker with a
+`push` handler (JSON or plain text payload, `title`, `body`, `url`, `tag`) and a
+`notificationclick` handler that focuses an open tab or opens one. `main.tsx`
+registers it at boot. `lib/push.ts` holds `pushSupported`, registration, the
+base64-to-bytes conversion for the VAPID key and `subscribeToPush`, which reuses
+the device subscription and replaces one made under another server key.
+`store/push.ts` tracks `unsupported`, `unconfigured`, `off`, `on` and `denied`:
+the Settings "Push on this device" block asks the server for the key first and
+never prompts when delivery is off. Turning on asks for permission, subscribes,
+and posts the endpoint and keys; turning off deletes the server row first and
+then drops the device subscription; "Send test" posts `/v1/push/test` and reports
+the device count.
+
+**Verified.** 7 web store tests with a stubbed browser: no worker means
+`unsupported`, no server keys means `unconfigured` and no prompt, `denied` stops
+the subscribe, an existing subscription reads as `on`, enabling posts the endpoint
+and keys, disabling deletes the row before unsubscribing, and the test button
+reports the sent count. In the real cloud browser as `ashka`, with VAPID keys in
+the dev API: the worker registered and activated, Notifications showed "Turn on
+push", the permission prompt was granted, `POST /v1/push/subscribe` answered
+`201`, "Send test" answered "Sent to 1 device.", and "Turn off" dropped both the
+device subscription and the server row (table count `0`). A push delivered to the
+worker through the DevTools protocol with a JSON payload showed the expected
+title, body, tag and url. No notification appeared from the real FCM send, and
+the notification click was not tried.
+
+**Next in this phase.** Delivery for new messages through the same `sendToUser`,
+and dropping the device subscription on sign-out.

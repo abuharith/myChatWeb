@@ -5,6 +5,7 @@ import { disconnectRealtime } from '../lib/socket';
 import { useChatStore } from './chat';
 import { useSearchStore } from './search';
 import { useSettingsStore } from './settings';
+import { usePushStore } from './push';
 
 type AuthStatus = 'booting' | 'anonymous' | 'authenticated';
 
@@ -57,7 +58,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (identifier, password) => {
     set({ pending: true, error: null });
     try {
-      const session = await api.post<AuthResponse>('/v1/auth/login', { identifier, password });
+      const session = await api.post<AuthResponse>('/v1/auth/login', {
+        identifier,
+        password,
+      });
       applySession(session);
       set({ status: 'authenticated', user: session.user, pending: false });
       return true;
@@ -92,6 +96,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     useChatStore.getState().reset();
     useSearchStore.getState().reset();
     useSettingsStore.getState().reset();
+    usePushStore.getState().reset();
     setAccessToken(null);
     set({ status: 'anonymous', user: null });
   },

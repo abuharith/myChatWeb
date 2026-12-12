@@ -4,12 +4,16 @@ Short list of what a phase left out on purpose, so the final review sees it.
 
 ## Push notifications (6c, in progress)
 
-- Only the server side has landed. There is no service worker, no permission
-  prompt and no Settings control yet, so no browser can subscribe from the app.
+- The web client is in and was tried in one real Chrome: subscribe, test and
+  unsubscribe worked. The push service accepted the test (`sent: 1`), but no
+  notification appeared in that browser, so end-to-end delivery through FCM is
+  still unproven. The notification click was not tried.
+- The suite runs without VAPID keys and covers the stored rows and the disabled
+  path only.
 - No message, mention or call event sends a push yet; only `POST /v1/push/test`
   delivers.
-- Delivery was not tried against a real push service: the suite runs without
-  VAPID keys and covers the stored rows and the disabled path only.
+- Signing out does not drop this browser's subscription, so the server keeps the
+  old account's endpoint until the push service reports it gone.
 - Quiet hours (`dndStartsAt` / `dndEndsAt`) are not applied to sends.
 - A subscription endpoint is unique across accounts, so signing in as another
   account on the same browser moves it; the first account silently loses that

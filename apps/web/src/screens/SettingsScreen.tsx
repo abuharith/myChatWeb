@@ -4,6 +4,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
 import { useAuthStore } from '../store/auth';
+import { usePushStore } from '../store/push';
 import { useSettingsStore } from '../store/settings';
 
 const SECTIONS = [
@@ -166,6 +167,75 @@ function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
   );
 }
 
+function PushOnThisDevice() {
+  const status = usePushStore((state) => state.status);
+  const busy = usePushStore((state) => state.busy);
+  const error = usePushStore((state) => state.error);
+  const message = usePushStore((state) => state.message);
+  const refresh = usePushStore((state) => state.refresh);
+  const enable = usePushStore((state) => state.enable);
+  const disable = usePushStore((state) => state.disable);
+  const sendTest = usePushStore((state) => state.sendTest);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return (
+    <div className="mt-4 border-t border-[color:var(--hairline)] pt-4">
+      <p className="text-xs uppercase tracking-[0.12em] text-bone/45">
+        Push on this device
+      </p>
+      <p className="mt-1 text-xs text-bone/45">
+        Get a notification here when the tab is closed.
+      </p>
+
+      {status === 'unknown' ? <p className="mt-3 text-xs text-bone/40">Checking…</p> : null}
+      {status === 'unsupported' ? (
+        <p className="mt-3 text-xs text-bone/45">
+          This browser cannot show push notifications.
+        </p>
+      ) : null}
+      {status === 'unconfigured' ? (
+        <p className="mt-3 text-xs text-bone/45">
+          The server has no push keys yet, so push is off.
+        </p>
+      ) : null}
+      {status === 'denied' ? (
+        <p className="mt-3 text-xs text-bone/45">
+          The browser blocks notifications for this site. Allow them in the site settings,
+          then try again.
+        </p>
+      ) : null}
+
+      {status === 'off' || status === 'denied' ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button variant="gold" size="sm" loading={busy} onClick={() => void enable()}>
+            Turn on push
+          </Button>
+        </div>
+      ) : null}
+
+      {status === 'on' ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[color:var(--titan-gold-300)]">
+            On for this device
+          </span>
+          <Button size="sm" loading={busy} onClick={() => void sendTest()}>
+            Send test
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => void disable()}>
+            Turn off
+          </Button>
+        </div>
+      ) : null}
+
+      {message ? <p className="mt-2 text-xs text-bone/50">{message}</p> : null}
+      {error ? <p className="mt-2 text-xs text-[color:var(--ember)]">{error}</p> : null}
+    </div>
+  );
+}
+
 function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
   const update = useSettingsStore((state) => state.update);
   return (
@@ -208,6 +278,7 @@ function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
         checked={settings.desktopEnabled}
         onChange={(value) => void update({ desktopEnabled: value })}
       />
+      <PushOnThisDevice />
     </Panel>
   );
 }

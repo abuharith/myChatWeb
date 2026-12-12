@@ -8,8 +8,10 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > live (profile, privacy, notifications, appearance, devices and sessions), and
 > so are stories (photo, video or text, a 24-hour fuse, story rings, a
 > full-screen viewer and the author's view list) and contacts (add people,
-> close circle, blocks and reports).
-> Next: push, admin and the remaining messaging features.
+> close circle, blocks and reports). Push notifications have landed too: a
+> service worker, a Settings switch per device and a test button, with delivery
+> for new messages still to come.
+> Next: push on message delivery, admin and the remaining messaging features.
 
 ## Quickstart
 
@@ -84,6 +86,7 @@ message history) and the 120-row window it guards are described in
   Vite proxies `/s3` to the embedded store. For MinIO/R2 set `S3_ENDPOINT` to the
   storage API, `S3_PUBLIC_ENDPOINT` to the endpoint a browser can reach (R2 works), and
   allow `PUT` with `content-type` from `WEB_ORIGIN` in the bucket CORS policy.
+
 - **Not implemented yet:** a virus scanner (successful processing records `CLEAN`; the
   `VIRUS_SCAN_CMD` hook is reserved) and MP4/AAC transcoding for older Safari clients
   (`transcodeKey` is reserved).
@@ -92,14 +95,14 @@ Full plan and phase log: [docs/PLAN.md](docs/PLAN.md).
 
 ## Repository layout
 
-| Path | Purpose |
-| --- | --- |
-| `apps/web` | React 18 + Vite + TypeScript client (Tailwind, Framer Motion, Zustand, react-three-fiber) |
-| `apps/server` | Node + Express + TypeScript API, Socket.IO gateways, Prisma data layer |
-| `packages/shared` | Zod schemas, shared types, socket event contracts |
-| `apps/server/prisma` | Canonical database schema and migrations |
-| `infra` | Docker Compose, coturn, MinIO bootstrap, deployment notes |
-| `docs` | Plan, design system reference, runbooks |
+| Path                 | Purpose                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/web`           | React 18 + Vite + TypeScript client (Tailwind, Framer Motion, Zustand, react-three-fiber) |
+| `apps/server`        | Node + Express + TypeScript API, Socket.IO gateways, Prisma data layer                    |
+| `packages/shared`    | Zod schemas, shared types, socket event contracts                                         |
+| `apps/server/prisma` | Canonical database schema and migrations                                                  |
+| `infra`              | Docker Compose, coturn, MinIO bootstrap, deployment notes                                 |
+| `docs`               | Plan, design system reference, runbooks                                                   |
 
 ## Start here
 
