@@ -147,4 +147,31 @@ describe('push store', () => {
 
     expect(usePushStore.getState().message).toBe('Sent to 1 device.');
   });
+
+  it('drops the server row and the device subscription on sign-out', async () => {
+    const subscription = fakeSubscription();
+    installBrowser({ permission: 'granted', subscription });
+    usePushStore.setState({ status: 'on' });
+    apiDelete.mockResolvedValue({ removed: true });
+
+    await usePushStore.getState().detach();
+
+    expect(apiDelete).toHaveBeenCalledWith('/v1/push/subscribe', {
+      endpoint: subscription.endpoint,
+    });
+    expect(subscription.unsubscribe).toHaveBeenCalled();
+    expect(usePushStore.getState().status).toBe('unknown');
+  });
+
+  it('still signs out when the server row cannot be removed', async () => {
+    const subscription = fakeSubscription();
+    installBrowser({ permission: 'granted', subscription });
+    apiDelete.mockRejectedValue(new Error('offline'));
+
+    await expect(usePushStore.getState().detach()).resolves.toBeUndefined();
+
+    // The device is dropped anyway, so a dead session leaves no live endpoint.
+    expect(subscription.unsubscribe).toHaveBeenCalled();
+    expect(usePushStore.getState().status).toBe('unknown');
+  });
 });

@@ -91,6 +91,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    // Drop this device's push first: the server row needs the session token, and
+    // the account that just left must stop ringing a device it no longer owns.
+    await usePushStore.getState().detach();
     await api.post('/v1/auth/logout').catch(() => {});
     disconnectRealtime();
     useChatStore.getState().reset();

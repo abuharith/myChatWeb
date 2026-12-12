@@ -20,6 +20,8 @@ interface PushState {
   refresh: () => Promise<void>;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
+  /** Drops this browser's subscription on sign-out: server row, then device. */
+  detach: () => Promise<void>;
   sendTest: () => Promise<void>;
   reset: () => void;
 }
@@ -27,6 +29,26 @@ interface PushState {
 function describe(error: unknown, fallback: string): string {
   if (error instanceof ApiError || error instanceof Error) return error.message;
   return fallback;
+}
+
+/**
+ * Removes this browser's subscription on the server, then in the browser. The
+ * server row goes first: dropping the device alone would leave a row it keeps
+ * sending to until the push service reports it gone. No error escapes, because
+ * this also runs on sign-out and must not keep the user in.
+ */
+async function dropDeviceSubscription(): Promise<void> {
+  if (!pushSupported()) return;
+  try {
+    const subscription = await currentPushSubscription();
+    if (!subscription) return;
+    await api
+      .delete('/v1/push/subscribe', { endpoint: subscription.endpoint })
+      .catch(() => {});
+    await subscription.unsubscribe().catch(() => {});
+  } catch {
+    // A browser that cannot reach its push service still signs out.
+  }
 }
 
 const initialState = {
@@ -127,15 +149,7 @@ export const usePushStore = create<PushState>((set) => ({
   disable: async () => {
     set({ busy: true, error: null, message: null });
     try {
-      const subscription = await currentPushSubscription();
-      if (subscription) {
-        // Tell the server first: dropping the device alone would leave a row it
-        // keeps sending to until the push service reports it gone.
-        await api
-          .delete('/v1/push/subscribe', { endpoint: subscription.endpoint })
-          .catch(() => {});
-        await subscription.unsubscribe();
-      }
+      await dropDeviceSubscription();
       set({
         busy: false,
         status: 'off',
@@ -169,6 +183,11 @@ export const usePushStore = create<PushState>((set) => ({
     } catch (error) {
       set({ busy: false, error: describe(error, 'Could not send the test notification.') });
     }
+  },
+
+  detach: async () => {
+    await dropDeviceSubscription();
+    set({ ...initialState });
   },
 
   reset: () => set({ ...initialState }),

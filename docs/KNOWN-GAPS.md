@@ -16,8 +16,6 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Signing out does not drop this browser's subscription, so the server keeps the
-  old account's endpoint until the push service reports it gone.
 - Quiet hours (`dndStartsAt` / `dndEndsAt`) are not applied to sends.
 - A subscription endpoint is unique across accounts, so signing in as another
   account on the same browser moves it; the first account silently loses that

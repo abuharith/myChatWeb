@@ -850,5 +850,15 @@ the expected title, body, tag and switch bypass, a retried client id pushes
 nothing the second time, and a recipient who muted push is never called.
 `tsc` clean on server.
 
-**Next in this phase.** Dropping the device subscription on sign-out, and
-mention or missed-call pushes.
+**Sign-out.** `store/push.ts` has `detach`, which removes this browser's
+subscription on the server and then in the browser, and never throws. The push
+reset already ran on sign-out but left both behind, so the old account kept
+sending to a device it no longer owned. `auth.logout` now awaits `detach` first,
+because the server row needs the session token, then posts `/v1/auth/logout`.
+
+**Verified.** 2 web store tests with a stubbed browser: `detach` deletes the
+endpoint on the server, unsubscribes the device and clears the store, and a
+failed server delete still unsubscribes the device and lets sign-out finish.
+`tsc` clean on web.
+
+**Next in this phase.** Mention or missed-call pushes.
