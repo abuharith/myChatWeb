@@ -754,3 +754,33 @@ refuses everyone under `NOBODY`. `tsc` clean on shared, server and web.
 **Not done in this pass** (see [KNOWN-GAPS.md](KNOWN-GAPS.md)): no contact
 requests or acceptance (adding is immediate), no QR or invite link, and the
 report queue has no moderator screen yet.
+
+### Phase 6c — Push notifications (server side landed)
+
+**Contract.** `packages/shared/src/push.ts`: `pushSubscribeSchema` (https
+endpoint, `p256dh`/`auth` keys, optional user agent), `pushUnsubscribeSchema`,
+`PushSubscriptionDTO`, `PushKeyDTO`, `PushTestResultDTO` and `PushPayload` (title,
+body, url, tag).
+
+**Server.** `repositories/push.repo.ts` + `services/push.service.ts` behind
+`GET /v1/push/key` (public), `GET /v1/push/subscriptions`,
+`POST /v1/push/subscribe`, `DELETE /v1/push/subscribe` and `POST /v1/push/test`,
+mounted with the other authenticated routes. Delivery uses `web-push` with
+`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`; without the key pair
+the routes still work but report `enabled: false` and send nothing. One row per
+endpoint, so a browser profile that signs in as another account re-points its
+subscription instead of leaking the previous account's notifications. A send
+that the push service answers with `404`/`410` deletes the row; any other failure
+only raises `failureCount`. `sendToUser` obeys `UserSettings.pushEnabled` and is
+ready for message delivery.
+
+**Verified.** 5 server tests over the real app and database: the public key route
+reports the switch, a subscription is stored once and moved to the newest
+account, an http endpoint and a partial key pair are refused, a session is
+required, unsubscribe touches only the caller's row and is idempotent, and the
+test route answers `enabled: false` without VAPID keys. `tsc` clean on shared,
+server and web.
+
+**Next in this phase.** The web client: a service worker with a `push` handler, a
+Settings section that asks permission and stores the subscription, and a test
+button. Then delivery for new messages through the same `sendToUser`.

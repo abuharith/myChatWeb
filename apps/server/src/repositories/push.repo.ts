@@ -1,0 +1,80 @@
+import { prisma } from '../lib/prisma';
+
+export interface SubscriptionKeys {
+  p256dh: string;
+  auth: string;
+}
+
+/**
+ * One row per endpoint. A browser profile that signs in as another account
+ * re-points its subscription to that account instead of leaving the previous
+ * user's notifications going to it.
+ */
+export async function saveSubscription(
+  userId: string,
+  endpoint: string,
+  keys: SubscriptionKeys,
+  userAgent: string | null,
+) {
+  const now = new Date();
+  return prisma.pushSubscription.upsert({
+    where: { endpoint },
+    create: { userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent },
+    update: {
+      userId,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+      userAgent,
+      lastUsedAt: now,
+      failureCount: 0,
+    },
+  });
+}
+
+export async function listForUser(userId: string) {
+  return prisma.pushSubscription.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
+export async function deleteByEndpoint(userId: string, endpoint: string) {
+  const { count } = await prisma.pushSubscription.deleteMany({
+    where: { userId, endpoint },
+  });
+  return count;
+}
+
+/** A push service that answers 404/410 has forgotten the subscription. */
+export async function deleteByIds(ids: string[]) {
+  if (ids.length === 0) return 0;
+  const { count } = await prisma.pushSubscription.deleteMany({
+    where: { id: { in: ids } },
+  });
+  return count;
+}
+
+/** The account's own push switch; a missing settings row means the default (on). */
+export async function pushEnabled(userId: string): Promise<boolean> {
+  const row = await prisma.userSettings.findUnique({
+    where: { userId },
+    select: { pushEnabled: true },
+  });
+  return row?.pushEnabled ?? true;
+}
+
+export async function markUsed(ids: string[]) {
+  if (ids.length === 0) return;
+  await prisma.pushSubscription.updateMany({
+    where: { id: { in: ids } },
+    data: { lastUsedAt: new Date() },
+  });
+}
+
+export async function markFailure(ids: string[]) {
+  if (ids.length === 0) return;
+  await prisma.pushSubscription.updateMany({
+    where: { id: { in: ids } },
+    data: { failureCount: { increment: 1 } },
+  });
+}

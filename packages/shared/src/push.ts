@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+/**
+ * Web Push. A browser subscription is a per-device address plus the two keys
+ * the browser generated for it; the server never sees a message body it did not
+ * write itself, so the payload stays small and carries no message text.
+ */
+export const pushSubscribeSchema = z.object({
+  endpoint: z
+    .string()
+    .url()
+    .max(1024)
+    // The Push API only ever answers with an https URL; a plain-http endpoint
+    // would make the server post subscription keys in clear text.
+    .refine((value) => value.startsWith('https://'), 'The endpoint must use https'),
+  keys: z.object({
+    p256dh: z.string().min(1).max(200),
+    auth: z.string().min(1).max(100),
+  }),
+  userAgent: z.string().trim().max(512).optional(),
+});
+
+export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().url().max(1024),
+});
+
+export type PushUnsubscribeInput = z.infer<typeof pushUnsubscribeSchema>;
+
+export interface PushSubscriptionDTO {
+  id: string;
+  endpoint: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  failureCount: number;
+}
+
+/** What the client needs before it can call `pushManager.subscribe`. */
+export interface PushKeyDTO {
+  /** False when the server has no VAPID keys, so the client can hide the option. */
+  enabled: boolean;
+  publicKey: string | null;
+}
+
+export interface PushTestResultDTO {
+  enabled: boolean;
+  sent: number;
+  failed: number;
+  /** Subscriptions the push service reported gone (404/410) and that were dropped. */
+  removed: number;
+}
+
+/** The notification a service worker shows. */
+export interface PushPayload {
+  title: string;
+  body: string;
+  /** Tab to open when the notification is clicked; relative to the app origin. */
+  url?: string;
+  /** Replaces an earlier notification with the same tag instead of stacking. */
+  tag?: string;
+}

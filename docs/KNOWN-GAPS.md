@@ -2,6 +2,19 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Push notifications (6c, in progress)
+
+- Only the server side has landed. There is no service worker, no permission
+  prompt and no Settings control yet, so no browser can subscribe from the app.
+- No message, mention or call event sends a push yet; only `POST /v1/push/test`
+  delivers.
+- Delivery was not tried against a real push service: the suite runs without
+  VAPID keys and covers the stored rows and the disabled path only.
+- Quiet hours (`dndStartsAt` / `dndEndsAt`) are not applied to sends.
+- A subscription endpoint is unique across accounts, so signing in as another
+  account on the same browser moves it; the first account silently loses that
+  device.
+
 ## Stories (6b)
 
 - Close circle reuses the contact's `isFavorite` flag; there is no separate

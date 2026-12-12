@@ -12,6 +12,8 @@ import {
   blockUserSchema,
   createStorySchema,
   loginSchema,
+  pushSubscribeSchema,
+  pushUnsubscribeSchema,
   reportUserSchema,
   updateContactSchema,
   registerSchema,
@@ -25,6 +27,7 @@ import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
 import * as messagesController from './controllers/messages.controller';
 import * as notificationsController from './controllers/notifications.controller';
+import * as pushController from './controllers/push.controller';
 import * as contactsController from './controllers/contacts.controller';
 import * as settingsController from './controllers/settings.controller';
 import * as storiesController from './controllers/stories.controller';
@@ -214,6 +217,24 @@ export function buildRouter(): Router {
 
   router.get('/notifications', authGuard, asyncHandler(notificationsController.list));
   router.post('/notifications/read', authGuard, asyncHandler(notificationsController.markRead));
+
+  // Web Push. The key route is public: the client asks for it before a
+  // subscription exists, and it carries no secret beyond the public key.
+  router.get('/push/key', asyncHandler(pushController.key));
+  router.get('/push/subscriptions', authGuard, asyncHandler(pushController.list));
+  router.post(
+    '/push/subscribe',
+    authGuard,
+    validateBody(pushSubscribeSchema),
+    asyncHandler(pushController.subscribe),
+  );
+  router.delete(
+    '/push/subscribe',
+    authGuard,
+    validateBody(pushUnsubscribeSchema),
+    asyncHandler(pushController.unsubscribe),
+  );
+  router.post('/push/test', authGuard, asyncHandler(pushController.test));
 
   return router;
 }

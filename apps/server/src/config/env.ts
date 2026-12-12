@@ -77,6 +77,12 @@ const schema = z.object({
   MAX_CALL_PARTICIPANTS: z.coerce.number().int().min(1).max(32).default(8),
   CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(300).default(45),
   CALL_DISCONNECT_GRACE_SECONDS: z.coerce.number().int().min(0).max(300).default(15),
+
+  // Web Push. Without both keys the API still stores subscriptions but cannot
+  // deliver, so /v1/push/key reports enabled: false and the client hides the option.
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:ops@voidlink.app'),
 });
 
 const parsed = schema
@@ -97,6 +103,13 @@ const parsed = schema
         code: 'custom',
         path: [value.TURN_URL ? 'TURN_SECRET' : 'TURN_URL'],
         message: 'TURN_URL and TURN_SECRET must be set together (or both left blank)',
+      });
+    }
+    if (Boolean(value.VAPID_PUBLIC_KEY) !== Boolean(value.VAPID_PRIVATE_KEY)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [value.VAPID_PUBLIC_KEY ? 'VAPID_PRIVATE_KEY' : 'VAPID_PUBLIC_KEY'],
+        message: 'VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together',
       });
     }
     const livekit = [value.LIVEKIT_URL, value.LIVEKIT_API_KEY, value.LIVEKIT_API_SECRET];

@@ -212,3 +212,41 @@ reports the caller filed.
 The recipient's `whoCanMessage` setting is enforced when a direct message is sent:
 `CONTACTS` admits only accounts the recipient lists as contacts, and `NOBODY`
 refuses the message with `403`.
+
+---
+
+## Web Push
+
+```
+GET    /v1/push/key
+GET    /v1/push/subscriptions
+POST   /v1/push/subscribe
+DELETE /v1/push/subscribe
+POST   /v1/push/test
+```
+
+`GET /v1/push/key` needs no session and answers `{ enabled, publicKey }`. When the
+server has no VAPID keys, `enabled` is `false` and `publicKey` is `null`; the
+client must then leave push off instead of asking for permission.
+
+`POST /v1/push/subscribe` takes the browser's subscription verbatim:
+`{ endpoint, keys: { p256dh, auth }, userAgent? }`. The endpoint must be https.
+One row is kept per endpoint: a browser that signs in as another account moves
+that endpoint to the new account, so the previous account stops receiving its
+notifications. The response is the stored `PushSubscriptionDTO` with a `201`.
+`GET /v1/push/subscriptions` lists the caller's own rows.
+
+`DELETE /v1/push/subscribe` takes `{ endpoint }` and answers `{ removed }`.
+Deleting an endpoint that is already gone is not an error; it answers
+`false`. Only the caller's own row can be deleted.
+
+`POST /v1/push/test` sends one notification to every subscription the caller
+holds and answers `{ enabled, sent, failed, removed }`. `removed` counts
+subscriptions the push service reported gone (`404`/`410`), which are deleted.
+Other failures raise the row's `failureCount` and are not fatal, because a
+push service outage must not lose the device. Without VAPID keys the answer is
+`{ enabled: false, sent: 0, failed: 0, removed: 0 }`.
+
+Delivery respects `UserSettings.pushEnabled`: `sendToUser` (used by the test
+route with the switch bypassed, and by message delivery later) sends nothing for
+an account that turned push off.
