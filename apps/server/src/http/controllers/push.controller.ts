@@ -1,5 +1,9 @@
 import type { Request, Response } from 'express';
-import type { PushSubscribeInput, PushUnsubscribeInput } from '@voidlink/shared';
+import type {
+  PushSubscribeInput,
+  PushUnsubscribeInput,
+  PushZoneReportInput,
+} from '@voidlink/shared';
 import { unauthorized } from '../../lib/errors';
 import * as pushService from '../../services/push.service';
 
@@ -28,6 +32,11 @@ export async function unsubscribe(req: Request, res: Response) {
   const body = req.body as PushUnsubscribeInput;
   const removed = await pushService.unsubscribe(req.auth.userId, body.endpoint);
   res.json({ data: { removed } });
+}
+
+export async function reportZone(req: Request, res: Response) {
+  const updated = await pushService.reportTimeZone(req.body as PushZoneReportInput);
+  res.json({ data: { updated } });
 }
 
 export async function test(req: Request, res: Response) {

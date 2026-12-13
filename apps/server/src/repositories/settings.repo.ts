@@ -15,6 +15,19 @@ export async function update(userId: string, data: Prisma.UserSettingsUpdateInpu
   return prisma.userSettings.update({ where: { userId }, data });
 }
 
+/** The quiet-hours window and its zone, for a delivery check or a zone report. */
+export async function quietWindow(userId: string) {
+  return prisma.userSettings.findUnique({
+    where: { userId },
+    select: { dndStartsAt: true, dndEndsAt: true, timeZone: true },
+  });
+}
+
+/** Only the zone moves; a zone report never sends the two times. */
+export async function setTimeZone(userId: string, timeZone: string) {
+  await prisma.userSettings.update({ where: { userId }, data: { timeZone } });
+}
+
 /** The preference alone, for hot paths that must not build a whole DTO. */
 export async function readReceiptsEnabled(userId: string): Promise<boolean> {
   const row = await prisma.userSettings.findUnique({

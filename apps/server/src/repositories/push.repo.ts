@@ -39,6 +39,14 @@ export async function listForUser(userId: string) {
   });
 }
 
+/** A zone report names the subscription it came from, never an account. */
+export async function findOwnerById(id: string) {
+  return prisma.pushSubscription.findUnique({
+    where: { id },
+    select: { userId: true },
+  });
+}
+
 export async function deleteByEndpoint(userId: string, endpoint: string) {
   const { count } = await prisma.pushSubscription.deleteMany({
     where: { userId, endpoint },

@@ -31,10 +31,17 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Quiet hours follow the device zone on their own only while the app runs
-  (`UserSettings.timeZone` is rewritten when the shell loads and when the tab
-  returns to the front). A person who travels with the app closed keeps the old
-  zone until the next open; there is no device heartbeat on the server.
+- Quiet hours follow the device zone while the app runs: on load, when the tab
+  returns to the front, on a fifteen-minute beat, and when the network comes
+  back. A closed tab or browser runs no code of its own.
+- A push can still move the zone with the app closed: the service worker sends
+  the device zone back on the token in the push payload. This cannot help when
+  the saved zone's window covers the moment, because that push is skipped and
+  the worker never wakes; the next app start then corrects the zone.
+- The zone report route has no session and trusts the token in the push
+  payload, so anyone who learns one device's token can move that account's
+  quiet-hours zone. The payload is encrypted to the device, and a leaked token
+  cannot read or change anything else.
 - Without a saved zone, or with one the server does not know, the window is read
   in UTC.
 - A push inside quiet hours is skipped, not queued: nothing arrives when the

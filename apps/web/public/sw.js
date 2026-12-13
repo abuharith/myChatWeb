@@ -14,6 +14,31 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+/**
+ * Sends the device zone when a push wakes the app while it is closed, so the
+ * quiet-hours window moves to the new clock without anyone opening the app.
+ * The payload names the subscription and carries its token; nothing here may
+ * delay or break the notification, so a failure is ignored.
+ */
+async function reportZone(report) {
+  if (!report || !report.subscriptionId || !report.token) return;
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!timeZone) return;
+    await fetch('/v1/push/zone', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscriptionId: report.subscriptionId,
+        token: report.token,
+        timeZone,
+      }),
+    });
+  } catch {
+    // Offline, or a zone this build does not know: the next start still syncs.
+  }
+}
+
 self.addEventListener('push', (event) => {
   let payload = { title: 'VoidLink', body: 'You have a new message.' };
   if (event.data) {
@@ -26,13 +51,16 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/logo.svg',
-      badge: '/logo.svg',
-      tag: payload.tag,
-      data: { url: payload.url || '/' },
-    }),
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: '/logo.svg',
+        badge: '/logo.svg',
+        tag: payload.tag,
+        data: { url: payload.url || '/' },
+      }),
+      reportZone(payload.report),
+    ]),
   );
 });
 

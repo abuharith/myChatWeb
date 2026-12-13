@@ -983,3 +983,31 @@ contact stays out. In the real cloud browser as `ashka`: added `rune`, blocked
 it (Contacts 0, Blocked 1), then pressed Unblock and both panels changed to
 Contacts 1 and Blocked 0 without a reload. `npm run verify` passed all ten
 checks.
+
+**The zone follows the device while the app is open, and on a push when it is
+closed.** A page gets no timer and no network event once the tab or the browser
+is closed, so the beat covers what a focus event cannot: a tab left open in the
+background, an installed app, a laptop that travels while it stays on, and the
+network coming back after an offline stretch. `lib/zoneHeartbeat.ts` calls the
+existing sync every fifteen minutes and on the `online` event, and the shell
+stops the beat when it unmounts. The sync still writes only when the saved zone
+differs, so a beat with nothing to say costs one read of the device zone.
+
+For a closed app, every push now carries `report: { subscriptionId, token }` in
+its payload. `lib/push-zone-token.ts` derives the token from the server secret
+and the subscription id, so no column is added and a token cannot name another
+device. The service worker reads `Intl.DateTimeFormat().resolvedOptions().timeZone`
+when a push wakes it and posts it to `POST /v1/push/zone`; the route has no
+session, checks the token in constant time, and moves `user_settings.timeZone`
+only when a window is saved. A failed report never delays or breaks the
+notification.
+
+**Verified.** 3 web unit tests on the beat: it checks every fifteen minutes and
+stops on cleanup, it checks as soon as the network comes back and stops listening
+after cleanup, and it keeps a shorter interval handed in for a test. 4 server
+tests over the real app and database: a signed report moves the zone and keeps
+`22:00`-`07:00`, the same zone again writes nothing, a token for another
+subscription and an empty token do not match, an unsigned report is refused with
+`403`, an unknown device with `404` and `Mars/Olympus` with `400`, and a report
+for an account with no window leaves the zone alone. `npm run verify` passed all
+ten checks.

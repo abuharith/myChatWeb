@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeZoneSchema } from './settings';
 
 /**
  * Web Push. A browser subscription is a per-device address plus the two keys
@@ -52,6 +53,18 @@ export interface PushTestResultDTO {
   removed: number;
 }
 
+/**
+ * The device zone a service worker reports after a push wakes it. The token is
+ * signed by the server for that one subscription, so the route needs no login.
+ */
+export const pushZoneReportSchema = z.object({
+  subscriptionId: z.string().min(1).max(64),
+  token: z.string().min(1).max(128),
+  timeZone: timeZoneSchema,
+});
+
+export type PushZoneReportInput = z.infer<typeof pushZoneReportSchema>;
+
 /** The notification a service worker shows. */
 export interface PushPayload {
   title: string;
@@ -60,4 +73,9 @@ export interface PushPayload {
   url?: string;
   /** Replaces an earlier notification with the same tag instead of stacking. */
   tag?: string;
+  /**
+   * Lets the worker tell the server the device zone while the app is closed.
+   * It travels in the encrypted payload and is never shown.
+   */
+  report?: { subscriptionId: string; token: string };
 }

@@ -6,10 +6,14 @@ import type {
   PushSubscribeInput,
   PushSubscriptionDTO,
   PushTestResultDTO,
+  PushZoneReportInput,
 } from '@voidlink/shared';
 import { env } from '../config/env';
+import { forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
+import { zoneToken, zoneTokenMatches } from '../lib/push-zone-token';
 import * as repo from '../repositories/push.repo';
+import * as settingsRepo from '../repositories/settings.repo';
 
 /** Seconds the push service gets before the send is abandoned. */
 const SEND_TIMEOUT_MS = 10_000;
@@ -82,12 +86,16 @@ export async function sendToSubscriptions(
   if (!vapid) return { enabled: false, sent: 0, failed: 0, removed: 0 };
   if (subscriptions.length === 0) return { enabled: true, sent: 0, failed: 0, removed: 0 };
 
-  const body = JSON.stringify(payload);
+  // Each subscription carries its own report token, so a worker that wakes
+  // with the app closed can send the device zone back for that one device.
   const results = await Promise.allSettled(
     subscriptions.map((row) =>
       webpush.sendNotification(
         { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-        body,
+        JSON.stringify({
+          ...payload,
+          report: { subscriptionId: row.id, token: zoneToken(row.id) },
+        }),
         { timeout: SEND_TIMEOUT_MS },
       ),
     ),
@@ -129,6 +137,26 @@ export async function sendToSubscriptions(
     failed: failed.length,
     removed: stale.length,
   };
+}
+
+/**
+ * A zone report from a service worker that a push woke while the app was
+ * closed. The token names one subscription, so no login travels in the payload.
+ * Only a saved quiet-hours window moves, and the two times stay as set.
+ */
+export async function reportTimeZone(input: PushZoneReportInput): Promise<boolean> {
+  if (!zoneTokenMatches(input.subscriptionId, input.token)) {
+    throw forbidden('That zone report is not signed for this device');
+  }
+  const subscription = await repo.findOwnerById(input.subscriptionId);
+  if (!subscription) throw notFound('That device is no longer subscribed');
+
+  const window = await settingsRepo.quietWindow(subscription.userId);
+  if (!window?.dndStartsAt || !window.dndEndsAt) return false;
+  if (window.timeZone === input.timeZone) return false;
+
+  await settingsRepo.setTimeZone(subscription.userId, input.timeZone);
+  return true;
 }
 
 /**

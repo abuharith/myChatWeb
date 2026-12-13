@@ -14,6 +14,7 @@ import {
   loginSchema,
   pushSubscribeSchema,
   pushUnsubscribeSchema,
+  pushZoneReportSchema,
   reportUserSchema,
   updateContactSchema,
   registerSchema,
@@ -235,6 +236,13 @@ export function buildRouter(): Router {
     asyncHandler(pushController.unsubscribe),
   );
   router.post('/push/test', authGuard, asyncHandler(pushController.test));
+  // A service worker that a push woke has no session, so the token in the
+  // payload names the one subscription it may move.
+  router.post(
+    '/push/zone',
+    validateBody(pushZoneReportSchema),
+    asyncHandler(pushController.reportZone),
+  );
 
   return router;
 }

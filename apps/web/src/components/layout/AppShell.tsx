@@ -6,6 +6,7 @@ import { ContactsScreen } from '../../screens/ContactsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { StatusScreen } from '../../screens/StatusScreen';
+import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
@@ -38,8 +39,9 @@ export function AppShell() {
     })();
   }, [loadSettings, syncTimeZone]);
 
-  // A trip can change the zone while the app stays open, so the shell re-reads
-  // it when the tab comes back to the front.
+  // A trip can change the zone while the app stays open. A focus event covers
+  // the person coming back to the tab; the heartbeat covers a tab or an
+  // installed app left open in the background, and the network coming back.
   useEffect(() => {
     const check = () => void syncTimeZone();
     const onVisible = () => {
@@ -47,9 +49,11 @@ export function AppShell() {
     };
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', onVisible);
+    const stopHeartbeat = startZoneHeartbeat(check);
     return () => {
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', onVisible);
+      stopHeartbeat();
     };
   }, [syncTimeZone]);
 

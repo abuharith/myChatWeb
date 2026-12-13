@@ -223,6 +223,7 @@ GET    /v1/push/subscriptions
 POST   /v1/push/subscribe
 DELETE /v1/push/subscribe
 POST   /v1/push/test
+POST   /v1/push/zone
 ```
 
 `GET /v1/push/key` needs no session and answers `{ enabled, publicKey }`. When the
@@ -246,6 +247,15 @@ subscriptions the push service reported gone (`404`/`410`), which are deleted.
 Other failures raise the row's `failureCount` and are not fatal, because a
 push service outage must not lose the device. Without VAPID keys the answer is
 `{ enabled: false, sent: 0, failed: 0, removed: 0 }`.
+
+Every push carries `report: { subscriptionId, token }` in its payload. A service
+worker that a push wakes can then send the device zone with
+`POST /v1/push/zone`, which takes `{ subscriptionId, token, timeZone }` and
+answers `{ updated }`. The route needs no session: the token is signed by the
+server for that one subscription. It moves `UserSettings.timeZone` only when a
+quiet-hours window is saved, never the two times, and answers `false` when there
+is nothing to change. A wrong token is `403`, an unknown subscription is `404`,
+and an unknown zone name is `400`.
 
 Delivery respects `UserSettings.pushEnabled`: `sendToUser` (used by the test
 route with the switch bypassed, and by message delivery) sends nothing for an
