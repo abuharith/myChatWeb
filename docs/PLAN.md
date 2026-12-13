@@ -1011,3 +1011,8 @@ subscription and an empty token do not match, an unsigned report is refused with
 `403`, an unknown device with `404` and `Mars/Olympus` with `400`, and a report
 for an account with no window leaves the zone alone. `npm run verify` passed all
 ten checks.
+
+**Verified again.** 1 more server test replaces the push sender with a spy and
+runs `sendToSubscriptions` with two devices. Each body keeps the title, body and
+tag, and carries `report` with that subscription's own id and its signed token;
+the two tokens differ, so one device's token cannot name the other.
