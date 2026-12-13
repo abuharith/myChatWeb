@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { SessionDTO, UpdateSettingsInput, UserSettingsDTO } from '@voidlink/shared';
 import { api, ApiError } from '../lib/api';
+import { deviceTimeZone, zoneSyncPatch } from '../lib/deviceZone';
 import { useUiStore } from './ui';
 
 interface SettingsState {
@@ -10,6 +11,8 @@ interface SettingsState {
   error: string | null;
   load: () => Promise<void>;
   update: (patch: UpdateSettingsInput) => Promise<void>;
+  /** Moves a saved quiet-hours window to this device's zone; no window, no write. */
+  syncTimeZone: (zone?: string | null) => Promise<void>;
   loadSessions: () => Promise<void>;
   revokeSession: (id: string) => Promise<void>;
   saveProfile: (input: {
@@ -26,6 +29,9 @@ function applyAppearance(settings: UserSettingsDTO) {
     reducedMotion: settings.reducedMotion,
   });
 }
+
+/** One sync at a time: a focus and a visibility change often arrive together. */
+let zoneSyncInFlight = false;
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: null,
@@ -64,6 +70,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         settings: previous,
         error: error instanceof ApiError ? error.message : 'Could not save that setting',
       });
+    }
+  },
+
+  syncTimeZone: async (zone = deviceTimeZone()) => {
+    const patch = zoneSyncPatch(get().settings, zone);
+    if (!patch || zoneSyncInFlight) return;
+    zoneSyncInFlight = true;
+    try {
+      const settings = await api.patch<UserSettingsDTO>('/v1/users/me/settings', patch);
+      applyAppearance(settings);
+      set({ settings });
+    } catch {
+      // A zone that did not save is retried on the next focus; it is not an error
+      // the person can act on, so it does not reach the Settings error line.
+    } finally {
+      zoneSyncInFlight = false;
     }
   },
 

@@ -187,6 +187,25 @@ describe('settings', () => {
     expect(reloaded.body.data.dndStartsAt).toBe('22:00');
     expect(reloaded.body.data.timeZone).toBe('Europe/Berlin');
 
+    // A zone-only save is what the app sends on its own after a trip: the
+    // window must stay exactly as the person set it.
+    const moved = await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ timeZone: 'Asia/Tokyo' })
+      .expect(200);
+    expect(moved.body.data).toMatchObject({
+      dndStartsAt: '22:00',
+      dndEndsAt: '07:00',
+      timeZone: 'Asia/Tokyo',
+    });
+    const afterTrip = await request(app)
+      .get('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .expect(200);
+    expect(afterTrip.body.data.dndStartsAt).toBe('22:00');
+    expect(afterTrip.body.data.dndEndsAt).toBe('07:00');
+
     // A bad time and an unknown zone are refused before they reach the row.
     await request(app)
       .patch('/v1/users/me/settings')

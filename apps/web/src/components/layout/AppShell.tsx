@@ -21,6 +21,7 @@ export function AppShell() {
   const loadNotifications = useNotificationStore((state) => state.load);
   const phase = useCallStore((state) => state.phase);
   const loadSettings = useSettingsStore((state) => state.load);
+  const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
 
   // The badge outlives a reload; the socket only pushes what happens next.
   useEffect(() => {
@@ -28,9 +29,29 @@ export function AppShell() {
   }, [loadNotifications]);
 
   // Settings drive appearance, so they load with the shell, not with the screen.
+  // Quiet hours then take this device's zone: a person who travels does not
+  // have to touch Settings for the window to follow the new clock.
   useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
+    void (async () => {
+      await loadSettings();
+      await syncTimeZone();
+    })();
+  }, [loadSettings, syncTimeZone]);
+
+  // A trip can change the zone while the app stays open, so the shell re-reads
+  // it when the tab comes back to the front.
+  useEffect(() => {
+    const check = () => void syncTimeZone();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [syncTimeZone]);
 
   return (
     <div className="relative z-10 h-[100dvh] w-full overflow-hidden md:pr-[76px]">

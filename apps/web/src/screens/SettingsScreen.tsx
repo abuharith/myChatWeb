@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CallPermission, SoundPack, UserSettingsDTO } from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
+import { deviceTimeZone } from '../lib/deviceZone';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
 import { useAuthStore } from '../store/auth';
@@ -167,22 +168,14 @@ function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
   );
 }
 
-/** The IANA zone of this device, so the server reads the window on its clock. */
-function deviceTimeZone(): string | undefined {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Quiet hours: a start and an end on the account's own clock. The device zone is
- * saved with the window, so delivery never has to guess where the person is.
+ * saved with the window, and the shell moves the saved zone whenever the device
+ * changes it, so delivery never has to guess where the person is.
  */
 function QuietHours({ settings }: { settings: UserSettingsDTO }) {
   const update = useSettingsStore((state) => state.update);
-  const zone = deviceTimeZone();
+  const zone = deviceTimeZone() ?? undefined;
   const on = Boolean(settings.dndStartsAt && settings.dndEndsAt);
   const start = settings.dndStartsAt ?? '22:00';
   const end = settings.dndEndsAt ?? '07:00';
@@ -200,7 +193,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
     <div className="border-t border-[color:var(--hairline)] pt-1">
       <Switch
         label="Quiet hours"
-        hint={`Push notifications pause inside this window, on your clock (${shownZone}).`}
+        hint={`Push notifications pause inside this window, on your clock (${shownZone}). It follows this device when you travel.`}
         checked={on}
         onChange={(value) =>
           void (value
@@ -238,15 +231,6 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
         </div>
       ) : null}
 
-      {on && zone && settings.timeZone && settings.timeZone !== zone ? (
-        <button
-          type="button"
-          onClick={() => setWindow({})}
-          className="mb-2 pl-1 text-left text-[0.65rem] text-[color:var(--titan-gold-300)] underline decoration-dotted"
-        >
-          Use this device's time zone ({zone})
-        </button>
-      ) : null}
     </div>
   );
 }

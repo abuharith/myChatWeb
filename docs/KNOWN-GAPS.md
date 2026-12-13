@@ -31,10 +31,10 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Quiet hours are read on the zone the device sent when the window was saved
-  (`UserSettings.timeZone`). A person who travels or changes the device zone has
-  to open Settings and use the "Use this device's time zone" line; the window
-  does not follow the device on its own.
+- Quiet hours follow the device zone on their own only while the app runs
+  (`UserSettings.timeZone` is rewritten when the shell loads and when the tab
+  returns to the front). A person who travels with the app closed keeps the old
+  zone until the next open; there is no device heartbeat on the server.
 - Without a saved zone, or with one the server does not know, the window is read
   in UTC.
 - A push inside quiet hours is skipped, not queued: nothing arrives when the

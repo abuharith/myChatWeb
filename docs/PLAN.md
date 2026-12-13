@@ -952,5 +952,20 @@ on shared, server and web. In the real cloud browser as `ashka`: turning the
 switch on showed 22:00 and 07:00, an edit to 23:30 and 06:30 saved, and the row
 held `23:30`, `06:30` and `America/New_York`.
 
-**Next in this phase.** A quiet-hours control that follows a zone change on its
-own.
+**Zone follows the device.** The shell loads the settings, then calls
+`syncTimeZone`. `lib/deviceZone.ts` reads the browser's IANA zone and
+`zoneSyncPatch` answers a `{ timeZone }` patch only when a window is set and the
+saved zone differs, so the two times never travel with it. The patch is sent on
+shell start and again when the tab gets focus or becomes visible, which covers
+a trip with the app still open. A failed write is silent and is retried on the
+next focus; it does not put an error line in Settings. The "Use this device's
+time zone" line is gone, because no press is needed now.
+
+**Verified.** 5 web unit tests on the patch helper: a changed zone writes, the
+patch holds only the zone and the saved times stay, a missing saved zone writes,
+a matching zone and a device without quiet hours write nothing. 3 store tests
+then check the real store over a mocked API: the new zone is saved without the
+window, a matching zone makes no request, and a failed write keeps the saved
+settings and leaves the error line empty. 1 new server test sends a zone-only
+patch over the real app and database and checks that `22:00`-`07:00` stays
+saved with the new zone. `npm run verify` passed all ten checks.

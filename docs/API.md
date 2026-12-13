@@ -279,4 +279,6 @@ the end is not, and a start later than the end crosses midnight. An unset,
 equal or malformed pair means no quiet hours. Without a zone, delivery reads the
 window in UTC. An unknown zone or a time that is not `HH:MM` is refused with
 `400`. A push inside the window is skipped, not queued. `POST /v1/push/test` and
-the Settings test button ignore the window.
+the Settings test button ignore the window. The web app sends a `timeZone`-only
+patch on its own when the device zone differs from the saved one, so a trip
+moves the window and leaves the two times as they were.
