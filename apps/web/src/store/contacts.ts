@@ -149,6 +149,9 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
     try {
       await api.delete(`/v1/contacts/blocks/${userId}`);
       set((state) => ({ blocked: state.blocked.filter((b) => b.user.id !== userId) }));
+      // A block only hides the contact row. Read both lists again so the
+      // restored account shows up now, without a page reload.
+      await get().load();
     } catch (error) {
       set({ error: messageOf(error, 'Could not unblock that account') });
     }

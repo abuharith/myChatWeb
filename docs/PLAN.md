@@ -969,3 +969,17 @@ window, a matching zone makes no request, and a failed write keeps the saved
 settings and leaves the error line empty. 1 new server test sends a zone-only
 patch over the real app and database and checks that `22:00`-`07:00` stays
 saved with the new zone. `npm run verify` passed all ten checks.
+
+**Unblock shows the contact again.** The server keeps the contact row while a
+block is in place and only hides it from `list`, so the client had no row to put
+back. `store/contacts.ts` now reads both lists again after
+`DELETE /v1/contacts/blocks/:userId` succeeds. The account that was a contact
+before the block comes back in the same step, and an account that was never a
+contact stays out, because the server still decides what the lists hold.
+
+**Verified.** 2 web store tests over a mocked API: an account that was a contact
+returns to the list and leaves the blocked list, and an account that was never a
+contact stays out. In the real cloud browser as `ashka`: added `rune`, blocked
+it (Contacts 0, Blocked 1), then pressed Unblock and both panels changed to
+Contacts 1 and Blocked 0 without a reload. `npm run verify` passed all ten
+checks.
