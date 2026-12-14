@@ -1086,3 +1086,15 @@ every time and the pass settles.
 unrelated store changes through it. It passed with the fix and failed with
 `Maximum update depth exceeded` when the two `?? []` fallbacks were put back.
 `npm run verify` passed all ten checks.
+
+**The rest of the screens and stores are checked for the same shape.** Every
+`use…Store((state) => …)` selector in `apps/web/src` reads a value the store owns
+or an `undefined`/`null`; none builds an array or object. The one place that did
+was the message list, and it is fixed above. A scan test keeps the shape out:
+`store/selectorStability.test.ts` reads every non-test source file, takes each
+selector body, and fails on `?? []`, `?? {}`, a derived array
+(`.filter`, `.map`, `.slice`, `.sort`, `.concat`, `.flat` on `state.…`) or a new
+collection (`Object.values`, `new Set` and the like). It passed over 100 selectors
+in the current tree, and it failed on `components/chat/MessageList.tsx` when
+the two `?? []` fallbacks were put back, with and without a type cast.
+`npm run verify` passed all ten checks.
