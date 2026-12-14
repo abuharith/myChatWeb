@@ -217,17 +217,13 @@ export function ChatsScreen() {
   const conversation = useChatStore((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
-  // Only a thread that is really in the list may cover the list. An id with no
-  // conversation behind it (a stale or foreign link) leaves the list in view
-  // instead of a blank screen.
-  const open = Boolean(activeId && conversation);
 
   return (
     <div className="flex h-full min-h-0 w-full">
       <aside
         className={cn(
           'h-full w-full shrink-0 border-r border-[color:var(--hairline)] md:w-[330px]',
-          open && 'hidden md:block',
+          activeId && 'hidden md:block',
         )}
       >
         <ConversationList />
