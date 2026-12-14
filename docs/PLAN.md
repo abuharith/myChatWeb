@@ -1073,3 +1073,16 @@ ten checks.
 can crash with `Maximum update depth exceeded` in `MessageList`: its selectors
 return a fresh `[]` on every read, so its layout pass keeps setting state. This
 was found while checking the fallback and is left for its own change.
+
+**A cold-load link no longer crashes the message list.** The two selectors that
+read a thread's rows and typing names returned a fresh `[]` when the store had
+nothing for that thread. A notification link opens a thread before its rows
+arrive, so every store change gave the layout pass a new array, the pass set
+state again, and React stopped with `Maximum update depth exceeded`. The module
+now holds one shared empty array for each, so an empty read is the same value
+every time and the pass settles.
+
+**Verified.** A new web test opens a thread with no stored rows and sends five
+unrelated store changes through it. It passed with the fix and failed with
+`Maximum update depth exceeded` when the two `?? []` fallbacks were put back.
+`npm run verify` passed all ten checks.

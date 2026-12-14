@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AttachmentDTO, ConversationDTO, MessageDTO } from '@voidlink/shared';
+import type { AttachmentDTO, ConversationDTO, MessageDTO, TypingUpdate } from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDay, formatTime } from '../../lib/format';
@@ -38,6 +38,16 @@ function callLabel(call: NonNullable<MessageDTO['call']>): string {
 export const MAX_TOP_SPACER = 480;
 
 /**
+ * Shared stand-ins for a thread with nothing stored yet. The store selectors
+ * return these instead of a fresh `[]`, because React compares the snapshot by
+ * identity: a new array on every read looks like a changed store and re-renders
+ * forever. A cold load of a notification link reaches a thread with no stored
+ * rows, which is exactly when that empty read happens.
+ */
+const NO_MESSAGES: MessageDTO[] = [];
+const NO_TYPING: TypingUpdate[] = [];
+
+/**
  * How close to the end counts as "at the newest row": a live message follows a
  * reader inside this band, and the jump pill is unnecessary there. One number,
  * so the layout pass and the scroll handler cannot disagree about the edge.
@@ -69,7 +79,7 @@ function deliveryOf(message: MessageDTO): DeliveryState {
 }
 
 export function MessageList({ conversation }: { conversation: ConversationDTO }) {
-  const messages = useChatStore((state) => state.messages[conversation.id] ?? []);
+  const messages = useChatStore((state) => state.messages[conversation.id] ?? NO_MESSAGES);
   const hasMore = useChatStore((state) => state.hasMore[conversation.id] ?? false);
   const loading = useChatStore((state) => state.loadingMessages);
   const loadMessages = useChatStore((state) => state.loadMessages);
@@ -83,7 +93,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const clearPosition = useChatStore((state) => state.clearPosition);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
-  const typing = useChatStore((state) => state.typing[conversation.id] ?? []);
+  const typing = useChatStore((state) => state.typing[conversation.id] ?? NO_TYPING);
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);
