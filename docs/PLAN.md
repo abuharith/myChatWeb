@@ -1041,3 +1041,18 @@ message-push tests now work on device rows, including one where the account
 fallback says quiet but the device's own zone does not. 4 web store tests add
 one for the second write to `/v1/push/zone` with the device endpoint.
 `npm run verify` passed all ten checks.
+**A notification click opens its conversation.** Every message, mention and
+missed-call push now carries `url: /?conversation=<id>` instead of `/`. The
+service worker already navigated to the payload URL, so only the app had to
+read it: `lib/deepLink.ts` takes the id out of the query with a plain-id check,
+and the shell opens that thread once on start, switches to the chats tab, and
+removes the parameter with `history.replaceState` so a reload does not replay a
+link the person already used. A link that names nothing usable leaves the app
+on the home screen.
+
+**Verified.** 3 new web tests on the deep link: a plain id, an id among other
+parameters and a query without its `?` are read; a missing, blank, over-long,
+path-like or spaced id is refused; and the cleaned query drops only the deep
+link and keeps the rest. The 10 message-push tests now expect the conversation
+URL for a message, a mention and a missed call. `npm run verify` passed all ten
+checks.

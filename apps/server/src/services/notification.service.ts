@@ -127,6 +127,7 @@ export async function recordCallNotifications(
     try {
       await pushMissedCall({
         callId: call.id,
+        conversationId: call.conversationId,
         kind: call.kind,
         callerName: from.displayName,
         calleeIds: recipients,

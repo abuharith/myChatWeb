@@ -149,7 +149,7 @@ describe('message delivery pushes', () => {
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: 'The gate holds',
-      url: '/',
+      url: `/?conversation=${conversationId}`,
       tag: `conversation:${conversationId}`,
     });
   });
@@ -258,7 +258,7 @@ describe('message delivery pushes', () => {
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: `Mentioned you: @${accounts.recipient.username} the gate holds`,
-      url: '/',
+      url: `/?conversation=${conversationId}`,
       tag: `conversation:${conversationId}`,
     });
   });
@@ -292,7 +292,7 @@ describe('message delivery pushes', () => {
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: 'Missed call',
-      url: '/',
+      url: `/?conversation=${conversationId}`,
       tag: `call:${callId}`,
     });
   });

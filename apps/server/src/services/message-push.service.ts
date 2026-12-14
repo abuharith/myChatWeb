@@ -43,6 +43,11 @@ function previewOf(message: MessageDTO): string {
   return (message.body ?? '').trim().slice(0, PREVIEW_LIMIT) || 'Sent a message';
 }
 
+/** A notification click opens the conversation it came from. */
+function conversationUrl(conversationId: string): string {
+  return `/?conversation=${encodeURIComponent(conversationId)}`;
+}
+
 /**
  * The notification a new message shows. The body never leaks a text the sender
  * chose to encrypt, and a view-once message keeps its content in the app.
@@ -55,7 +60,7 @@ export function payloadFor(
   return {
     title: message.sender?.displayName ?? 'VoidLink',
     body: options.mentioned ? `Mentioned you: ${preview}` : preview,
-    url: '/',
+    url: conversationUrl(message.conversationId),
     // One conversation replaces its own older notification instead of stacking.
     tag: `conversation:${message.conversationId}`,
   };
@@ -168,6 +173,7 @@ export async function pushNewMessage(
  */
 export async function pushMissedCall(input: {
   callId: string;
+  conversationId: string;
   kind: CallKind;
   callerName: string;
   calleeIds: string[];
@@ -184,7 +190,7 @@ export async function pushMissedCall(input: {
   const payload: PushPayload = {
     title: input.callerName,
     body: input.kind === 'VIDEO' ? 'Missed video call' : 'Missed call',
-    url: '/',
+    url: conversationUrl(input.conversationId),
     tag: `call:${input.callId}`,
   };
 

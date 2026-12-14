@@ -6,8 +6,10 @@ import { ContactsScreen } from '../../screens/ContactsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { StatusScreen } from '../../screens/StatusScreen';
+import { conversationFromSearch, searchWithoutConversation } from '../../lib/deepLink';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
+import { useChatStore } from '../../store/chat';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
 import { GemDock } from './GemDock';
@@ -23,6 +25,18 @@ export function AppShell() {
   const phase = useCallStore((state) => state.phase);
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
+
+  // A notification click lands on `/?conversation=<id>`. Open that thread once,
+  // then take the parameter out of the address so a reload keeps the app where
+  // the reader left it.
+  useEffect(() => {
+    const conversationId = conversationFromSearch(window.location.search);
+    if (!conversationId) return;
+    setTab('chats');
+    useChatStore.getState().select(conversationId);
+    const { pathname, search, hash } = window.location;
+    window.history.replaceState(null, '', `${pathname}${searchWithoutConversation(search)}${hash}`);
+  }, []);
 
   // The badge outlives a reload; the socket only pushes what happens next.
   useEffect(() => {
