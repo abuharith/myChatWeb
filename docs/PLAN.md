@@ -1056,3 +1056,27 @@ path-like or spaced id is refused; and the cleaned query drops only the deep
 link and keeps the rest. The 10 message-push tests now expect the conversation
 URL for a message, a mention and a missed call. `npm run verify` passed all ten
 checks.
+**A stale or foreign link falls back to the conversation list.** The link used
+to select its thread at once, so an id the account is not in left the list hidden
+behind a thread that would never load, and a phone showed a blank chats screen.
+`lib/deepLink.ts` now has `watchConversationLink`: it waits while the list loads,
+and once the list has settled without the id it closes the thread once, then
+stops listening. It watches the store directly, so the shell does not re-render
+on every conversation change. `ChatsScreen` also hides the list only when the
+active id has a real conversation behind it, which covers the moment before the
+list arrives.
+
+**Verified.** 5 new web tests on the link: the watch waits, closes once for a
+missing thread, stays quiet for a thread the list holds, answers at once when the
+list has already settled, and stops after the answer. In the cloud browser as a
+fresh account: a foreign id on a 390×844 phone left the list in view with its
+channel and no thread header; the same account's real id opened the thread and
+hid the list; three cold loads of the real link and the home page each rendered
+with no error. `npm run verify` passed all ten checks.
+
+**One more fix on the way.** Opening a thread on a cold load crashed the app with
+`Maximum update depth exceeded` in `MessageList`. The store selectors returned a
+fresh `[]` on every read for a thread with no loaded rows or no typing, so the
+list's layout pass saw new rows on every store change and set state again. Two
+module-level empty values now stand in, and the 20 `messageScroll.dom` tests still
+pass.

@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AttachmentDTO, ConversationDTO, MessageDTO } from '@voidlink/shared';
+import type {
+  AttachmentDTO,
+  ConversationDTO,
+  MessageDTO,
+  TypingUpdate,
+} from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDay, formatTime } from '../../lib/format';
@@ -68,8 +73,16 @@ function deliveryOf(message: MessageDTO): DeliveryState {
   return 'sent';
 }
 
+/**
+ * Stable empty values. A selector that returns a fresh `[]` on every read makes
+ * the message list see new rows on every store change, and its layout pass then
+ * measures and sets state again before the thread has any rows.
+ */
+const NO_MESSAGES: MessageDTO[] = [];
+const NO_TYPING: TypingUpdate[] = [];
+
 export function MessageList({ conversation }: { conversation: ConversationDTO }) {
-  const messages = useChatStore((state) => state.messages[conversation.id] ?? []);
+  const messages = useChatStore((state) => state.messages[conversation.id] ?? NO_MESSAGES);
   const hasMore = useChatStore((state) => state.hasMore[conversation.id] ?? false);
   const loading = useChatStore((state) => state.loadingMessages);
   const loadMessages = useChatStore((state) => state.loadMessages);
@@ -83,7 +96,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const clearPosition = useChatStore((state) => state.clearPosition);
   const retry = useChatStore((state) => state.retry);
   const sendErrors = useChatStore((state) => state.sendErrors);
-  const typing = useChatStore((state) => state.typing[conversation.id] ?? []);
+  const typing = useChatStore((state) => state.typing[conversation.id] ?? NO_TYPING);
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);

@@ -6,7 +6,11 @@ import { ContactsScreen } from '../../screens/ContactsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { StatusScreen } from '../../screens/StatusScreen';
-import { conversationFromSearch, searchWithoutConversation } from '../../lib/deepLink';
+import {
+  conversationFromSearch,
+  searchWithoutConversation,
+  watchConversationLink,
+} from '../../lib/deepLink';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
 import { useChatStore } from '../../store/chat';
@@ -20,23 +24,41 @@ import { GemDock } from './GemDock';
  */
 export function AppShell() {
   const [tab, setTab] = useState('chats');
+  // The thread a notification linked to, kept so the list can confirm it.
+  const [linkedId] = useState<string | null>(() =>
+    conversationFromSearch(window.location.search),
+  );
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const loadNotifications = useNotificationStore((state) => state.load);
   const phase = useCallStore((state) => state.phase);
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
 
-  // A notification click lands on `/?conversation=<id>`. Open that thread once,
-  // then take the parameter out of the address so a reload keeps the app where
-  // the reader left it.
+  // A notification click lands on `/?conversation=<id>`. Open that thread at
+  // once, then take the parameter out of the address so a reload keeps the app
+  // where the reader left it.
   useEffect(() => {
-    const conversationId = conversationFromSearch(window.location.search);
-    if (!conversationId) return;
+    if (!linkedId) return;
     setTab('chats');
-    useChatStore.getState().select(conversationId);
+    useChatStore.getState().select(linkedId);
     const { pathname, search, hash } = window.location;
     window.history.replaceState(null, '', `${pathname}${searchWithoutConversation(search)}${hash}`);
-  }, []);
+  }, [linkedId]);
+
+  // A linked id that the account is not in is stale, deleted, or someone
+  // else's. Drop the selection once the list has settled, so the list comes
+  // back instead of hiding behind a thread that will never load. The store is
+  // watched directly, not through a render subscription, so the shell does not
+  // re-render on every conversation change.
+  useEffect(() => {
+    if (!linkedId) return;
+    return watchConversationLink(
+      linkedId,
+      () => useChatStore.getState(),
+      (listener) => useChatStore.subscribe(listener),
+      () => useChatStore.getState().closeActive(),
+    );
+  }, [linkedId]);
 
   // The badge outlives a reload; the socket only pushes what happens next.
   useEffect(() => {

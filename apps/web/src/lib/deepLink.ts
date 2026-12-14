@@ -21,3 +21,68 @@ export function searchWithoutConversation(search: string): string {
   const next = params.toString();
   return next ? `?${next}` : '';
 }
+
+/**
+ * What the shell should do with a linked conversation it has not opened yet.
+ * `wait` means the list is still loading, so a thread that is not there yet may
+ * still arrive. `missing` means the list is settled without it: the link is
+ * stale, or the thread belongs to someone else, so the list stays in view.
+ */
+export type LinkDecision = 'wait' | 'open' | 'missing';
+
+export function conversationLinkState(
+  conversationId: string,
+  conversations: Array<{ id: string }>,
+  loading: boolean,
+): LinkDecision {
+  if (conversations.some((conversation) => conversation.id === conversationId)) {
+    return 'open';
+  }
+  return loading ? 'wait' : 'missing';
+}
+
+export interface LinkStore {
+  conversations: Array<{ id: string }>;
+  loadingConversations: boolean;
+}
+
+/**
+ * Watches a linked conversation until the list can answer for it, then calls
+ * `close` once when the account is not in it. Returns the stop function, which
+ * the shell uses on unmount; the watch also stops itself after the answer.
+ */
+export function watchConversationLink(
+  conversationId: string,
+  getState: () => LinkStore,
+  subscribe: (listener: () => void) => () => void,
+  close: () => void,
+): () => void {
+  let unsubscribe: (() => void) | null = null;
+  let answered = false;
+
+  const stop = () => {
+    answered = true;
+    unsubscribe?.();
+    unsubscribe = null;
+  };
+
+  const settle = (): boolean => {
+    if (answered) return true;
+    const state = getState();
+    const decision = conversationLinkState(
+      conversationId,
+      state.conversations,
+      state.loadingConversations,
+    );
+    if (decision === 'wait') return false;
+    stop();
+    if (decision === 'missing') close();
+    return true;
+  };
+
+  if (settle()) return stop;
+  unsubscribe = subscribe(() => {
+    settle();
+  });
+  return stop;
+}
