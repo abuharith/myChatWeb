@@ -14,6 +14,7 @@ import {
   loginSchema,
   pushSubscribeSchema,
   pushUnsubscribeSchema,
+  pushZonePatchSchema,
   pushZoneReportSchema,
   reportUserSchema,
   updateContactSchema,
@@ -242,6 +243,13 @@ export function buildRouter(): Router {
     '/push/zone',
     validateBody(pushZoneReportSchema),
     asyncHandler(pushController.reportZone),
+  );
+  // An open app says the same thing with its session and its own endpoint.
+  router.patch(
+    '/push/zone',
+    authGuard,
+    validateBody(pushZonePatchSchema),
+    asyncHandler(pushController.patchZone),
   );
 
   return router;

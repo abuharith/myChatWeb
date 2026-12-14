@@ -4,17 +4,17 @@ import request from 'supertest';
 // The push service is replaced so these checks see exactly who was asked for a
 // push and with what. Everything else — the app, the database, the settings row
 // and the conversation — is real.
-const sendToUser = vi.hoisted(() => vi.fn());
+const sendToSubscriptions = vi.hoisted(() => vi.fn());
 const socketsOnline = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/push.service', () => ({
   isEnabled: () => true,
   publicKey: () => 'test-public-key',
-  sendToUser,
+  sendToUser: vi.fn(),
   subscribe: vi.fn(),
   list: vi.fn(),
   unsubscribe: vi.fn(),
-  sendToSubscriptions: vi.fn(),
+  sendToSubscriptions,
 }));
 
 // Presence only decides who has a tab open here; the rest of the realtime layer
@@ -49,6 +49,9 @@ const accounts = {
 const tokens: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
 const ids: Record<keyof typeof accounts, string> = { sender: '', recipient: '' };
 let conversationId = '';
+// The recipient's one device. The push decision is made per subscription now,
+// so an account needs a subscribed device for a push to be considered.
+let deviceId = '';
 
 /** `HH:MM` on a named clock, which is where the account reads its window. */
 function hhmm(date: Date, timeZone = 'UTC'): string {
@@ -105,6 +108,17 @@ describe('message delivery pushes', () => {
       .send({ type: 'DIRECT', participantId: ids.recipient })
       .expect(201);
     conversationId = conversation.body.data.conversation.id;
+
+    // The push service is mocked, so the row is written straight, not by route.
+    const stored = await prisma.pushSubscription.create({
+      data: {
+        userId: ids.recipient,
+        endpoint: `https://push.example.test/${suffix}/device`,
+        p256dh: 'BOr8n2p0Xz1k-message-push',
+        auth: 'k3y-message-push',
+      },
+    });
+    deviceId = stored.id;
   });
 
   afterAll(async () => {
@@ -117,8 +131,8 @@ describe('message delivery pushes', () => {
   });
 
   beforeEach(() => {
-    sendToUser.mockReset();
-    sendToUser.mockResolvedValue({ enabled: true, sent: 1, failed: 0, removed: 0 });
+    sendToSubscriptions.mockReset();
+    sendToSubscriptions.mockResolvedValue({ enabled: true, sent: 1, failed: 0, removed: 0 });
     // No tab open unless a test says so.
     socketsOnline.mockReset();
     socketsOnline.mockResolvedValue(new Set<string>());
@@ -127,16 +141,17 @@ describe('message delivery pushes', () => {
   it('pushes a new message to the recipient who has no tab open', async () => {
     await send(crypto.randomUUID(), 'The gate holds').expect(201);
 
-    expect(sendToUser).toHaveBeenCalledTimes(1);
-    const [userId, payload, options] = sendToUser.mock.calls[0]!;
-    expect(userId).toBe(ids.recipient);
+    expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
+    const [rows, payload] = sendToSubscriptions.mock.calls[0]!;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(deviceId);
+    expect(rows[0].userId).toBe(ids.recipient);
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: 'The gate holds',
       url: '/',
       tag: `conversation:${conversationId}`,
     });
-    expect(options).toEqual({ ignoreSettings: true });
   });
 
   it('does not push again when the same client id is retried', async () => {
@@ -145,7 +160,7 @@ describe('message delivery pushes', () => {
     await send(clientId, 'One ember').expect(201);
     await send(clientId, 'One ember').expect(200);
 
-    expect(sendToUser).toHaveBeenCalledTimes(1);
+    expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing to a recipient who muted push', async () => {
@@ -156,7 +171,7 @@ describe('message delivery pushes', () => {
       .expect(200);
 
     await send(crypto.randomUUID(), 'Quiet night').expect(201);
-    expect(sendToUser).not.toHaveBeenCalled();
+    expect(sendToSubscriptions).not.toHaveBeenCalled();
 
     await request(app)
       .patch('/v1/users/me/settings')
@@ -175,7 +190,7 @@ describe('message delivery pushes', () => {
 
     try {
       await send(crypto.randomUUID(), 'Shh, night').expect(201);
-      expect(sendToUser).not.toHaveBeenCalled();
+      expect(sendToSubscriptions).not.toHaveBeenCalled();
     } finally {
       await setQuietHours(null, null);
     }
@@ -191,8 +206,36 @@ describe('message delivery pushes', () => {
 
     try {
       await send(crypto.randomUUID(), 'Daylight').expect(201);
-      expect(sendToUser).toHaveBeenCalledTimes(1);
+      expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
     } finally {
+      await setQuietHours(null, null);
+    }
+  });
+
+  it('reads the window on each device zone, not on the account zone', async () => {
+    const now = Date.now();
+    // The account fallback says quiet this moment ...
+    await setQuietHours(
+      hhmm(new Date(now - 3_600_000), QUIET_ZONE),
+      hhmm(new Date(now + 3_600_000), QUIET_ZONE),
+      QUIET_ZONE,
+    );
+    // ... but this device reported a zone where that window is long past.
+    await prisma.pushSubscription.update({
+      where: { id: deviceId },
+      data: { timeZone: 'UTC' },
+    });
+
+    try {
+      await send(crypto.randomUUID(), 'One clock each').expect(201);
+      expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
+      const [rows] = sendToSubscriptions.mock.calls[0]!;
+      expect(rows[0]).toMatchObject({ id: deviceId, timeZone: 'UTC' });
+    } finally {
+      await prisma.pushSubscription.update({
+        where: { id: deviceId },
+        data: { timeZone: null },
+      });
       await setQuietHours(null, null);
     }
   });
@@ -202,23 +245,22 @@ describe('message delivery pushes', () => {
 
     // An open tab already has an ordinary message, so no push goes out.
     await send(crypto.randomUUID(), 'No mention here').expect(201);
-    expect(sendToUser).not.toHaveBeenCalled();
+    expect(sendToSubscriptions).not.toHaveBeenCalled();
 
     await send(
       crypto.randomUUID(),
       `@${accounts.recipient.username} the gate holds`,
     ).expect(201);
 
-    expect(sendToUser).toHaveBeenCalledTimes(1);
-    const [userId, payload, options] = sendToUser.mock.calls[0]!;
-    expect(userId).toBe(ids.recipient);
+    expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
+    const [rows, payload] = sendToSubscriptions.mock.calls[0]!;
+    expect(rows[0].id).toBe(deviceId);
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: `Mentioned you: @${accounts.recipient.username} the gate holds`,
       url: '/',
       tag: `conversation:${conversationId}`,
     });
-    expect(options).toEqual({ ignoreSettings: true });
   });
 
   it('does not push a mention of an account outside the conversation', async () => {
@@ -226,7 +268,7 @@ describe('message delivery pushes', () => {
 
     await send(crypto.randomUUID(), '@someone_else the gate holds').expect(201);
 
-    expect(sendToUser).not.toHaveBeenCalled();
+    expect(sendToSubscriptions).not.toHaveBeenCalled();
   });
 
   it('pushes a missed call to the callee who has no tab open', async () => {
@@ -240,19 +282,19 @@ describe('message delivery pushes', () => {
     // The caller withdraws before an answer: the callee missed the call.
     await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
 
-    const missed = sendToUser.mock.calls.filter(
+    const missed = sendToSubscriptions.mock.calls.filter(
       ([, payload]) => payload.body === 'Missed call',
     );
     expect(missed).toHaveLength(1);
-    const [userId, payload, options] = missed[0]!;
-    expect(userId).toBe(ids.recipient);
+    const [rows, payload] = missed[0]!;
+    expect(rows[0].id).toBe(deviceId);
+    expect(rows[0].userId).toBe(ids.recipient);
     expect(payload).toEqual({
       title: 'Push Ashka',
       body: 'Missed call',
       url: '/',
       tag: `call:${callId}`,
     });
-    expect(options).toEqual({ ignoreSettings: true });
   });
 
   it('does not push a missed call to a callee whose tab is open', async () => {
@@ -268,7 +310,9 @@ describe('message delivery pushes', () => {
     await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
 
     expect(
-      sendToUser.mock.calls.filter(([, payload]) => payload.body === 'Missed video call'),
+      sendToSubscriptions.mock.calls.filter(
+        ([, payload]) => payload.body === 'Missed video call',
+      ),
     ).toHaveLength(0);
   });
 });

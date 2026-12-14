@@ -6,6 +6,7 @@ import type {
   PushSubscribeInput,
   PushSubscriptionDTO,
   PushTestResultDTO,
+  PushZonePatchInput,
   PushZoneReportInput,
 } from '@voidlink/shared';
 import { env } from '../config/env';
@@ -45,6 +46,7 @@ function toDTO(row: PushSubscription): PushSubscriptionDTO {
     id: row.id,
     endpoint: row.endpoint,
     userAgent: row.userAgent,
+    timeZone: row.timeZone,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt.toISOString(),
     failureCount: row.failureCount,
@@ -142,7 +144,9 @@ export async function sendToSubscriptions(
 /**
  * A zone report from a service worker that a push woke while the app was
  * closed. The token names one subscription, so no login travels in the payload.
- * Only a saved quiet-hours window moves, and the two times stay as set.
+ * The zone lands on that one device, so another device's window cannot move.
+ * Only a saved quiet-hours window is worth tracking, and the two times stay as
+ * set on the account.
  */
 export async function reportTimeZone(input: PushZoneReportInput): Promise<boolean> {
   if (!zoneTokenMatches(input.subscriptionId, input.token)) {
@@ -153,9 +157,25 @@ export async function reportTimeZone(input: PushZoneReportInput): Promise<boolea
 
   const window = await settingsRepo.quietWindow(subscription.userId);
   if (!window?.dndStartsAt || !window.dndEndsAt) return false;
-  if (window.timeZone === input.timeZone) return false;
+  if (subscription.timeZone === input.timeZone) return false;
 
-  await settingsRepo.setTimeZone(subscription.userId, input.timeZone);
+  await repo.setSubscriptionZone(subscription.id, input.timeZone);
+  return true;
+}
+
+/**
+ * The same move from an open app. The endpoint is scoped by the signed-in
+ * account, so one account cannot move another account's device.
+ */
+export async function setDeviceTimeZone(
+  userId: string,
+  input: PushZonePatchInput,
+): Promise<boolean> {
+  const subscription = await repo.findByEndpoint(userId, input.endpoint);
+  if (!subscription) throw notFound('That device is not subscribed');
+  if (subscription.timeZone === input.timeZone) return false;
+
+  await repo.setSubscriptionZone(subscription.id, input.timeZone);
   return true;
 }
 

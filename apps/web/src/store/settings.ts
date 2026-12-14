@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { SessionDTO, UpdateSettingsInput, UserSettingsDTO } from '@voidlink/shared';
 import { api, ApiError } from '../lib/api';
 import { deviceTimeZone, zoneSyncPatch } from '../lib/deviceZone';
+import { currentPushSubscription } from '../lib/push';
 import { useUiStore } from './ui';
 
 interface SettingsState {
@@ -32,6 +33,21 @@ function applyAppearance(settings: UserSettingsDTO) {
 
 /** One sync at a time: a focus and a visibility change often arrive together. */
 let zoneSyncInFlight = false;
+
+/**
+ * This device's own subscription keeps its zone, so it wins for this device
+ * while the account zone stays the fallback for the others. Silent like the
+ * account write: a miss is retried on the next focus or beat.
+ */
+async function syncDeviceZone(timeZone: string): Promise<void> {
+  try {
+    const subscription = await currentPushSubscription();
+    if (!subscription) return;
+    await api.patch('/v1/push/zone', { endpoint: subscription.endpoint, timeZone });
+  } catch {
+    // Not an error the person can act on; the next sync tries again.
+  }
+}
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: null,
@@ -81,6 +97,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const settings = await api.patch<UserSettingsDTO>('/v1/users/me/settings', patch);
       applyAppearance(settings);
       set({ settings });
+      await syncDeviceZone(patch.timeZone);
     } catch {
       // A zone that did not save is retried on the next focus; it is not an error
       // the person can act on, so it does not reach the Settings error line.

@@ -224,6 +224,7 @@ POST   /v1/push/subscribe
 DELETE /v1/push/subscribe
 POST   /v1/push/test
 POST   /v1/push/zone
+PATCH  /v1/push/zone
 ```
 
 `GET /v1/push/key` needs no session and answers `{ enabled, publicKey }`. When the
@@ -252,10 +253,15 @@ Every push carries `report: { subscriptionId, token }` in its payload. A service
 worker that a push wakes can then send the device zone with
 `POST /v1/push/zone`, which takes `{ subscriptionId, token, timeZone }` and
 answers `{ updated }`. The route needs no session: the token is signed by the
-server for that one subscription. It moves `UserSettings.timeZone` only when a
-quiet-hours window is saved, never the two times, and answers `false` when there
-is nothing to change. A wrong token is `403`, an unknown subscription is `404`,
-and an unknown zone name is `400`.
+server for that one subscription. It writes `PushSubscription.timeZone` for that
+device only, and only when a quiet-hours window is saved; the two times stay as
+set. A wrong token is `403`, an unknown subscription is `404`, and an unknown
+zone name is `400`.
+
+`PATCH /v1/push/zone` is the same move from an open app. It needs a session and
+takes `{ endpoint, timeZone }`, and writes the zone of that one subscription of
+the caller. An endpoint the caller does not own is `404`. Both routes answer
+`{ updated: false }` when the stored zone is already the reported one.
 
 Delivery respects `UserSettings.pushEnabled`: `sendToUser` (used by the test
 route with the switch bypassed, and by message delivery) sends nothing for an
@@ -284,11 +290,13 @@ without failing the call or the send.
 Quiet hours also apply to message, mention and missed-call pushes.
 `PATCH /v1/users/me/settings` takes `dndStartsAt` and `dndEndsAt` as `HH:MM`
 strings (or `null` to clear them) and `timeZone` as an IANA zone name (or
-`null`). The two times are read on that zone: the start is inside the window and
-the end is not, and a start later than the end crosses midnight. An unset,
-equal or malformed pair means no quiet hours. Without a zone, delivery reads the
-window in UTC. An unknown zone or a time that is not `HH:MM` is refused with
-`400`. A push inside the window is skipped, not queued. `POST /v1/push/test` and
-the Settings test button ignore the window. The web app sends a `timeZone`-only
-patch on its own when the device zone differs from the saved one, so a trip
-moves the window and leaves the two times as they were.
+`null`). Each device reads the window on its own zone (`PushSubscription.timeZone`)
+and, when it has none, on the account zone from `UserSettings.timeZone`; without
+either it reads the window in UTC. The start is inside the window and the end is
+not, and a start later than the end crosses midnight. An unset, equal or
+malformed pair means no quiet hours. An unknown zone or a time that is not
+`HH:MM` is refused with `400`. A push inside the window is skipped, not queued.
+`POST /v1/push/test` and the Settings test button ignore the window. The web app
+sends a `timeZone`-only settings patch on its own when the device zone differs
+from the saved one, and then the same zone for this device's subscription, so a
+trip moves this device and leaves the two times as they were.

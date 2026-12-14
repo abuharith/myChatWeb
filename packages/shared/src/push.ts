@@ -33,6 +33,8 @@ export interface PushSubscriptionDTO {
   id: string;
   endpoint: string;
   userAgent: string | null;
+  /** The zone this device reported; null means the account zone applies. */
+  timeZone: string | null;
   createdAt: string;
   lastUsedAt: string;
   failureCount: number;
@@ -64,6 +66,17 @@ export const pushZoneReportSchema = z.object({
 });
 
 export type PushZoneReportInput = z.infer<typeof pushZoneReportSchema>;
+
+/**
+ * The same zone move from an open app, which has a session and names its own
+ * subscription by endpoint. It touches that one device only.
+ */
+export const pushZonePatchSchema = z.object({
+  endpoint: z.string().url().max(1024),
+  timeZone: timeZoneSchema,
+});
+
+export type PushZonePatchInput = z.infer<typeof pushZonePatchSchema>;
 
 /** The notification a service worker shows. */
 export interface PushPayload {

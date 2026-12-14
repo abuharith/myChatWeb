@@ -926,6 +926,8 @@ model PushSubscription {
   p256dh       String
   auth         String
   userAgent    String?  @db.VarChar(512)
+  /// IANA zone this device reported. Null falls back to the account zone.
+  timeZone     String?
   failureCount Int      @default(0)
   lastUsedAt   DateTime @default(now())
   createdAt    DateTime @default(now())

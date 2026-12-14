@@ -1016,3 +1016,28 @@ ten checks.
 runs `sendToSubscriptions` with two devices. Each body keeps the title, body and
 tag, and carries `report` with that subscription's own id and its signed token;
 the two tokens differ, so one device's token cannot name the other.
+**One quiet-hours zone per device.** `push_subscriptions.timeZone` is a new
+nullable column (migration `20260101000800_push_subscription_zone`). A zone
+report now writes that device's row instead of `user_settings.timeZone`, so a
+laptop left in Berlin can no longer move a phone's window. The account zone
+stays and is the fallback for a device that never reported one.
+`push.repo.deliveryPlan` reads the switch once, then checks each subscription's
+own window on `subscription.timeZone ?? settings.timeZone`, and answers the
+devices that may be pushed plus how many are quiet. Message, mention and
+missed-call delivery send to those rows, so one quiet device no longer silences
+the others. An open app reports through `PATCH /v1/push/zone` with its session
+and its own endpoint; the closed-app route keeps the signed token. The Settings
+zone sync now writes both the account fallback and this device's row.
+
+**Verified.** 6 server tests over the real app and database: a signed report
+moves one device and keeps `22:00`-`07:00` and the account zone, the same zone
+again writes nothing, the session route moves only that endpoint and answers
+`404` for another endpoint, the token checks still hold, an unsigned report is
+`403`, an unknown device `404` and `Mars/Olympus` `400`, and a report with no
+window leaves the device zone alone. 2 delivery checks at 02:00 UTC with a
+`22:00`-`07:00` window: the New York device is pushed while the Berlin fallback
+device is quiet, and both are pushed once both report New York. The 10
+message-push tests now work on device rows, including one where the account
+fallback says quiet but the device's own zone does not. 4 web store tests add
+one for the second write to `/v1/push/zone` with the device endpoint.
+`npm run verify` passed all ten checks.

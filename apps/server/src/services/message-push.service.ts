@@ -24,7 +24,7 @@ export interface MessagePushSummary {
   mentioned: number;
   /** Recipients who turned push off. */
   muted: number;
-  /** Recipients inside their quiet hours, so the push was skipped. */
+  /** Recipients whose every device is inside its quiet hours. */
   quiet: number;
   sent: number;
   failed: number;
@@ -80,9 +80,11 @@ async function mentionedIds(
 }
 
 /**
- * Sends one payload to each account that still has push on. An account inside
- * its quiet hours is counted and skipped, not queued: a notification read hours
- * later says nothing useful about a message or a call.
+ * Sends one payload to the devices of each account that still has push on. The
+ * quiet-hours window is read on each device's own clock, so a laptop in Berlin
+ * cannot silence a phone in Tokyo. A recipient whose every device is inside the
+ * window is counted and skipped, not queued: a notification read hours later
+ * says nothing useful about a message or a call.
  */
 async function deliver(
   userIds: string[],
@@ -90,17 +92,17 @@ async function deliver(
   summary: MessagePushSummary,
 ): Promise<void> {
   for (const userId of userIds) {
-    const state = await pushRepo.deliveryState(userId, new Date());
-    if (state === 'muted') {
+    const plan = await pushRepo.deliveryPlan(userId, new Date());
+    if (plan.muted) {
       summary.muted += 1;
       continue;
     }
-    if (state === 'quiet') {
-      summary.quiet += 1;
+    if (plan.allowed.length === 0) {
+      if (plan.quiet > 0) summary.quiet += 1;
       continue;
     }
-    // The switch was just read here, so `sendToUser` need not read it again.
-    const result = await pushService.sendToUser(userId, payload, { ignoreSettings: true });
+    // The switch and quiet hours were just read here, so the send uses these rows.
+    const result = await pushService.sendToSubscriptions(plan.allowed, payload);
     summary.sent += result.sent;
     summary.failed += result.failed;
     summary.removed += result.removed;

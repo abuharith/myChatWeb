@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type {
   PushSubscribeInput,
   PushUnsubscribeInput,
+  PushZonePatchInput,
   PushZoneReportInput,
 } from '@voidlink/shared';
 import { unauthorized } from '../../lib/errors';
@@ -36,6 +37,15 @@ export async function unsubscribe(req: Request, res: Response) {
 
 export async function reportZone(req: Request, res: Response) {
   const updated = await pushService.reportTimeZone(req.body as PushZoneReportInput);
+  res.json({ data: { updated } });
+}
+
+export async function patchZone(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const updated = await pushService.setDeviceTimeZone(
+    req.auth.userId,
+    req.body as PushZonePatchInput,
+  );
   res.json({ data: { updated } });
 }
 

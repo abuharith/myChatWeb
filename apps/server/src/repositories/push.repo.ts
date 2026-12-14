@@ -43,8 +43,21 @@ export async function listForUser(userId: string) {
 export async function findOwnerById(id: string) {
   return prisma.pushSubscription.findUnique({
     where: { id },
-    select: { userId: true },
+    select: { id: true, userId: true, timeZone: true },
   });
+}
+
+/** The open-app zone move names the device by endpoint and is scoped by user. */
+export async function findByEndpoint(userId: string, endpoint: string) {
+  return prisma.pushSubscription.findFirst({
+    where: { userId, endpoint },
+    select: { id: true, timeZone: true },
+  });
+}
+
+/** Only one device's zone moves; its window still comes from the account. */
+export async function setSubscriptionZone(id: string, timeZone: string) {
+  await prisma.pushSubscription.update({ where: { id }, data: { timeZone } });
 }
 
 export async function deleteByEndpoint(userId: string, endpoint: string) {
@@ -64,26 +77,46 @@ export async function deleteByIds(ids: string[]) {
 }
 
 /**
- * Why a delivery should not go out, read in one query: the account's own switch
- * first, then its quiet hours. `allowed` means the device may be pushed.
+ * What one delivery may do for an account, decided device by device: the
+ * account's own switch first, then each subscription's quiet hours. A device
+ * reads the window on its own reported zone, and on the account zone when it
+ * has never reported one. `allowed` holds the devices that may be pushed.
  */
-export type DeliveryState = 'allowed' | 'muted' | 'quiet';
+export interface DeliveryPlan {
+  muted: boolean;
+  allowed: Awaited<ReturnType<typeof listForUser>>;
+  /** Devices skipped because their own clock is inside the window. */
+  quiet: number;
+}
 
-export async function deliveryState(userId: string, now: Date): Promise<DeliveryState> {
-  const row = await prisma.userSettings.findUnique({
-    where: { userId },
-    select: {
-      pushEnabled: true,
-      dndStartsAt: true,
-      dndEndsAt: true,
-      timeZone: true,
-    },
-  });
-  if (row && !row.pushEnabled) return 'muted';
-  // The window is read on the account's own clock, not the server's.
-  return inQuietHours(row?.dndStartsAt, row?.dndEndsAt, now, row?.timeZone)
-    ? 'quiet'
-    : 'allowed';
+export async function deliveryPlan(userId: string, now: Date): Promise<DeliveryPlan> {
+  const [settings, subscriptions] = await Promise.all([
+    prisma.userSettings.findUnique({
+      where: { userId },
+      select: {
+        pushEnabled: true,
+        dndStartsAt: true,
+        dndEndsAt: true,
+        timeZone: true,
+      },
+    }),
+    listForUser(userId),
+  ]);
+  if (settings && !settings.pushEnabled) return { muted: true, allowed: [], quiet: 0 };
+
+  const allowed: DeliveryPlan['allowed'] = [];
+  let quiet = 0;
+  for (const subscription of subscriptions) {
+    // The device's own zone wins; the account zone is the fallback for a device
+    // that has not reported one.
+    const zone = subscription.timeZone ?? settings?.timeZone ?? null;
+    if (inQuietHours(settings?.dndStartsAt, settings?.dndEndsAt, now, zone)) {
+      quiet += 1;
+    } else {
+      allowed.push(subscription);
+    }
+  }
+  return { muted: false, allowed, quiet };
 }
 
 /** The account's own push switch; a missing settings row means the default (on). */

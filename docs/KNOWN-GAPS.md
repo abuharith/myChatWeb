@@ -31,19 +31,22 @@ Short list of what a phase left out on purpose, so the final review sees it.
   second alert.
 - A push is awaited before the send answers. Enough offline devices on a slow
   push service can add seconds to the send.
-- Quiet hours follow the device zone while the app runs: on load, when the tab
+- Quiet hours follow each device zone while the app runs: on load, when the tab
   returns to the front, on a fifteen-minute beat, and when the network comes
   back. A closed tab or browser runs no code of its own.
-- A push can still move the zone with the app closed: the service worker sends
-  the device zone back on the token in the push payload. This cannot help when
-  the saved zone's window covers the moment, because that push is skipped and
-  the worker never wakes; the next app start then corrects the zone.
+- A push can still move a device zone with the app closed: the service worker
+  sends the device zone back on the token in the push payload. This cannot help
+  when that device's window covers the moment, because its push is skipped and
+  the worker never wakes; the next app start then corrects that device.
+- A device that never reported a zone reads the account zone, which the last
+  active device keeps current. A device with an old reported zone keeps it until
+  that device reports again, for example a laptop that travelled while off.
 - The zone report route has no session and trusts the token in the push
-  payload, so anyone who learns one device's token can move that account's
+  payload, so anyone who learns one device's token can move that device's
   quiet-hours zone. The payload is encrypted to the device, and a leaked token
   cannot read or change anything else.
-- Without a saved zone, or with one the server does not know, the window is read
-  in UTC.
+- Without a device zone, a saved account zone, or with one the server does not
+  know, the window is read in UTC.
 - A push inside quiet hours is skipped, not queued: nothing arrives when the
   window ends. A missed call is lost for the same reason.
 - The Settings "Send test" button and the test route ignore quiet hours, because
