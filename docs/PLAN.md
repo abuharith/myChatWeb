@@ -1117,3 +1117,11 @@ on a probe file that imported `pickX` from another file and passed it to
 `useChatStore`. A selector imported through a package name or a path alias is
 not resolved; the app uses relative imports, so this does not apply today.
 `npm run verify` passed all ten checks.
+
+**Push proof checklist added (Step 0).** Push is still unproven: the push
+service accepted a test once, but no notification showed in Chrome.
+`docs/DEPLOYMENT.md` now starts with a manual HTTPS checklist (VAPID setup,
+service worker state, test push, closed-tab message, click to the thread,
+mention, missed call, quiet hours, sign-out cleanup). Real proof comes in
+Phase 7 over Tailscale HTTPS. No push feature changed; no check ran for a doc
+change. The README status block is trimmed to four lines.

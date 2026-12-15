@@ -2,22 +2,11 @@
 
 A real-time chat and calling platform with a dark, mythic-cosmic visual identity.
 
-> **Status:** Phases 1–5 complete — auth and messaging, media, and 1-to-1 and group
-> calls with screen share, picture-in-picture and call history. Message search with
-> jump-to-result has landed too, and Phase 6 extras are under way: Settings is
-> live (profile, privacy, notifications, appearance, devices and sessions), and
-> so are stories (photo, video or text, a 24-hour fuse, story rings, a
-> full-screen viewer and the author's view list) and contacts (add people,
-> close circle, blocks and reports). Push notifications have landed too: a
-> service worker, a Settings switch per device, a test button, and a push to
-> offline recipients when a new message arrives, a mention alerts the named
-> account even with the app open (a picker in the composer writes it and the
-> chat marks it in gold), a missed call reaches a closed tab, quiet hours set in
-> Settings skip pushes inside each device's own window, follow that device's zone
-> when the person travels (the account zone is the fallback), on a heartbeat
-> while the app runs and on a push while it is closed, and signing out drops this device's
-> subscription.
-> Next: admin and the remaining messaging features.
+> **Status:** Phases 1–5 are done: auth, messaging, media, 1-to-1 and group
+> calls, search, Settings, stories, contacts and push notifications (push over
+> HTTPS is still unproven; see [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md)).
+> Next: admin moderation, then the remaining messaging features (reply, edit,
+> reactions, forward, pins, group admin) and Phase 7 hosting.
 
 ## Quickstart
 

@@ -7,7 +7,8 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - The web client is in and was tried in one real Chrome: subscribe, test and
   unsubscribe worked. The push service accepted the test (`sent: 1`), but no
   notification appeared in that browser, so end-to-end delivery through FCM is
-  still unproven. The notification click was not tried.
+  still unproven. The notification click was not tried. Use the manual
+  checklist in `docs/DEPLOYMENT.md` over HTTPS to prove it in Phase 7.
 - The suite runs without VAPID keys and covers the stored rows and the disabled
   path only.
 - New messages push to offline recipients. Mentions push to the named account
