@@ -1088,13 +1088,18 @@ unrelated store changes through it. It passed with the fix and failed with
 `npm run verify` passed all ten checks.
 
 **The rest of the screens and stores are checked for the same shape.** Every
-`use…Store((state) => …)` selector in `apps/web/src` reads a value the store owns
-or an `undefined`/`null`; none builds an array or object. The one place that did
-was the message list, and it is fixed above. A scan test keeps the shape out:
-`store/selectorStability.test.ts` reads every non-test source file, takes each
-selector body, and fails on `?? []`, `?? {}`, a derived array
-(`.filter`, `.map`, `.slice`, `.sort`, `.concat`, `.flat` on `state.…`) or a new
-collection (`Object.values`, `new Set` and the like). It passed over 100 selectors
-in the current tree, and it failed on `components/chat/MessageList.tsx` when
-the two `?? []` fallbacks were put back, with and without a type cast.
-`npm run verify` passed all ten checks.
+store selector in `apps/web/src` reads a value the store owns or an
+`undefined`/`null`; none builds an array or object. The one place that did was
+the message list, and it is fixed above. A scan test keeps the shape out:
+`store/selectorStability.test.ts` reads every non-test source file and takes
+every `use…(callback)` call that has one parameter, in any shape: an arrow with
+or without parentheses, with a type note, or a `function` callback; a single
+statement or a `{ return … }` block. It uses the real parameter name (`state`,
+`s`, `store`), and it fails on `?? []`, `?? {}`, a derived array (`.filter`,
+`.map`, `.slice`, `.sort`, `.concat`, `.flat` on the state parameter) or a new
+collection (`Object.values`, `new Set` and the like). One test feeds it sample
+selectors in those shapes and checks that each one is flagged, and that stable
+selectors are not. It passed over 100 selectors in the current tree, and it
+failed on `components/chat/MessageList.tsx` when the two `?? []` fallbacks were
+put back, with and without a type cast. It also failed on a probe file with
+`(s) => s.messages['x'] ?? []`. `npm run verify` passed all ten checks.
