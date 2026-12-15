@@ -24,6 +24,7 @@ export interface PublicUser {
   displayName: string;
   email: string;
   avatarUrl: string | null;
+  role: 'USER' | 'MODERATOR' | 'ADMIN';
 }
 
 export interface IssuedSession {
@@ -38,6 +39,7 @@ export const toPublicUser = (user: User): PublicUser => ({
   displayName: user.displayName,
   email: user.email,
   avatarUrl: user.avatarUrl,
+  role: user.role,
 });
 
 function hashIp(ip?: string): string | null {

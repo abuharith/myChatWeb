@@ -55,6 +55,7 @@ describe('message list search focus', () => {
         username: 'me',
         displayName: 'Me',
         email: 'me@voidlink.test',
+        role: 'USER',
         avatarUrl: null,
       },
     });

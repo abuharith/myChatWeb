@@ -99,6 +99,18 @@ const DOCK_ITEMS: DockItem[] = [
   },
 ];
 
+const ADMIN_ITEM: DockItem = {
+  id: 'admin',
+  label: 'Admin',
+  gem: 'violet',
+  icon: (
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden>
+      <path d="M12 3.6 19 6v5.4c0 4.1-2.8 7.4-7 8.9-4.2-1.5-7-4.8-7-8.9V6l7-2.4Z" {...stroke} />
+      <path d="m9 12 2.2 2.2L15.2 10" {...stroke} opacity="0.8" />
+    </svg>
+  ),
+};
+
 export interface GemDockProps {
   activeId?: string;
   onSelect?: (id: string) => void;
@@ -107,13 +119,23 @@ export interface GemDockProps {
   badges?: Record<string, number>;
   /** A call is ringing somewhere in the app. */
   ringing?: boolean;
+  /** Shows the moderation gem; only admins get it. */
+  showAdmin?: boolean;
 }
 
 /**
  * Six gems set in gold sockets. Vertical on desktop, thumb-friendly bar on mobile.
  * Roving focus with arrow keys; `aria-current` marks the active gem.
  */
-export function GemDock({ activeId, onSelect, className, badges, ringing }: GemDockProps) {
+export function GemDock({
+  activeId,
+  onSelect,
+  className,
+  badges,
+  ringing,
+  showAdmin,
+}: GemDockProps) {
+  const items = showAdmin ? [...DOCK_ITEMS, ADMIN_ITEM] : DOCK_ITEMS;
   const [internal, setInternal] = useState('chats');
   const active = activeId ?? internal;
   const reducedMotion = useEffectiveReducedMotion();
@@ -129,7 +151,7 @@ export function GemDock({ activeId, onSelect, className, badges, ringing }: GemD
     if (!keys.includes(event.key)) return;
     event.preventDefault();
 
-    const last = DOCK_ITEMS.length - 1;
+    const last = items.length - 1;
     let next = index;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = index === last ? 0 : index + 1;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = index === 0 ? last : index - 1;
@@ -137,7 +159,7 @@ export function GemDock({ activeId, onSelect, className, badges, ringing }: GemD
     if (event.key === 'End') next = last;
 
     refs.current[next]?.focus();
-    const target = DOCK_ITEMS[next];
+    const target = items[next];
     if (target) select(target.id);
   };
 
@@ -152,7 +174,7 @@ export function GemDock({ activeId, onSelect, className, badges, ringing }: GemD
       )}
     >
       <div className="glass-heavy chamfer-lg flex flex-row items-center gap-1.5 px-2 py-2 md:flex-col md:gap-2 md:px-2 md:py-3">
-        {DOCK_ITEMS.map((item, index) => {
+        {items.map((item, index) => {
           const isActive = item.id === active;
           const badge = badgeLabel(badges?.[item.id] ?? 0);
           const isRinging = Boolean(ringing && item.id === 'calls');

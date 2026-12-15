@@ -41,6 +41,8 @@ export interface AuthUserDTO {
   displayName: string;
   email: string;
   avatarUrl: string | null;
+  /** Drives the admin entry in the dock; the server still guards every admin route. */
+  role: 'USER' | 'MODERATOR' | 'ADMIN';
 }
 
 export interface AuthResponse {

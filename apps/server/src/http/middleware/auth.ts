@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { unauthorized } from '../../lib/errors';
+import { forbidden, unauthorized } from '../../lib/errors';
 import { verifyAccessToken } from '../../lib/tokens';
 
 export function authGuard(req: Request, _res: Response, next: NextFunction): void {
@@ -23,7 +23,7 @@ export function requireRole(role: 'MODERATOR' | 'ADMIN') {
     if (!req.auth) return next(unauthorized());
     const hierarchy = { USER: 0, MODERATOR: 1, ADMIN: 2 } as const;
     const current = hierarchy[req.auth.role as keyof typeof hierarchy] ?? 0;
-    if (current < hierarchy[role]) return next(unauthorized('Insufficient permissions'));
+    if (current < hierarchy[role]) return next(forbidden('Insufficient permissions'));
     next();
   };
 }

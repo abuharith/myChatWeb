@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { AdminReportDTO, AdminStatsDTO, AdminUserDTO } from '@voidlink/shared';
+
+const apiGet = vi.hoisted(() => vi.fn());
+const apiPost = vi.hoisted(() => vi.fn());
+
+vi.mock('../lib/api', () => ({
+  api: { get: apiGet, post: apiPost, patch: vi.fn(), delete: vi.fn() },
+  ApiError: class ApiError extends Error {},
+}));
+
+import { AdminScreen } from './AdminScreen';
+import { useAdminStore } from '../store/admin';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const person = {
+  id: 'u1',
+  username: 'rune',
+  displayName: 'Rune Kael',
+  avatarUrl: null,
+  presence: 'ONLINE' as const,
+  lastSeenAt: null,
+};
+
+function report(overrides: Partial<AdminReportDTO> = {}): AdminReportDTO {
+  return {
+    id: 'r1',
+    status: 'OPEN',
+    category: 'SPAM',
+    details: 'Sent repeated ads',
+    createdAt: '2026-12-14T10:00:00.000Z',
+    reporter: { ...person, id: 'u2', username: 'ashka', displayName: 'Ashka Vorn' },
+    targetUser: { ...person, id: 'u3', username: 'sable', displayName: 'Sable Orr' },
+    targetMessage: {
+      id: 'm1',
+      conversationId: 'c1',
+      body: 'Buy my token',
+      createdAt: '2026-12-14T09:00:00.000Z',
+      sender: { ...person, id: 'u3', username: 'sable', displayName: 'Sable Orr' },
+    },
+    handledBy: null,
+    handledAt: null,
+    resolutionNote: null,
+    ...overrides,
+  };
+}
+
+function stats(): AdminStatsDTO {
+  return {
+    totalUsers: 12,
+    openReports: 1,
+    messagesPerDay: [
+      { day: '2026-12-08', count: 1 },
+      { day: '2026-12-09', count: 2 },
+      { day: '2026-12-10', count: 0 },
+      { day: '2026-12-11', count: 3 },
+      { day: '2026-12-12', count: 0 },
+      { day: '2026-12-13', count: 4 },
+      { day: '2026-12-14', count: 5 },
+    ],
+    callsPerDay: [
+      { day: '2026-12-08', count: 0 },
+      { day: '2026-12-09', count: 0 },
+      { day: '2026-12-10', count: 1 },
+      { day: '2026-12-11', count: 0 },
+      { day: '2026-12-12', count: 0 },
+      { day: '2026-12-13', count: 1 },
+      { day: '2026-12-14', count: 2 },
+    ],
+  };
+}
+
+function lookup(): AdminUserDTO {
+  return {
+    user: { ...person, username: 'sable', role: 'USER', bannedAt: '2026-12-14T11:00:00.000Z', banReason: 'Repeated abuse', createdAt: '2026-11-01T00:00:00.000Z' },
+    reports: [report({ status: 'RESOLVED' })],
+    actions: [
+      {
+        id: 'a1',
+        action: 'BAN',
+        reason: 'Repeated abuse',
+        createdAt: '2026-12-14T11:00:00.000Z',
+        actor: { id: 'u1', username: 'rune', displayName: 'Rune Kael' },
+      },
+    ],
+  };
+}
+
+function routes(options: { reports?: AdminReportDTO[]; fail?: boolean } = {}) {
+  apiGet.mockImplementation((path: string) => {
+    if (options.fail) return Promise.reject(new Error('down'));
+    if (path === '/v1/admin/stats') return Promise.resolve({ stats: stats() });
+    if (path.startsWith('/v1/admin/reports')) {
+      return Promise.resolve({ reports: options.reports ?? [] });
+    }
+    if (path.startsWith('/v1/admin/users/')) return Promise.resolve({ lookup: lookup() });
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+}
+
+describe('admin screen', () => {
+  beforeEach(() => {
+    useAdminStore.getState().reset();
+    apiGet.mockReset();
+    apiPost.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('renders the queue and stats, and dismisses a report after a confirm', async () => {
+    routes({ reports: [report()] });
+    apiPost.mockResolvedValue({ report: report({ status: 'DISMISSED' }) });
+
+    render(React.createElement(AdminScreen));
+
+    await waitFor(() => expect(screen.getByText(/reported by @ashka/)).toBeTruthy());
+    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.getByText('SPAM')).toBeTruthy();
+    expect(screen.getByText('“Sent repeated ads”')).toBeTruthy();
+    expect(screen.getByText(/Buy my token/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Note (optional)'), {
+      target: { value: 'No rule broken' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/v1/admin/reports/r1/dismiss', {
+        note: 'No rule broken',
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('No open reports.')).toBeTruthy());
+  });
+
+  it('shows an empty state when the queue has no reports', async () => {
+    routes({ reports: [] });
+    render(React.createElement(AdminScreen));
+
+    await waitFor(() => expect(screen.getByText('No open reports.')).toBeTruthy());
+    expect(screen.getByText('Open reports')).toBeTruthy();
+  });
+
+  it('shows the error state when the queue fails to load', async () => {
+    routes({ fail: true });
+    render(React.createElement(AdminScreen));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not load the moderation queue');
+  });
+
+  it('looks up an account and shows its status and history', async () => {
+    routes({ reports: [] });
+    render(React.createElement(AdminScreen));
+    await waitFor(() => expect(apiGet).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'sable' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Look up' }));
+
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/v1/admin/users/sable'));
+    await waitFor(() => expect(screen.getByText('Rune Kael')).toBeTruthy());
+    expect(screen.getByText('@sable')).toBeTruthy();
+    expect(screen.getByText(/Banned 12\/14\/2026/)).toBeTruthy();
+    expect(screen.getByText(/BAN/)).toBeTruthy();
+  });
+});

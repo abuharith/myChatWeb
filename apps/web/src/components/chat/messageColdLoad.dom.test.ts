@@ -39,6 +39,7 @@ describe('message list cold load', () => {
         username: 'me',
         displayName: 'Me',
         email: 'me@voidlink.test',
+        role: 'USER',
         avatarUrl: null,
       },
     });

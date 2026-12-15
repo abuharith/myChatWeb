@@ -170,6 +170,7 @@ describe('message list forward loading on scroll', () => {
         username: 'me',
         displayName: 'Me',
         email: 'me@voidlink.test',
+        role: 'USER',
         avatarUrl: null,
       },
     });

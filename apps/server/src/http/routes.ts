@@ -5,7 +5,7 @@ import { isTest } from '../config/env';
 import { asyncHandler } from './async-handler';
 import { unauthorized } from '../lib/errors';
 import { createRateLimitStore } from '../lib/rate-limit-store';
-import { authGuard } from './middleware/auth';
+import { authGuard, requireRole } from './middleware/auth';
 import { validateBody } from './middleware/validate';
 import {
   addContactSchema,
@@ -33,6 +33,7 @@ import * as pushController from './controllers/push.controller';
 import * as contactsController from './controllers/contacts.controller';
 import * as settingsController from './controllers/settings.controller';
 import * as storiesController from './controllers/stories.controller';
+import * as adminController from './controllers/admin.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 type StoreFactory = (namespace: string) => Store | undefined;
@@ -250,6 +251,44 @@ export function buildRouter(): Router {
     authGuard,
     validateBody(pushZonePatchSchema),
     asyncHandler(pushController.patchZone),
+  );
+
+  // Moderation. Every route needs an admin; a lower role gets 403.
+  router.get(
+    '/admin/reports',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.reports),
+  );
+  router.post(
+    '/admin/reports/:id/dismiss',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.dismiss),
+  );
+  router.post(
+    '/admin/reports/:id/warn',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.warn),
+  );
+  router.post(
+    '/admin/reports/:id/ban',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.ban),
+  );
+  router.get(
+    '/admin/users/:username',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.user),
+  );
+  router.get(
+    '/admin/stats',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.stats),
   );
 
   return router;
