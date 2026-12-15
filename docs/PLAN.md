@@ -1102,4 +1102,10 @@ selectors in those shapes and checks that each one is flagged, and that stable
 selectors are not. It passed over 100 selectors in the current tree, and it
 failed on `components/chat/MessageList.tsx` when the two `?? []` fallbacks were
 put back, with and without a type cast. It also failed on a probe file with
-`(s) => s.messages['x'] ?? []`. `npm run verify` passed all ten checks.
+`(s) => s.messages['x'] ?? []`. A selector that is defined apart and passed by
+name (`const pick = (s) => s.x ?? []` then `useStore(pick)`, or a `function`
+declaration, or a selector wrapped in `useCallback`) is read too: the scan
+collects the callbacks bound to a name in the same file and follows the name
+given to the hook. It failed on a probe file with `const pick = (s: any) =>
+s.messages['x'] ?? []; useChatStore(pick)`. A selector imported from another
+file and passed by name is not followed. `npm run verify` passed all ten checks.

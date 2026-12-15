@@ -9,7 +9,9 @@ import { join } from 'node:path';
  * React then re-renders, the render reads again, and the tree stops with
  * "Maximum update depth exceeded". The message list hit this on a cold load of
  * a notification link. This scan keeps the same shape out of every screen and
- * store hook, whatever the parameter name or selector shape.
+ * store hook, whatever the parameter name, the selector shape, or whether the
+ * selector is written inside the hook call or defined above it and passed by
+ * name.
  */
 
 const SRC = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -45,8 +47,11 @@ function closing(source: string, open: number): number {
   return source.length - 1;
 }
 
-/** A selector body ends at a top-level comma or the closing paren of the call. */
-function argumentEnd(source: string, start: number): number {
+/**
+ * The end of a body expression: a top-level separator in `stops`. For a call
+ * argument that is `,` or `)`; for a variable definition that is `;` or `,`.
+ */
+function bodyEnd(source: string, start: number, stops: string): number {
   let index = start;
   let quote = '';
   while (index < source.length) {
@@ -56,16 +61,16 @@ function argumentEnd(source: string, start: number): number {
       else if (char === quote) quote = '';
     } else if (char === '"' || char === "'" || char === '`') quote = char;
     else if (char === '(' || char === '[' || char === '{') index = closing(source, index);
-    else if (char === ',' || char === ')') return index;
+    else if (char && stops.includes(char)) return index;
     index += 1;
   }
   return source.length;
 }
 
-const PAREN_CALLBACK =
-  /^(?:async\s+)?(?:function\b\s*[A-Za-z0-9_$]*\s*)?\(([^)]*)\)\s*(?::[^=]+)?(=>|\{)/;
-const SINGLE_CALLBACK = /^(?:async\s+)?([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/;
-const NAMED_FUNCTION = /^(?:async\s+)?function\b\s*[A-Za-z0-9_$]*\s*\(([^)]*)\)\s*(?::[^=]+)?\{/;
+const STARTS_WITH_BRACKET = /^(?:async\s+)?(?:function\b\s*[A-Za-z0-9_$]*\s*)?\(([^)]*)\)\s*(?::[^=]+)?(=>|\{)/;
+const STARTS_WITH_NAME = /^(?:async\s+)?([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/;
+const STARTS_WITH_FUNCTION =
+  /^(?:async\s+)?function\b\s*[A-Za-z0-9_$]*\s*\(([^)]*)\)\s*(?::[^=]+)?\{/;
 
 function paramName(list: string): string | null {
   const trimmed = list.trim();
@@ -75,40 +80,83 @@ function paramName(list: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** Every `use…(callback)` call that takes one parameter, in any shape. */
-export function selectors(source: string): Selector[] {
+/**
+ * Reads a callback starting at or after `from`. An arrow with an expression
+ * body ends at one of `stops`; a block body ends at its closing brace.
+ */
+function callbackAt(source: string, from: number, stops: string): Selector | null {
+  let start = from;
+  while (/\s/.test(source[start] ?? '')) start += 1;
+  const head = source.slice(start);
+
+  let param: string | null = null;
+  let bodyStart = start;
+  const parenBlock = STARTS_WITH_BRACKET.exec(head);
+  const named = STARTS_WITH_FUNCTION.exec(head);
+  const single = STARTS_WITH_NAME.exec(head);
+  if (parenBlock) {
+    param = paramName(parenBlock[1] ?? '');
+    bodyStart = start + parenBlock[0].length;
+  } else if (named) {
+    param = paramName(named[1] ?? '');
+    bodyStart = start + named[0].length - 1;
+  } else if (single) {
+    param = single[1] ?? null;
+    bodyStart = start + single[0].length;
+  }
+  if (!param) return null;
+
+  // `useCallback((s) => …, [])` holds the selector in its first argument.
+  if (head.startsWith('useCallback(')) {
+    return callbackAt(source, start + 'useCallback('.length, ',');
+  }
+
+  const body =
+    source[bodyStart] === '{'
+      ? source.slice(bodyStart, closing(source, bodyStart) + 1)
+      : source.slice(bodyStart, bodyEnd(source, bodyStart, stops));
+  return { param, body };
+}
+
+/** Callbacks bound to a name in this file, so `useStore(pick)` can be read. */
+function definitions(source: string): Map<string, Selector> {
+  const found = new Map<string, Selector>();
+  const named = /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(([^)]*)\)\s*(?::[^=]+)?\{/g;
+  for (let match = named.exec(source); match; match = named.exec(source)) {
+    const name = match[1];
+    const param = paramName(match[2] ?? '');
+    if (!name || !param) continue;
+    const open = match.index + match[0].length - 1;
+    found.set(name, { param, body: source.slice(open, closing(source, open) + 1) });
+  }
+  const bound = /\b(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*/g;
+  for (let match = bound.exec(source); match; match = bound.exec(source)) {
+    const name = match[1];
+    if (!name || found.has(name)) continue;
+    const selector = callbackAt(source, match.index + match[0].length, ';,');
+    if (selector) found.set(name, selector);
+  }
+  return found;
+}
+
+/** Every selector passed to a `use…` hook: inline, or named and defined here. */
+export function selectors(source: string, known = definitions(source)): Selector[] {
   const found: Selector[] = [];
   const call = /\buse[A-Za-z0-9_$]*\s*(?=\()/g;
   for (let match = call.exec(source); match; match = call.exec(source)) {
     const open = match.index + match[0].length;
-    let start = open + 1;
-    while (/\s/.test(source[start] ?? '')) start += 1;
-    const head = source.slice(start);
-
-    let param: string | null = null;
-    let bodyStart = start;
-    const parenBlock = PAREN_CALLBACK.exec(head);
-    const named = NAMED_FUNCTION.exec(head);
-    const single = SINGLE_CALLBACK.exec(head);
-    if (parenBlock) {
-      param = paramName(parenBlock[1] ?? '');
-      bodyStart = start + parenBlock[0].length;
-    } else if (named) {
-      param = paramName(named[1] ?? '');
-      bodyStart = start + named[0].length - 1;
-    } else if (single) {
-      param = single[1] ?? null;
-      bodyStart = start + single[0].length;
+    const inline = callbackAt(source, open + 1, ',)');
+    if (inline) {
+      found.push(inline);
+      continue;
     }
-    if (!param) continue;
-
-    let body: string;
-    if (source[bodyStart] === '{') {
-      body = source.slice(bodyStart, closing(source, bodyStart) + 1);
-    } else {
-      body = source.slice(bodyStart, argumentEnd(source, bodyStart));
-    }
-    found.push({ param, body });
+    // A bare name: `useStore(pick)`, `useChatStore(selectMessages)`.
+    const head = source.slice(open + 1);
+    const arg = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*(?=[,)])/.exec(head);
+    const name = arg?.[1];
+    if (!name) continue;
+    const defined = known.get(name);
+    if (defined) found.push(defined);
   }
   return found;
 }
@@ -184,6 +232,32 @@ describe('store selectors', () => {
       const found = selectors(line);
       expect(found.length, line).toBe(1);
       expect(found[0] ? unstable(found[0]) : [], line).toEqual([]);
+    }
+  });
+
+  it('reads a selector that is defined apart and passed by name', () => {
+    const bad = [
+      'const pick = (s) => s.messages[id] ?? [];\nuseChatStore(pick);',
+      'const pick = s => s.rows.filter(Boolean);\nexport const usePick = () => useStore(pick);',
+      'function pick(state: ChatState) {\n  return state.typing[id] ?? [];\n}\nuseStore(pick)',
+      'const pick = function (s) { return Object.values(s.messages); };\nuseStore(pick);',
+      'const pick = useCallback((s) => s.items.slice(0, 5), []);\nuseStore(pick);',
+    ];
+    for (const code of bad) {
+      const found = selectors(code);
+      expect(found.length, code).toBe(1);
+      expect(found[0] ? unstable(found[0]) : [], code).toHaveLength(1);
+    }
+
+    const good = [
+      'const pick = (s) => s.messages[id] ?? NO_MESSAGES;\nuseChatStore(pick);',
+      'function pick(state) {\n  return state.conversations.find((c) => c.id === state.activeId);\n}\nuseChatStore(pick);',
+      'const pick = (s) => s.hasMore[id] ?? false;\nexport const usePick = () => useChatStore(pick);',
+    ];
+    for (const code of good) {
+      const found = selectors(code);
+      expect(found.length, code).toBe(1);
+      expect(found[0] ? unstable(found[0]) : [], code).toEqual([]);
     }
   });
 
