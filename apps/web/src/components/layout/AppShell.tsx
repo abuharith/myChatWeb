@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CallOverlay } from '../call/CallOverlay';
 import { CallsScreen } from '../../screens/CallsScreen';
+import { AdminScreen } from '../../screens/AdminScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
 import { ContactsScreen } from '../../screens/ContactsScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
@@ -13,6 +14,7 @@ import {
 } from '../../lib/deepLink';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
+import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
@@ -33,6 +35,7 @@ export function AppShell() {
   const phase = useCallStore((state) => state.phase);
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
 
   // A notification click lands on `/?conversation=<id>`. Open that thread at
   // once, then take the parameter out of the address so a reload keeps the app
@@ -105,6 +108,8 @@ export function AppShell() {
         <ContactsScreen />
       ) : tab === 'settings' ? (
         <SettingsScreen />
+      ) : tab === 'admin' && isAdmin ? (
+        <AdminScreen />
       ) : (
         <PlaceholderScreen id={tab} />
       )}
@@ -114,6 +119,7 @@ export function AppShell() {
         onSelect={setTab}
         badges={{ calls: unreadCalls }}
         ringing={phase === 'incoming'}
+        showAdmin={isAdmin}
       />
     </div>
   );

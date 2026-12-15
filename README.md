@@ -28,7 +28,8 @@ npm run dev            # API + sockets on :4000
 npm run dev            # http://localhost:3000
 ```
 
-Demo accounts: `ashka`, `rune`, `sable` — password `voidlink-dev`.
+Demo accounts: `ashka`, `rune`, `sable` — password `voidlink-dev`. `rune` is the
+development admin and sees the Admin gem in the dock.
 Sign in from two browsers to watch presence, typing and read receipts move live.
 
 Checks: `npm run verify` runs them all — shared/server/web typechecks, the server

@@ -9,11 +9,17 @@ const prisma = new PrismaClient();
 
 const PASSWORD = 'voidlink-dev';
 
+// Seed data is for development only. A production run needs an explicit switch.
+if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
+  console.error('Refusing to seed demo accounts in production. Set SEED_ALLOW_PRODUCTION=true to override.');
+  process.exit(1);
+}
+
 const PEOPLE = [
-  { username: 'ashka', displayName: 'Ashka Vorn', email: 'ashka@voidlink.test' },
-  { username: 'rune', displayName: 'Rune Kael', email: 'rune@voidlink.test' },
-  { username: 'sable', displayName: 'Sable Orr', email: 'sable@voidlink.test' },
-];
+  { username: 'ashka', displayName: 'Ashka Vorn', email: 'ashka@voidlink.test', role: 'USER' },
+  { username: 'rune', displayName: 'Rune Kael', email: 'rune@voidlink.test', role: 'ADMIN' },
+  { username: 'sable', displayName: 'Sable Orr', email: 'sable@voidlink.test', role: 'USER' },
+] as const;
 
 async function main() {
   const passwordHash = await hash(PASSWORD, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
@@ -22,7 +28,7 @@ async function main() {
   for (const person of PEOPLE) {
     const user = await prisma.user.upsert({
       where: { username: person.username },
-      update: { displayName: person.displayName },
+      update: { displayName: person.displayName, role: person.role },
       create: {
         ...person,
         passwordHash,
@@ -125,7 +131,9 @@ async function main() {
     });
   }
 
-  console.log('Seed complete. Accounts: ashka / rune / sable — password: voidlink-dev');
+  console.log(
+    'Seed complete. Accounts: ashka / rune (admin) / sable — password: voidlink-dev',
+  );
 }
 
 main()

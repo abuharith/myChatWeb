@@ -1,0 +1,325 @@
+import { useEffect, useState } from 'react';
+import type { AdminDayCount, AdminReportDTO, ReportStatus } from '@voidlink/shared';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Modal } from '../components/ui/Modal';
+import { Panel } from '../components/ui/Panel';
+import { useAdminStore, type ModerationChoice } from '../store/admin';
+
+const STATUSES: ReportStatus[] = ['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'];
+
+const ACTION_COPY: Record<ModerationChoice, { title: string; blurb: string; confirm: string }> = {
+  dismiss: {
+    title: 'Dismiss this report',
+    blurb: 'The report closes with no action on the account.',
+    confirm: 'Dismiss',
+  },
+  warn: {
+    title: 'Warn the reported account',
+    blurb: 'The report closes and the account gets a warning notice.',
+    confirm: 'Send warning',
+  },
+  ban: {
+    title: 'Ban the reported account',
+    blurb: 'The account is banned, every session ends and push subscriptions are removed.',
+    confirm: 'Ban account',
+  },
+};
+
+function total(days: AdminDayCount[]): number {
+  return days.reduce((sum, entry) => sum + entry.count, 0);
+}
+
+function dayLabel(day: string): string {
+  return day.slice(5);
+}
+
+function StatCard({ label, value, days }: { label: string; value: string; days?: AdminDayCount[] }) {
+  return (
+    <div className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.5)] px-4 py-3">
+      <p className="text-inscribed">{label}</p>
+      <p className="mt-1 font-display text-2xl text-bone">{value}</p>
+      {days ? (
+        <p className="mt-1 truncate font-mono text-[0.6rem] text-bone/40">
+          {days.map((entry) => `${dayLabel(entry.day)} ${entry.count}`).join(' · ')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ReportRow({
+  report,
+  onChoose,
+}: {
+  report: AdminReportDTO;
+  onChoose: (report: AdminReportDTO, action: ModerationChoice) => void;
+}) {
+  const preview = report.targetMessage?.body;
+  return (
+    <li className="space-y-2 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-bone/50">
+        <span className="text-[color:var(--titan-gold-300)]">{report.category}</span>
+        <span>reported by @{report.reporter.username}</span>
+        <span>{new Date(report.createdAt).toLocaleString()}</span>
+      </div>
+      <p className="text-sm text-bone/85">
+        Target:{' '}
+        {report.targetUser ? (
+          <span className="text-bone">@{report.targetUser.username}</span>
+        ) : (
+          <span className="text-bone/50">no account named</span>
+        )}
+      </p>
+      {report.details ? <p className="text-sm text-bone/65">“{report.details}”</p> : null}
+      {preview ? (
+        <p className="border-l-2 border-[color:var(--hairline)] pl-3 text-sm text-bone/60">
+          {report.targetMessage?.sender ? `@${report.targetMessage.sender.username}: ` : ''}
+          {preview}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" onClick={() => onChoose(report, 'dismiss')}>
+          Dismiss
+        </Button>
+        <Button size="sm" variant="gold" onClick={() => onChoose(report, 'warn')}>
+          Warn
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => onChoose(report, 'ban')}>
+          Ban
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function ActionModal({
+  report,
+  action,
+  onClose,
+}: {
+  report: AdminReportDTO;
+  action: ModerationChoice;
+  onClose: () => void;
+}) {
+  const act = useAdminStore((state) => state.act);
+  const acting = useAdminStore((state) => state.actingId === report.id);
+  const [note, setNote] = useState('');
+  const copy = ACTION_COPY[action];
+  const name = report.targetUser ? `@${report.targetUser.username}` : 'this report';
+
+  const submit = async () => {
+    if (await act(report.id, action, note)) onClose();
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      eyebrow="Moderation"
+      title={copy.title}
+      description={`${copy.blurb} Target: ${name}.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant={action === 'ban' ? 'danger' : 'gold'}
+            loading={acting}
+            onClick={() => void submit()}
+          >
+            {copy.confirm}
+          </Button>
+        </>
+      }
+    >
+      <Input
+        label="Note (optional)"
+        placeholder="Shown in the action log"
+        value={note}
+        maxLength={500}
+        onChange={(event) => setNote(event.target.value)}
+      />
+    </Modal>
+  );
+}
+
+export function AdminScreen() {
+  const stats = useAdminStore((state) => state.stats);
+  const reports = useAdminStore((state) => state.reports);
+  const status = useAdminStore((state) => state.status);
+  const loading = useAdminStore((state) => state.loading);
+  const error = useAdminStore((state) => state.error);
+  const load = useAdminStore((state) => state.load);
+  const lookupName = useAdminStore((state) => state.lookupName);
+  const lookup = useAdminStore((state) => state.lookup);
+  const looking = useAdminStore((state) => state.looking);
+  const lookupUser = useAdminStore((state) => state.lookupUser);
+  const clearLookup = useAdminStore((state) => state.clearLookup);
+
+  const [choice, setChoice] = useState<{ report: AdminReportDTO; action: ModerationChoice } | null>(
+    null,
+  );
+  const [username, setUsername] = useState('');
+
+  useEffect(() => {
+    void load('OPEN');
+  }, [load]);
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto px-5 pb-28 pt-10 md:px-10">
+      <div className="mx-auto w-full max-w-4xl">
+        <p className="text-inscribed">The watch</p>
+        <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Admin</h1>
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/45">
+          Reports, accounts and the week in numbers. Every action is written to the log.
+        </p>
+
+        {error ? (
+          <p role="alert" className="mt-4 text-sm text-[color:var(--ember)]">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatCard label="Users" value={stats ? String(stats.totalUsers) : '—'} />
+          <StatCard label="Open reports" value={stats ? String(stats.openReports) : '—'} />
+          <StatCard
+            label="Messages · 7d"
+            value={stats ? String(total(stats.messagesPerDay)) : '—'}
+            days={stats?.messagesPerDay}
+          />
+          <StatCard
+            label="Calls · 7d"
+            value={stats ? String(total(stats.callsPerDay)) : '—'}
+            days={stats?.callsPerDay}
+          />
+        </div>
+
+        <div className="mt-6">
+          <Panel eyebrow="Queue" title={`Reports (${reports.length})`} padded={false}>
+            <div className="flex flex-wrap gap-2 border-b border-[color:var(--hairline)] px-4 py-3 sm:px-5">
+              {STATUSES.map((option) => (
+                <Button
+                  key={option}
+                  size="sm"
+                  variant={status === option ? 'gold' : 'ghost'}
+                  aria-pressed={status === option}
+                  onClick={() => void load(option)}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+            {loading && reports.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-bone/45">Loading reports…</p>
+            ) : null}
+            {!loading && reports.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-bone/45">No {status.toLowerCase()} reports.</p>
+            ) : null}
+            <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Reports">
+              {reports.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  report={report}
+                  onChoose={(item, action) => setChoice({ report: item, action })}
+                />
+              ))}
+            </ul>
+          </Panel>
+        </div>
+
+        <div className="mt-6">
+          <Panel eyebrow="Look up" title="Find an account">
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void lookupUser(username);
+              }}
+            >
+              <div className="min-w-[12rem] flex-1">
+                <Input
+                  label="Username"
+                  placeholder="e.g. ashka"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+              </div>
+              <Button type="submit" variant="gold" loading={looking}>
+                Look up
+              </Button>
+              {lookup || lookupName ? (
+                <Button variant="ghost" onClick={() => { setUsername(''); clearLookup(); }}>
+                  Clear
+                </Button>
+              ) : null}
+            </form>
+
+            {lookup ? (
+              <div className="mt-4 space-y-3" aria-label="Account status">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="font-display text-lg text-bone">{lookup.user.displayName}</p>
+                  <p className="text-sm text-bone/50">@{lookup.user.username}</p>
+                  <span className="border border-[color:var(--hairline)] px-2 py-0.5 text-[0.65rem] uppercase tracking-[0.12em] text-bone/60">
+                    {lookup.user.role}
+                  </span>
+                  {lookup.user.bannedAt ? (
+                    <span className="text-xs text-[color:var(--ember)]">
+                      Banned {new Date(lookup.user.bannedAt).toLocaleDateString()}
+                      {lookup.user.banReason ? ` — ${lookup.user.banReason}` : ''}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[color:var(--gem-emerald)]">Active</span>
+                  )}
+                </div>
+                <p className="text-xs text-bone/40">
+                  Joined {new Date(lookup.user.createdAt).toLocaleDateString()}
+                </p>
+                <div>
+                  <p className="text-inscribed">Reports against this account</p>
+                  {lookup.reports.length === 0 ? (
+                    <p className="mt-1 text-sm text-bone/45">No reports.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-sm text-bone/70">
+                      {lookup.reports.map((report) => (
+                        <li key={report.id}>
+                          {report.category} · {report.status} ·{' '}
+                          {new Date(report.createdAt).toLocaleDateString()}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <p className="text-inscribed">Actions taken</p>
+                  {lookup.actions.length === 0 ? (
+                    <p className="mt-1 text-sm text-bone/45">No actions.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-sm text-bone/70">
+                      {lookup.actions.map((action) => (
+                        <li key={action.id}>
+                          {action.action} · {new Date(action.createdAt).toLocaleDateString()}
+                          {action.reason ? ` — ${action.reason}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </Panel>
+        </div>
+      </div>
+
+      {choice ? (
+        <ActionModal
+          report={choice.report}
+          action={choice.action}
+          onClose={() => setChoice(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

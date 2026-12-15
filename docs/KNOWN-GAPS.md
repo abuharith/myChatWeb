@@ -2,6 +2,17 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Admin moderation (6e)
+
+- Warn writes a `SYSTEM` notification row, but the client notification feed
+  still lists missed calls only, so the warned account does not see the text
+  in the app yet.
+- Ban has no unban screen; `bannedAt` can only be cleared in the database.
+  Moderation actions have no delete-message action yet.
+- User lookup shows the last 20 reports and actions, with no paging.
+- The stats day buckets use UTC, and `totalUsers` counts accounts that are not
+  soft-deleted, including banned ones.
+
 ## Push notifications (6c, in progress)
 
 - The web client is in and was tried in one real Chrome: subscribe, test and
@@ -75,7 +86,7 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - Adding a contact is immediate; there is no request or acceptance step.
 - No QR code or invite link; people are found through the existing name search.
 - The contact alias is stored and returned but the screen does not edit it yet.
-- Reports land in the queue as `OPEN`; no moderator screen reads them yet.
+- Reports land in the queue as `OPEN`; the admin dashboard in 6e reads them.
 - Blocks stop direct messages and calls, but a shared group conversation is not
   split or hidden.
 

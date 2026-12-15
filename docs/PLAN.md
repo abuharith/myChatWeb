@@ -1125,3 +1125,18 @@ service worker state, test push, closed-tab message, click to the thread,
 mention, missed call, quiet hours, sign-out cleanup). Real proof comes in
 Phase 7 over Tailscale HTTPS. No push feature changed; no check ran for a doc
 change. The README status block is trimmed to four lines.
+
+**Admin moderation dashboard (6e).** A new `feat/admin-moderation` branch adds
+admin-only routes under `/v1/admin` (reports queue by status, dismiss, warn,
+ban, user lookup, stats). `requireRole` now answers 403 instead of 401 for a
+low role. Dismiss and warn close the report and write a `ModerationAction`;
+warn also writes a `SYSTEM` notification. Ban sets `bannedAt`/`banReason`,
+writes the action, revokes all sessions and removes all push subscriptions;
+sign-in already refuses a banned account. Admins cannot be banned, closed
+reports return 409. The seed makes `rune` an admin and refuses to run in
+production without `SEED_ALLOW_PRODUCTION=true`. The new `AdminScreen` shows
+stats cards, the queue with confirm modal, and user lookup; the dock shows the
+Admin gem only when the signed-in user has role `ADMIN` (`role` added to the
+auth user DTO). Server tests cover 403/401, queue preview, warn/dismiss/ban
+side effects, lookup and stats; web tests cover queue render and action, empty
+state, error state and lookup. `npm run verify` passed all checks.
