@@ -1107,5 +1107,13 @@ name (`const pick = (s) => s.x ?? []` then `useStore(pick)`, or a `function`
 declaration, or a selector wrapped in `useCallback`) is read too: the scan
 collects the callbacks bound to a name in the same file and follows the name
 given to the hook. It failed on a probe file with `const pick = (s: any) =>
-s.messages['x'] ?? []; useChatStore(pick)`. A selector imported from another
-file and passed by name is not followed. `npm run verify` passed all ten checks.
+s.messages['x'] ?? []; useChatStore(pick)`. Imported selectors are followed too:
+the scan reads the `import` lines of a file, finds the module it points to, and
+looks up the exported name there. It handles a named import (also with `as`), a
+default export, a namespace member (`ns.pick`), `export { … }`, re-exports and
+`export * from`. A test writes sample files that import a selector and checks
+that each one is flagged, and that an imported safe selector is not. It failed
+on a probe file that imported `pickX` from another file and passed it to
+`useChatStore`. A selector imported through a package name or a path alias is
+not resolved; the app uses relative imports, so this does not apply today.
+`npm run verify` passed all ten checks.

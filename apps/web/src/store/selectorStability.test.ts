@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
 /**
  * A store selector must return a value the store owns, or `undefined`/`null`.
@@ -9,9 +18,9 @@ import { join } from 'node:path';
  * React then re-renders, the render reads again, and the tree stops with
  * "Maximum update depth exceeded". The message list hit this on a cold load of
  * a notification link. This scan keeps the same shape out of every screen and
- * store hook, whatever the parameter name, the selector shape, or whether the
- * selector is written inside the hook call or defined above it and passed by
- * name.
+ * store hook, whatever the parameter name, the selector shape, or where the
+ * selector is defined: inside the hook call, in the same file, or imported
+ * from another file and passed by name.
  */
 
 const SRC = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -67,7 +76,8 @@ function bodyEnd(source: string, start: number, stops: string): number {
   return source.length;
 }
 
-const STARTS_WITH_BRACKET = /^(?:async\s+)?(?:function\b\s*[A-Za-z0-9_$]*\s*)?\(([^)]*)\)\s*(?::[^=]+)?(=>|\{)/;
+const STARTS_WITH_BRACKET =
+  /^(?:async\s+)?(?:function\b\s*[A-Za-z0-9_$]*\s*)?\(([^)]*)\)\s*(?::[^=]+)?(=>|\{)/;
 const STARTS_WITH_NAME = /^(?:async\s+)?([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/;
 const STARTS_WITH_FUNCTION =
   /^(?:async\s+)?function\b\s*[A-Za-z0-9_$]*\s*\(([^)]*)\)\s*(?::[^=]+)?\{/;
@@ -118,10 +128,11 @@ function callbackAt(source: string, from: number, stops: string): Selector | nul
   return { param, body };
 }
 
-/** Callbacks bound to a name in this file, so `useStore(pick)` can be read. */
+/** Callbacks bound to a name in this file. */
 function definitions(source: string): Map<string, Selector> {
   const found = new Map<string, Selector>();
-  const named = /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(([^)]*)\)\s*(?::[^=]+)?\{/g;
+  const named =
+    /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(([^)]*)\)\s*(?::[^=]+)?\{/g;
   for (let match = named.exec(source); match; match = named.exec(source)) {
     const name = match[1];
     const param = paramName(match[2] ?? '');
@@ -139,8 +150,164 @@ function definitions(source: string): Map<string, Selector> {
   return found;
 }
 
-/** Every selector passed to a `use…` hook: inline, or named and defined here. */
-export function selectors(source: string, known = definitions(source)): Selector[] {
+interface Imported {
+  /** Module specifier as written, e.g. `./selectors`. */
+  spec: string;
+  /** `default`, a name, or `*` for a namespace import. */
+  imported: string;
+}
+
+/** The names this file takes from other modules: local name → source. */
+function imports(source: string): Map<string, Imported> {
+  const found = new Map<string, Imported>();
+  const statement = /\bimport\s+(?:type\s+)?([^;]*?)\s+from\s+['"]([^'"]+)['"]/g;
+  for (let match = statement.exec(source); match; match = statement.exec(source)) {
+    const spec = match[2] ?? '';
+    let clause = (match[1] ?? '').trim();
+    if (!spec || !clause) continue;
+    // `import * as ns from './x'`
+    const namespace = /^\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(clause);
+    if (namespace?.[1]) {
+      found.set(namespace[1], { spec, imported: '*' });
+      continue;
+    }
+    // `import def, { a, b as c } from './x'`
+    const named = /\{([^}]*)\}/.exec(clause);
+    if (named) {
+      for (const item of (named[1] ?? '').split(',')) {
+        const parts = item.trim().split(/\s+as\s+/);
+        const imported = parts[0]?.trim();
+        const local = (parts[1] ?? parts[0])?.trim();
+        if (imported && local && /^[A-Za-z_$]/.test(imported)) {
+          found.set(local, { spec, imported: imported.replace(/^type\s+/, '') });
+        }
+      }
+      clause = clause.slice(0, named.index).trim();
+    }
+    const def = /^([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(clause.replace(/,$/, '').trim());
+    if (def?.[1] && def[1] !== 'type') found.set(def[1], { spec, imported: 'default' });
+  }
+  return found;
+}
+
+interface Exports {
+  /** Exported name → local binding name, or a module re-export, or a selector. */
+  entries: Map<string, { local?: string; from?: Imported; selector?: Selector }>;
+  wildcard: string[];
+}
+
+function exportsOf(source: string): Exports {
+  const entries: Exports['entries'] = new Map();
+  const wildcard: string[] = [];
+  const declared = /\bexport\s+(?:async\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  for (let match = declared.exec(source); match; match = declared.exec(source)) {
+    if (match[1]) entries.set(match[1], { local: match[1] });
+  }
+  const declaredFn = /\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  for (let match = declaredFn.exec(source); match; match = declaredFn.exec(source)) {
+    if (match[1]) entries.set(match[1], { local: match[1] });
+  }
+  const listed = /\bexport\s*\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/g;
+  for (let match = listed.exec(source); match; match = listed.exec(source)) {
+    const spec = match[2];
+    for (const item of (match[1] ?? '').split(',')) {
+      const parts = item.trim().split(/\s+as\s+/);
+      const imported = parts[0]?.trim();
+      const exported = (parts[1] ?? parts[0])?.trim();
+      if (!imported || !exported || !/^[A-Za-z_$]/.test(imported)) continue;
+      if (spec) entries.set(exported, { from: { spec, imported } });
+      else entries.set(exported, { local: imported });
+    }
+  }
+  const star = /\bexport\s+\*\s+from\s+['"]([^'"]+)['"]/g;
+  for (let match = star.exec(source); match; match = star.exec(source)) {
+    if (match[1]) wildcard.push(match[1]);
+  }
+  const fallback = /\bexport\s+default\s+/g;
+  for (let match = fallback.exec(source); match; match = fallback.exec(source)) {
+    const at = match.index + match[0].length;
+    const rest = source.slice(at);
+    const name = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:;|$)/m.exec(rest);
+    if (name?.[1]) {
+      entries.set('default', { local: name[1] });
+      continue;
+    }
+    const selector = callbackAt(source, at, ';');
+    if (selector) entries.set('default', { selector });
+  }
+  return { entries, wildcard };
+}
+
+/** Resolves a relative specifier to a file on disk. */
+function modulePath(fromFile: string, spec: string): string | null {
+  if (!spec.startsWith('.')) return null;
+  const base = resolve(dirname(fromFile), spec);
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')];
+  return candidates.find((path) => existsSync(path) && statSync(path).isFile()) ?? null;
+}
+
+interface Module {
+  source: string;
+  defs: Map<string, Selector>;
+  imports: Map<string, Imported>;
+  exports: Exports;
+}
+
+const modules = new Map<string, Module>();
+
+function load(path: string): Module {
+  const cached = modules.get(path);
+  if (cached) return cached;
+  const source = readFileSync(path, 'utf8');
+  const module: Module = { source, defs: definitions(source), imports: imports(source), exports: exportsOf(source) };
+  modules.set(path, module);
+  return module;
+}
+
+/** A selector exported under `name` from `file`, following re-exports. */
+function exportSelector(file: string, name: string, seen: Set<string>): Selector | null {
+  const key = `${file}:${name}`;
+  if (seen.has(key)) return null;
+  seen.add(key);
+  const module = load(file);
+  const entry = module.exports.entries.get(name);
+  if (entry) {
+    if (entry.selector) return entry.selector;
+    if (entry.from) return importedSelector(file, entry.from, seen);
+    if (entry.local) return bindingSelector(file, entry.local, seen);
+  }
+  for (const spec of module.exports.wildcard) {
+    const target = modulePath(file, spec);
+    if (!target) continue;
+    const found = exportSelector(target, name, seen);
+    if (found) return found;
+  }
+  return null;
+}
+
+function importedSelector(file: string, entry: Imported, seen: Set<string>): Selector | null {
+  const target = modulePath(file, entry.spec);
+  if (!target) return null;
+  return exportSelector(target, entry.imported, seen);
+}
+
+/** A name used inside `file`: a local definition or an import. */
+function bindingSelector(file: string, name: string, seen: Set<string>): Selector | null {
+  const module = load(file);
+  const local = module.defs.get(name);
+  if (local) return local;
+  const imported = module.imports.get(name);
+  if (imported) return importedSelector(file, imported, seen);
+  return null;
+}
+
+/**
+ * Every selector passed to a `use…` hook: inline, named, or imported. When
+ * `filePath` is null, only names defined in `source` can be resolved.
+ */
+export function selectors(source: string, filePath: string | null = null): Selector[] {
+  const known = definitions(source);
+  const taken = imports(source);
   const found: Selector[] = [];
   const call = /\buse[A-Za-z0-9_$]*\s*(?=\()/g;
   for (let match = call.exec(source); match; match = call.exec(source)) {
@@ -150,15 +317,39 @@ export function selectors(source: string, known = definitions(source)): Selector
       found.push(inline);
       continue;
     }
-    // A bare name: `useStore(pick)`, `useChatStore(selectMessages)`.
+    // A bare name or a namespace member: `useStore(pick)`, `useStore(ns.pick)`,
+    // including a type cast such as `useStore(pick as Selector)`.
     const head = source.slice(open + 1);
-    const arg = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*(?=[,)])/.exec(head);
-    const name = arg?.[1];
-    if (!name) continue;
-    const defined = known.get(name);
-    if (defined) found.push(defined);
+    const arg = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*\.\s*([A-Za-z_$][A-Za-z0-9_$]*))?\s*(?=(?:as\s)|[,)])/.exec(
+      head,
+    );
+    const first = arg?.[1];
+    if (!first) continue;
+    const member = arg?.[2];
+    if (member) {
+      const namespace = taken.get(first);
+      if (!filePath || namespace?.imported !== '*') continue;
+      const selector = importedSelector(filePath, { spec: namespace.spec, imported: member }, new Set());
+      if (selector) found.push(selector);
+      continue;
+    }
+    const local = known.get(first);
+    if (local) {
+      found.push(local);
+      continue;
+    }
+    if (!filePath) continue;
+    const imported = taken.get(first);
+    if (!imported) continue;
+    const selector = importedSelector(filePath, imported, new Set());
+    if (selector) found.push(selector);
   }
   return found;
+}
+
+/** Reads one file from disk and resolves the selectors it imports. */
+export function selectorsInFile(filePath: string): Selector[] {
+  return selectors(readFileSync(filePath, 'utf8'), filePath);
 }
 
 /** What a selector must not do: build a value that no store state holds. */
@@ -261,6 +452,61 @@ describe('store selectors', () => {
     }
   });
 
+  it('follows a selector imported from another file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'selector-scan-'));
+    writeFileSync(
+      join(root, 'selectors.ts'),
+      'export const pickMessages = (s: ChatState) => s.messages[s.activeId] ?? [];\n' +
+        'export function pickTyping(state: ChatState) {\n  return state.typing[state.activeId] ?? [];\n}\n' +
+        'const safePick = (s: ChatState) => s.messages[s.activeId] ?? NO_MESSAGES;\n' +
+        'export { safePick as safe };\n' +
+        'export { reexported } from "./more";\n' +
+        'export default (s: ChatState) => s.items.filter(Boolean);\n',
+    );
+    writeFileSync(
+      join(root, 'more.ts'),
+      'export const reexported = (s: ChatState) => Object.values(s.messages);\n',
+    );
+    writeFileSync(
+      join(root, 'barrel.ts'),
+      'export * from "./selectors";\n',
+    );
+
+    const screen = join(root, 'screen.ts');
+    const bad = [
+      'import { pickMessages } from "./selectors";\nexport const useA = () => useChatStore(pickMessages);',
+      'import { pickTyping as typing } from "./barrel";\nexport const useB = () => useChatStore(typing);',
+      'import { reexported } from "./selectors";\nexport const useC = () => useStore(reexported);',
+      'import { pickMessages } from "./selectors";\nexport const useD = () => useChatStore(pickMessages as View);',
+      'import { pickMessages } from "./selectors";\nexport const useE = () => useStore(select(pickMessages));',
+    ];
+    for (const code of bad.slice(0, 4)) {
+      writeFileSync(screen, code);
+      const found = selectorsInFile(screen);
+      expect(found.length, code).toBe(1);
+      expect(found[0] ? unstable(found[0]) : [], code).toHaveLength(1);
+    }
+
+    // A default import and a namespace member resolve too.
+    writeFileSync(screen, 'import badDefault from "./selectors";\nexport const useF = () => useStore(badDefault);\n');
+    expect(selectorsInFile(screen).flatMap(unstable)).toHaveLength(1);
+    writeFileSync(screen, 'import * as ns from "./selectors";\nexport const useG = () => useStore(ns.pickMessages);\n');
+    expect(selectorsInFile(screen).flatMap(unstable)).toHaveLength(1);
+
+    const good = [
+      'import { safe } from "./selectors";\nexport const useH = () => useChatStore(safe);',
+      'import { safe as pick } from "./barrel";\nexport const useI = () => useChatStore(pick);',
+    ];
+    for (const code of good) {
+      writeFileSync(screen, code);
+      const found = selectorsInFile(screen);
+      expect(found.length, code).toBe(1);
+      expect(found[0] ? unstable(found[0]) : [], code).toEqual([]);
+    }
+
+    rmSync(root, { recursive: true, force: true });
+  });
+
   it('never build a value on every read', () => {
     const files = sourceFiles(SRC);
     expect(files.length).toBeGreaterThan(50);
@@ -268,8 +514,7 @@ describe('store selectors', () => {
     const offenders: string[] = [];
     let scanned = 0;
     for (const file of files) {
-      const source = readFileSync(file, 'utf8');
-      for (const selector of selectors(source)) {
+      for (const selector of selectorsInFile(file)) {
         scanned += 1;
         for (const hit of unstable(selector)) {
           offenders.push(`${file.slice(SRC.length + 1)}: ${hit}`);
