@@ -2,11 +2,11 @@
 
 A real-time chat and calling platform with a dark, mythic-cosmic visual identity.
 
-> **Status:** Phases 1–5 are done: auth, messaging, media, 1-to-1 and group
-> calls, search, Settings, stories, contacts and push notifications (push over
-> HTTPS is still unproven; see [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md)).
-> Next: admin moderation, then the remaining messaging features (reply, edit,
-> reactions, forward, pins, group admin) and Phase 7 hosting.
+> **Status:** Phases 1–6 are mostly done: auth, messaging, media, calls,
+> search, Settings, stories, contacts, push (unproven until HTTPS), admin
+> moderation and replies. Next: reactions, edit, forward, pins and group
+> admin, then the Phase 7 hosting pass. Known gaps and the Step 0 run-through
+> are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
 
 ## Quickstart
 

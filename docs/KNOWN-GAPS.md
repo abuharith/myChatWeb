@@ -2,6 +2,33 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Run-through (Step 0)
+
+Run in this VM: local embedded PostgreSQL and S3, API and Vite on the dev
+host, two seeded accounts (ashka; rune as admin) in two separate Chromium
+profiles, and a new account for the ban check. Not two browser products.
+
+- **Works:** sign in and out; live text and typing; read receipts; search and
+  jump; photo, video and voice-note send and play; view-once burn; reply quote
+  and jump; 1:1 call invite, banner, accept and hang up; story post, view and
+  count (Seen by lists the viewer); contact add, block and unblock; report;
+  admin dismiss and ban (sessions revoked, sign-in refused with "This account
+  is suspended"); settings changes (display name, reduced motion) survive a
+  reload.
+- **Broken and fixed:** voice notes failed in Chrome with "Unsupported voice
+  type: audio/webm;codecs=opus" because the upload allow-list compared the
+  full MIME string. The server now validates and stores the base type
+  (`fix/voice-note-mime`, regression test `media-mime.test.ts`).
+- **Not checked here:** 1:1 audio/video media, screen share and PiP, because
+  this VM's Chromium gathers no ICE candidates (a bare peer connection gets
+  none), so calls stay at "Connecting…". Group calls show "Group calls are
+  not configured on this server" until LiveKit runs (Phase 7). Push is still
+  unproven.
+- **Observed, not changed:** after a call ends, the "Call ended" overlay keeps
+  the call phase for 4 seconds; an incoming call in that window is answered
+  busy. The right-hand Shared media panel still shows the old Phase 4
+  placeholder text.
+
 ## Replies (6f.1)
 
 - A quote shows text or the word `Call`/`Attachment` for media, with no
