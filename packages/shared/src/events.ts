@@ -110,6 +110,18 @@ export interface ReplyPreviewDTO {
   deleted: boolean;
 }
 
+export interface ReactionUserDTO {
+  id: string;
+  displayName: string;
+}
+
+/** One emoji's reactions on a message, with who reacted in the order they did. */
+export interface ReactionSummaryDTO {
+  emoji: string;
+  count: number;
+  users: ReactionUserDTO[];
+}
+
 export interface MessageDTO {
   id: string;
   clientId: string;
@@ -122,6 +134,8 @@ export interface MessageDTO {
   replyToId: string | null;
   /** Quoted original; null when this message is not a reply or it was tombstoned. */
   replyTo: ReplyPreviewDTO | null;
+  /** Grouped by emoji; empty for a tombstone. */
+  reactions: ReactionSummaryDTO[];
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;
@@ -169,6 +183,18 @@ export interface MessageDeletedUpdate {
   message: MessageDTO | null;
 }
 
+export interface ReactionUpdatedUpdate {
+  messageId: string;
+  conversationId: string;
+  reactions: ReactionSummaryDTO[];
+}
+
+export interface ReactionToggleAck {
+  ok: boolean;
+  reactions?: ReactionSummaryDTO[];
+  error?: string;
+}
+
 export interface TypingUpdate {
   conversationId: string;
   userId: string;
@@ -212,6 +238,8 @@ export interface ChatServerEvents {
   /** A stored message whose server-side state changed, e.g. a CALL's status. */
   'message:update': (message: MessageDTO) => void;
   'message:deleted': (update: MessageDeletedUpdate) => void;
+  /** A message's reaction summary changed; sent to the whole conversation. */
+  'reaction:updated': (update: ReactionUpdatedUpdate) => void;
   'receipt:update': (update: ReceiptUpdate) => void;
   typing: (update: TypingUpdate) => void;
   'conversation:new': (conversation: ConversationDTO) => void;
@@ -224,6 +252,11 @@ export interface ChatClientEvents {
   'message:send': (input: SendMessageInput, ack: (result: SendAck) => void) => void;
   'message:delivered': (input: { conversationId: string; messageIds: string[] }) => void;
   'message:read': (input: { conversationId: string; messageIds?: string[] }) => void;
+  /** Adds the emoji when absent for this user, removes it when present. */
+  'reaction:toggle': (
+    input: { messageId: string; emoji: string },
+    ack: (result: ReactionToggleAck) => void,
+  ) => void;
   'typing:start': (input: { conversationId: string }) => void;
   'typing:stop': (input: { conversationId: string }) => void;
   'conversation:join': (input: { conversationId: string }) => void;

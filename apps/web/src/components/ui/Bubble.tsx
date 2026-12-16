@@ -1,7 +1,87 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import type { ReactionUserDTO } from '@voidlink/shared';
 import { cn } from '../../lib/cn';
 
 export type DeliveryState = 'sending' | 'sent' | 'delivered' | 'read';
+
+export interface BubbleReaction {
+  emoji: string;
+  count: number;
+  users: ReactionUserDTO[];
+  /** This reader reacted with the emoji. */
+  mine?: boolean;
+  onToggle?: () => void;
+}
+
+/** A reaction chip: tap toggles it; hover, focus or long-press names who reacted. */
+function ReactionChip({ reaction, mine }: { reaction: BubbleReaction; mine: boolean }) {
+  const [showWho, setShowWho] = useState(false);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const names = reaction.users.map((user) => user.displayName).join(', ');
+
+  const cancelPress = () => {
+    if (pressTimer.current) {
+      clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  };
+  const startPress = () => {
+    cancelPress();
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null;
+      setShowWho(true);
+    }, 450);
+  };
+  const hideWho = () => {
+    cancelPress();
+    setShowWho(false);
+  };
+
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        title={names}
+        aria-label={`${reaction.emoji} ${reaction.count}: ${names}`}
+        aria-pressed={mine}
+        onClick={() => {
+          hideWho();
+          reaction.onToggle?.();
+        }}
+        onPointerDown={startPress}
+        onPointerUp={cancelPress}
+        onPointerLeave={hideWho}
+        onPointerCancel={hideWho}
+        onFocus={() => setShowWho(true)}
+        onBlur={hideWho}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setShowWho(true);
+        }}
+        className={cn(
+          'flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-xs transition-colors',
+          mine
+            ? 'border-[color:var(--titan-gold-500)]/70 bg-[color:rgba(201,162,39,0.14)] text-bone'
+            : 'border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] text-bone/80 hover:border-[color:var(--titan-gold-500)]/50',
+        )}
+      >
+        <span aria-hidden>{reaction.emoji}</span>
+        <span className="font-mono text-[0.65rem] text-bone-dim">{reaction.count}</span>
+      </button>
+      {showWho ? (
+        <span
+          role="tooltip"
+          className={cn(
+            'pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.95)] px-2 py-1 text-[0.65rem] text-bone/80 shadow-lg',
+            mine ? 'right-0' : 'left-0',
+          )}
+        >
+          {names}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 export interface BubbleProps {
   children: ReactNode;
@@ -16,7 +96,7 @@ export interface BubbleProps {
     /** When set, the quote is a button that jumps to the original message. */
     onClick?: () => void;
   };
-  reactions?: Array<{ emoji: string; count: number }>;
+  reactions?: BubbleReaction[];
   className?: string;
 }
 
@@ -166,15 +246,13 @@ export function Bubble({
       </div>
 
       {reactions && reactions.length > 0 ? (
-        <div className="flex items-center gap-1">
+        <div className={cn('flex flex-wrap items-center gap-1', mine ? 'justify-end' : 'justify-start')}>
           {reactions.map((reaction) => (
-            <span
+            <ReactionChip
               key={reaction.emoji}
-              className="flex items-center gap-1 rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] px-1.5 py-0.5 text-xs text-bone/80"
-            >
-              <span aria-hidden>{reaction.emoji}</span>
-              <span className="font-mono text-[0.65rem] text-bone-dim">{reaction.count}</span>
-            </span>
+              reaction={reaction}
+              mine={Boolean(reaction.mine)}
+            />
           ))}
         </div>
       ) : null}

@@ -6,6 +6,9 @@ import type {
   MessageDeletedUpdate,
   MessagePage,
   PresenceUpdate,
+  ReactionSummaryDTO,
+  ReactionToggleAck,
+  ReactionUpdatedUpdate,
   ReceiptState,
   ReceiptUpdate,
   SendAck,
@@ -49,6 +52,8 @@ interface ChatState {
   loadingMessages: boolean;
   error: string | null;
   sendErrors: Record<string, string>;
+  /** A failed reaction toggle, keyed by message id; shown under that bubble. */
+  reactionErrors: Record<string, string>;
   /** A forward page that failed; shown inline with a retry next to the thread. */
   newerErrors: Record<string, string>;
   queue: QueueItem[];
@@ -98,6 +103,9 @@ interface ChatState {
   markRead: (conversationId: string) => void;
   receive: (message: MessageDTO) => void;
   applyMessageUpdate: (message: MessageDTO) => void;
+  applyReactionUpdated: (update: ReactionUpdatedUpdate) => void;
+  /** Optimistic toggle; reverts and records an error when the server refuses. */
+  toggleReaction: (messageId: string, emoji: string, displayName?: string) => void;
   applyReceipt: (update: ReceiptUpdate) => void;
   applyTyping: (update: TypingUpdate) => void;
   applyPresence: (update: PresenceUpdate) => void;
@@ -255,6 +263,43 @@ function windowAround(messages: MessageDTO[], messageId: string): MessageDTO[] {
   return messages.slice(start, start + MAX_WINDOW_MESSAGES);
 }
 
+/** Adds this user's reaction when absent, removes it when present. */
+function toggleReactionList(
+  reactions: ReactionSummaryDTO[],
+  emoji: string,
+  userId: string,
+  displayName: string,
+): ReactionSummaryDTO[] {
+  const mine = reactions.some(
+    (reaction) => reaction.emoji === emoji && reaction.users.some((user) => user.id === userId),
+  );
+  if (mine) {
+    return reactions
+      .map((reaction) =>
+        reaction.emoji !== emoji
+          ? reaction
+          : {
+              ...reaction,
+              count: reaction.count - 1,
+              users: reaction.users.filter((user) => user.id !== userId),
+            },
+      )
+      .filter((reaction) => reaction.count > 0);
+  }
+  if (reactions.some((reaction) => reaction.emoji === emoji)) {
+    return reactions.map((reaction) =>
+      reaction.emoji !== emoji
+        ? reaction
+        : {
+            ...reaction,
+            count: reaction.count + 1,
+            users: [...reaction.users, { id: userId, displayName }],
+          },
+    );
+  }
+  return [...reactions, { emoji, count: 1, users: [{ id: userId, displayName }] }];
+}
+
 function upsert(list: MessageDTO[] | undefined, message: MessageDTO): MessageDTO[] {
   const current = list ?? [];
   return sortMessages([
@@ -295,6 +340,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   loadingMessages: false,
   error: null,
   sendErrors: {},
+  reactionErrors: {},
   newerErrors: {},
   queue: [],
   focus: null,
@@ -318,6 +364,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       presence: {},
       typing: {},
       sendErrors: {},
+      reactionErrors: {},
       newerErrors: {},
       error: null,
       focus: null,
@@ -330,6 +377,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       onMessage: (message) => get().receive(message),
       onMessageUpdate: (message) => get().applyMessageUpdate(message),
       onMessageDeleted: (update) => get().applyMessageDeleted(update),
+      onReactionUpdated: (update) => get().applyReactionUpdated(update),
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
       onConversation: (conversation) => get().addConversation(conversation),
@@ -392,6 +440,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       online: false,
       queue: [],
       sendErrors: {},
+      reactionErrors: {},
       newerErrors: {},
       focus: null,
       replyTarget: null,
@@ -727,6 +776,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             deleted: target.deletedForEveryone,
           }
         : null,
+      reactions: [],
       createdAt: new Date().toISOString(),
       editedAt: null,
       deletedForEveryone: false,
@@ -979,6 +1029,91 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ),
         },
       };
+    });
+  },
+
+  applyReactionUpdated: (update) => {
+    set((state) => {
+      const list = state.messages[update.conversationId];
+      if (!list?.some((item) => item.id === update.messageId)) return {};
+      return {
+        messages: {
+          ...state.messages,
+          [update.conversationId]: list.map((item) =>
+            item.id === update.messageId ? { ...item, reactions: update.reactions } : item,
+          ),
+        },
+        reactionErrors: withoutKey(state.reactionErrors, update.messageId),
+      };
+    });
+  },
+
+  toggleReaction: (messageId, emoji, displayName = 'You') => {
+    const state = get();
+    const userId = state.userId;
+    if (!userId) return;
+
+    let conversationId: string | null = null;
+    for (const [id, list] of Object.entries(state.messages)) {
+      if (list.some((item) => item.id === messageId)) {
+        conversationId = id;
+        break;
+      }
+    }
+    if (!conversationId) return;
+    const targetId = conversationId;
+
+    // Adding and removing are inverses of each other, so the same step undoes
+    // the optimistic change when the server refuses, without losing a reaction
+    // another reader added while the request was in flight.
+    const withToggle = (reactions: ReactionSummaryDTO[]): ReactionSummaryDTO[] =>
+      toggleReactionList(reactions, emoji, userId, displayName);
+
+    const apply = (transform: (reactions: ReactionSummaryDTO[]) => ReactionSummaryDTO[]) =>
+      set((current) => ({
+        messages: {
+          ...current.messages,
+          [targetId]: (current.messages[targetId] ?? []).map((item) =>
+            item.id === messageId
+              ? { ...item, reactions: transform(item.reactions) }
+              : item,
+          ),
+        },
+        reactionErrors: withoutKey(current.reactionErrors, messageId),
+      }));
+
+    const fail = (error: string) => {
+      apply(withToggle);
+      set((current) => ({
+        reactionErrors: { ...current.reactionErrors, [messageId]: error },
+      }));
+    };
+
+    apply(withToggle);
+
+    const socket = getChatSocket();
+    if (!socket?.connected) {
+      fail('Reconnect to react');
+      return;
+    }
+
+    socket.emit('reaction:toggle', { messageId, emoji }, (ack: ReactionToggleAck) => {
+      if (!ack?.ok) {
+        fail(ack?.error ?? 'Could not save your reaction');
+        return;
+      }
+      if (ack.reactions) {
+        const reactions = ack.reactions;
+        set((current) => ({
+          messages: {
+            ...current.messages,
+            [targetId]: (current.messages[targetId] ?? []).map((item) =>
+              item.id === messageId ? { ...item, reactions } : item,
+            ),
+          },
+          reactionErrors: withoutKey(current.reactionErrors, messageId),
+        }));
+      }
     });
   },
 

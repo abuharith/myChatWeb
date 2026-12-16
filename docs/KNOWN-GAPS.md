@@ -2,6 +2,15 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Reactions (6f.3)
+
+- No notification or push when someone reacts to your message.
+- The palette is fixed to 8 emoji; custom emoji are not supported.
+- Long-press names use a pointer timer plus the context menu; a real touch
+  device was not tested.
+- `reaction:updated` only updates messages already loaded in the client window;
+  older messages show the stored reactions when their page loads.
+
 ## Run-through (Step 0)
 
 Run in this VM: local embedded PostgreSQL and S3, API and Vite on the dev

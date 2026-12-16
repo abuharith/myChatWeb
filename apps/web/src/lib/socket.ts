@@ -9,6 +9,7 @@ import type {
   PresenceClientEvents,
   PresenceServerEvents,
   PresenceUpdate,
+  ReactionUpdatedUpdate,
   ReceiptUpdate,
   StoryDTO,
   StoryExpiredEvent,
@@ -25,6 +26,7 @@ export interface RealtimeHandlers {
   onMessage: (message: MessageDTO) => void;
   onMessageUpdate: (message: MessageDTO) => void;
   onMessageDeleted: (update: MessageDeletedUpdate) => void;
+  onReactionUpdated: (update: ReactionUpdatedUpdate) => void;
   onReceipt: (update: ReceiptUpdate) => void;
   onTyping: (update: TypingUpdate) => void;
   onConversation: (conversation: ConversationDTO) => void;
@@ -90,6 +92,7 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   chatSocket.on('message:new', handlers.onMessage);
   chatSocket.on('message:update', handlers.onMessageUpdate);
   chatSocket.on('message:deleted', handlers.onMessageDeleted);
+  chatSocket.on('reaction:updated', handlers.onReactionUpdated);
   chatSocket.on('receipt:update', handlers.onReceipt);
   chatSocket.on('typing', handlers.onTyping);
   chatSocket.on('conversation:new', handlers.onConversation);

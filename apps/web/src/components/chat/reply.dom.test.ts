@@ -58,6 +58,7 @@ function message(
     sender: senderId === 'me' ? { ...peer, id: 'me', username: 'me', displayName: 'Me' } : peer,
     replyToId: replyTo?.id ?? null,
     replyTo,
+    reactions: [],
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
     deletedForEveryone: false,

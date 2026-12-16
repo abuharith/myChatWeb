@@ -1,4 +1,5 @@
 import type { Attachment, Prisma } from '@prisma/client';
+import { REACTION_EMOJIS } from '@voidlink/shared';
 import type {
   AttachmentDTO,
   AttachmentKind,
@@ -11,6 +12,7 @@ import type {
   ConversationDTO,
   MessageDTO,
   Presence,
+  ReactionSummaryDTO,
   ReceiptState,
   UserSummaryDTO,
 } from '@voidlink/shared';
@@ -41,9 +43,52 @@ export const messageInclude = {
     },
   },
   receipts: { select: { userId: true, state: true } },
+  reactions: {
+    select: {
+      emoji: true,
+      userId: true,
+      user: { select: { id: true, displayName: true } },
+    },
+    orderBy: { createdAt: 'asc' as const },
+  },
   attachments: true,
   call: { select: { id: true, kind: true, status: true, endReason: true, durationSeconds: true } },
 } satisfies Prisma.MessageInclude;
+
+export interface ReactionRow {
+  emoji: string;
+  userId: string;
+  user: { id: string; displayName: string };
+}
+
+/** The select every reaction query uses, so summaries are grouped the same way. */
+export const reactionSelect = {
+  emoji: true,
+  userId: true,
+  user: { select: { id: true, displayName: true } },
+} as const;
+
+const paletteIndex = (emoji: string) => {
+  const index = (REACTION_EMOJIS as readonly string[]).indexOf(emoji);
+  return index === -1 ? REACTION_EMOJIS.length : index;
+};
+
+/** Groups reaction rows by emoji in palette order; users keep first-reacted order. */
+export function groupReactions(rows: ReactionRow[]): ReactionSummaryDTO[] {
+  const groups = new Map<string, ReactionRow[]>();
+  for (const row of rows) {
+    const list = groups.get(row.emoji);
+    if (list) list.push(row);
+    else groups.set(row.emoji, [row]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => paletteIndex(a) - paletteIndex(b))
+    .map(([emoji, list]) => ({
+      emoji,
+      count: list.length,
+      users: list.map((row) => ({ id: row.user.id, displayName: row.user.displayName })),
+    }));
+}
 
 export type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 
@@ -171,6 +216,7 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
             body: row.replyTo.deletedForEveryone ? null : row.replyTo.body,
             deleted: row.replyTo.deletedForEveryone,
           },
+    reactions: deleted ? [] : groupReactions(row.reactions),
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,
