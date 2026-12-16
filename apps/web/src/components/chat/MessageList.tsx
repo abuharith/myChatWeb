@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AttachmentDTO, ConversationDTO, MessageDTO, TypingUpdate } from '@voidlink/shared';
+import {
+  REACTION_EMOJIS,
+  type AttachmentDTO,
+  type ConversationDTO,
+  type MessageDTO,
+  type TypingUpdate,
+} from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDay, formatTime } from '../../lib/format';
@@ -98,6 +104,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);
+  const reactionErrors = useChatStore((state) => state.reactionErrors);
+  const toggleReaction = useChatStore((state) => state.toggleReaction);
+  /** The message whose emoji palette is open; null when none is. */
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
   const focusMessage = useChatStore((state) => state.focusMessage);
@@ -529,6 +539,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
             const mine = message.sender?.id === me?.id;
             const error = sendErrors[message.clientId];
+            const reactionError = reactionErrors[message.id];
 
             return (
               <div
@@ -575,6 +586,16 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         }
                       : undefined
                   }
+                  reactions={message.reactions.map((reaction) => ({
+                    emoji: reaction.emoji,
+                    count: reaction.count,
+                    users: reaction.users,
+                    mine: reaction.users.some((user) => user.id === me?.id),
+                    onToggle: () => {
+                      setPickerFor(null);
+                      toggleReaction(message.id, reaction.emoji, me?.displayName);
+                    },
+                  }))}
                 >
                   {message.deletedForEveryone ? (
                     <span className="italic text-bone/45">This message was deleted</span>
@@ -620,13 +641,36 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   )}
                 </Bubble>
 
+                {reactionError ? (
+                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
+                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                      {reactionError}
+                    </span>
+                  </div>
+                ) : null}
+
                 {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
                   <div
                     className={cn(
-                      'mt-1 flex gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100',
+                      'mt-1 flex items-center gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100',
                       mine ? 'justify-end' : 'justify-start',
                     )}
                   >
+                    <button
+                      type="button"
+                      aria-expanded={pickerFor === message.id}
+                      onClick={() =>
+                        setPickerFor((open) => (open === message.id ? null : message.id))
+                      }
+                      className={cn(
+                        'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                        pickerFor === message.id
+                          ? 'text-[color:var(--titan-gold-300)]'
+                          : 'text-bone/40',
+                      )}
+                    >
+                      React
+                    </button>
                     <button
                       type="button"
                       aria-pressed={replyTargetId === message.id}
@@ -662,6 +706,29 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         Delete for everyone
                       </button>
                     ) : null}
+                  </div>
+                ) : null}
+
+                {pickerFor === message.id ? (
+                  <div
+                    role="group"
+                    aria-label="Pick a reaction"
+                    className={cn('mt-1 flex flex-wrap gap-1', mine ? 'justify-end' : 'justify-start')}
+                  >
+                    {REACTION_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        aria-label={`React with ${emoji}`}
+                        onClick={() => {
+                          setPickerFor(null);
+                          toggleReaction(message.id, emoji, me?.displayName);
+                        }}
+                        className="rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] px-1.5 py-0.5 text-sm transition-colors hover:border-[color:var(--titan-gold-500)]/60"
+                      >
+                        <span aria-hidden>{emoji}</span>
+                      </button>
+                    ))}
                   </div>
                 ) : null}
 

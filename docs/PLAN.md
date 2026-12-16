@@ -1162,3 +1162,20 @@ Fixed on `fix/voice-note-mime`: uploads now validate and store the base type,
 with `media-mime.test.ts`. 1:1 media, screen share and PiP could not connect
 in this VM (Chromium gathered no ICE candidates); group calls need LiveKit.
 Results and leftovers are in `docs/KNOWN-GAPS.md` under "Run-through".
+
+**Reactions (6f.3).** The `feat/reactions` branch uses the existing `Reaction`
+table and its `(messageId, userId, emoji)` unique key; no migration. `MessageDTO`
+now carries `reactions`: groups of `{ emoji, count, users: [{ id, displayName }] }`
+in palette order. The palette is fixed (`REACTION_EMOJIS`, 8 emoji) and the
+server refuses any other emoji. REST: `POST /v1/messages/:id/reactions { emoji }`
+toggles, `DELETE /v1/messages/:id/reactions/:emoji` removes; both return
+`{ reactions }`. Socket: C→S `reaction:toggle` with an ack, S→C
+`reaction:updated` to the conversation room. The service refuses non-members
+(403), tombstones (400) and blocked direct chats (403). A tombstone has no
+reactions. Web: a `React` action opens the palette; chips under the bubble show
+counts, toggle on click, and name who reacted on hover, focus or long-press. The
+store updates optimistically, applies `reaction:updated`, reverts and shows a
+short error under the bubble when the server refuses. Server tests cover
+toggle on/off, invalid emoji, two-user counts, fetched page, outsider, tombstone,
+block and socket broadcast; web tests cover chips, names, palette, optimistic
+add/remove, error revert and push. `npm run verify` passed all checks.

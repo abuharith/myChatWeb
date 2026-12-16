@@ -1,5 +1,6 @@
 import type { Namespace } from 'socket.io';
 import {
+  reactionToggleSchema,
   receiptSchema,
   sendMessageSchema,
   typingSchema,
@@ -14,6 +15,7 @@ import { emitTyping, rooms } from '../lib/realtime';
 import { prisma } from '../lib/prisma';
 import * as conversationService from '../services/conversation.service';
 import * as messageService from '../services/message.service';
+import * as reactionService from '../services/reaction.service';
 import { authenticateSocket } from './auth';
 
 type ChatServer = Namespace<
@@ -25,6 +27,7 @@ type ChatServer = Namespace<
 
 const sendLimiter = new SlidingWindowLimiter(30, 60_000);
 const reactionTypingLimiter = new SlidingWindowLimiter(20, 10_000);
+const reactionLimiter = new SlidingWindowLimiter(60, 10_000);
 
 function fail(socket: { data: SocketData }, error: unknown) {
   if (error instanceof AppError) {
@@ -75,6 +78,31 @@ export function attachChat(io: ChatServer): void {
       } catch (error) {
         fail(socket, error);
         ack({ ok: false, error: error instanceof Error ? error.message : 'Message failed' });
+      }
+    });
+
+    socket.on('reaction:toggle', async (input, ack) => {
+      try {
+        if (!reactionLimiter.take(userId)) {
+          ack({ ok: false, error: 'You are reacting too quickly' });
+          return;
+        }
+
+        const parsed = reactionToggleSchema.safeParse(input);
+        if (!parsed.success) {
+          ack({ ok: false, error: 'Invalid reaction' });
+          return;
+        }
+
+        const result = await reactionService.toggle(
+          userId,
+          parsed.data.messageId,
+          parsed.data.emoji,
+        );
+        ack({ ok: true, reactions: result.reactions });
+      } catch (error) {
+        fail(socket, error);
+        ack({ ok: false, error: error instanceof Error ? error.message : 'Reaction failed' });
       }
     });
 

@@ -204,6 +204,12 @@ export function buildRouter(): Router {
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.get('/messages/search', authGuard, searchLimiter, asyncHandler(messagesController.search));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
+  router.post('/messages/:id/reactions', authGuard, asyncHandler(messagesController.addReaction));
+  router.delete(
+    '/messages/:id/reactions/:emoji',
+    authGuard,
+    asyncHandler(messagesController.removeReaction),
+  );
   router.post('/conversations/:id/read', authGuard, asyncHandler(conversationController.markRead));
 
   // Only creating a call is rate-limited; polling history is not.

@@ -14,6 +14,7 @@ import type {
   PresenceClientEvents,
   PresenceServerEvents,
   PresenceUpdate,
+  ReactionUpdatedUpdate,
   ReceiptUpdate,
   SignalingClientEvents,
   SignalingServerEvents,
@@ -186,6 +187,10 @@ export function emitMessageDeleted(conversationId: string, update: MessageDelete
 /** A per-user hide only reaches that account's own tabs. */
 export function emitMessageDeletedToUser(userId: string, update: MessageDeletedUpdate) {
   chatServer?.to(rooms.user(userId)).emit('message:deleted', update);
+}
+
+export function emitReactionUpdated(conversationId: string, update: ReactionUpdatedUpdate) {
+  chatServer?.to(rooms.conversation(conversationId)).emit('reaction:updated', update);
 }
 
 export function emitReceipts(update: ReceiptUpdate) {

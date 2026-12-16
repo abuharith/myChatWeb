@@ -310,8 +310,15 @@ export function DesignSystem() {
                 author="Ashka"
                 time="21:05"
                 reactions={[
-                  { emoji: '🜂', count: 2 },
-                  { emoji: '✦', count: 1 },
+                  {
+                    emoji: '🔥',
+                    count: 2,
+                    users: [
+                      { id: 'ashka', displayName: 'Ashka' },
+                      { id: 'rune', displayName: 'Rune' },
+                    ],
+                  },
+                  { emoji: '🎉', count: 1, users: [{ id: 'rune', displayName: 'Rune' }] },
                 ]}
               >
                 Good. The monolith answers when all six are socketed.

@@ -89,6 +89,18 @@ export const deleteMessageSchema = z.object({
 
 export type DeleteMessageInput = z.infer<typeof deleteMessageSchema>;
 
+/** The fixed reaction palette; the server rejects any other emoji. */
+export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🙏'] as const;
+
+export const reactionEmojiSchema = z.enum(REACTION_EMOJIS);
+
+export const reactionToggleSchema = z.object({
+  messageId: z.string().min(1),
+  emoji: reactionEmojiSchema,
+});
+
+export type ReactionToggleInput = z.infer<typeof reactionToggleSchema>;
+
 export const receiptSchema = z.object({
   conversationId: z.string().min(1),
   messageIds: z.array(z.string().min(1)).min(1).max(100),
