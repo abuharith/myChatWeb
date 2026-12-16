@@ -1140,3 +1140,16 @@ Admin gem only when the signed-in user has role `ADMIN` (`role` added to the
 auth user DTO). Server tests cover 403/401, queue preview, warn/dismiss/ban
 side effects, lookup and stats; web tests cover queue render and action, empty
 state, error state and lookup. `npm run verify` passed all checks.
+
+**Reply (6f.1).** The `feat/reply` branch uses the existing `replyToId` column.
+`MessageDTO` now carries `replyTo`: a quoted preview with the original's id,
+sequence, author, type, body and a `deleted` flag. A deleted original keeps its
+author and shows `deleted: true`; a deleted reply drops its preview. The server
+still refuses a target from another conversation with 404. In the web client a
+muted `Reply` action sits next to delete, the composer shows a reply bar with
+cancel, and the quote in a bubble is a button that jumps to the original through
+the existing focus path (loading its page if it fell out of the window). The
+reply target travels with offline queue items and retries. Server tests cover
+stored preview, fetched page, cross-conversation refusal, deleted original and
+deleted reply; web tests cover quote jump, reply bar cancel and send payload.
+`npm run verify` passed all checks.

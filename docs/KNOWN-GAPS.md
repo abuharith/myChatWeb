@@ -2,6 +2,14 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Replies (6f.1)
+
+- A quote shows text or the word `Call`/`Attachment` for media, with no
+  thumbnail of the original.
+- The reply bar names the sender by display name only; a reply to your own
+  message still shows the name, not "You".
+- Editing, reactions, forward, pins and group admin from 6f are not built yet.
+
 ## Admin moderation (6e)
 
 - Warn writes a `SYSTEM` notification row, but the client notification feed

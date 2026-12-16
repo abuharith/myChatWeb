@@ -40,6 +40,8 @@ function message(overrides: Partial<MessageDTO> = {}): MessageDTO {
       lastSeenAt: null,
     },
     replyToId: null,
+
+    replyTo: null,
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
     deletedForEveryone: false,

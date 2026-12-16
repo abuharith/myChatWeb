@@ -29,6 +29,17 @@ export type UserSummaryRow = Prisma.UserGetPayload<{ select: typeof userSummaryS
 
 export const messageInclude = {
   sender: { select: userSummarySelect },
+  replyTo: {
+    select: {
+      id: true,
+      seq: true,
+      senderId: true,
+      type: true,
+      body: true,
+      deletedForEveryone: true,
+      sender: { select: { displayName: true } },
+    },
+  },
   receipts: { select: { userId: true, state: true } },
   attachments: true,
   call: { select: { id: true, kind: true, status: true, endReason: true, durationSeconds: true } },
@@ -148,6 +159,18 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
     encrypted: row.encrypted,
     sender: row.sender ? toUserSummary(row.sender) : null,
     replyToId: row.replyToId,
+    replyTo:
+      deleted || !row.replyTo
+        ? null
+        : {
+            id: row.replyTo.id,
+            seq: row.replyTo.seq.toString(),
+            senderId: row.replyTo.senderId,
+            senderName: row.replyTo.sender?.displayName ?? null,
+            type: row.replyTo.type,
+            body: row.replyTo.deletedForEveryone ? null : row.replyTo.body,
+            deleted: row.replyTo.deletedForEveryone,
+          },
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,
