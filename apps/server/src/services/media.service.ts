@@ -95,6 +95,14 @@ const EXTENSIONS: Record<string, string> = {
   'application/zip': 'zip',
 };
 
+/**
+ * Browsers report codec parameters (`audio/webm;codecs=opus`); the stored type
+ * and the allow-list hold only the base type.
+ */
+function baseMimeType(mimeType: string): string {
+  return (mimeType.split(';')[0] ?? '').trim().toLowerCase();
+}
+
 /** The per-kind size cap is enforced by `presignUploadSchema`; only MIME fit remains here. */
 function assertMimeAllowed(kind: AttachmentKind, mimeType: string): void {
   const allowedMimes =
@@ -327,10 +335,11 @@ async function processAudio(
 
 export async function presignUpload(userId: string, raw: unknown): Promise<PresignedUploadDTO> {
   const input = presignUploadSchema.parse(raw);
-  assertMimeAllowed(input.kind, input.mimeType);
+  const mimeType = baseMimeType(input.mimeType);
+  assertMimeAllowed(input.kind, mimeType);
 
   const id = randomUUID();
-  const extension = EXTENSIONS[input.mimeType] ?? 'bin';
+  const extension = EXTENSIONS[mimeType] ?? 'bin';
   const storageKey = `uploads/${userId}/${id}.${extension}`;
 
   await prisma.upload.create({
@@ -340,7 +349,7 @@ export async function presignUpload(userId: string, raw: unknown): Promise<Presi
       kind: input.kind,
       storageKey,
       bucket: mediaBucket,
-      mimeType: input.mimeType,
+      mimeType,
       sizeBytes: BigInt(input.sizeBytes),
       status: 'PENDING',
       scanStatus: 'PENDING',
@@ -348,13 +357,13 @@ export async function presignUpload(userId: string, raw: unknown): Promise<Presi
     },
   });
 
-  const url = await presignPut(storageKey, input.mimeType);
+  const url = await presignPut(storageKey, mimeType);
   return {
     uploadId: id,
     key: storageKey,
     url,
     expiresIn: env.UPLOAD_URL_TTL_SECONDS,
-    headers: { 'content-type': input.mimeType },
+    headers: { 'content-type': mimeType },
   };
 }
 

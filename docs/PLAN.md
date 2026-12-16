@@ -1153,3 +1153,12 @@ reply target travels with offline queue items and retries. Server tests cover
 stored preview, fetched page, cross-conversation refusal, deleted original and
 deleted reply; web tests cover quote jump, reply bar cancel and send payload.
 `npm run verify` passed all checks.
+
+**Step 0 run-through.** Walked the app in a local browser (two seeded accounts
+in two Chromium profiles, embedded PostgreSQL and S3). One break: a Chrome
+voice note upload was refused with "Unsupported voice type:
+audio/webm;codecs=opus" because the server compared the full MIME string.
+Fixed on `fix/voice-note-mime`: uploads now validate and store the base type,
+with `media-mime.test.ts`. 1:1 media, screen share and PiP could not connect
+in this VM (Chromium gathered no ICE candidates); group calls need LiveKit.
+Results and leftovers are in `docs/KNOWN-GAPS.md` under "Run-through".
