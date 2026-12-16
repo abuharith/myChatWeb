@@ -99,6 +99,17 @@ export interface OpenViewOnceDTO {
   expiresAt: string;
 }
 
+/** Quoted preview of the message a reply answers, carried with the reply. */
+export interface ReplyPreviewDTO {
+  id: string;
+  seq: string;
+  senderId: string | null;
+  senderName: string | null;
+  type: MessageType;
+  body: string | null;
+  deleted: boolean;
+}
+
 export interface MessageDTO {
   id: string;
   clientId: string;
@@ -109,6 +120,8 @@ export interface MessageDTO {
   encrypted: boolean;
   sender: UserSummaryDTO | null;
   replyToId: string | null;
+  /** Quoted original; null when this message is not a reply or it was tombstoned. */
+  replyTo: ReplyPreviewDTO | null;
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;

@@ -9,7 +9,13 @@ export interface BubbleProps {
   author?: string;
   time?: string;
   status?: DeliveryState;
-  replyTo?: { author: string; body: string };
+  replyTo?: {
+    author: string;
+    body: string;
+    deleted?: boolean;
+    /** When set, the quote is a button that jumps to the original message. */
+    onClick?: () => void;
+  };
   reactions?: Array<{ emoji: string; count: number }>;
   className?: string;
 }
@@ -108,10 +114,34 @@ export function Bubble({
         >
           {replyTo ? (
             <div className="mb-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/20 py-1 pl-2.5">
-              <p className="text-[0.7rem] font-medium text-[color:var(--titan-gold-300)]">
-                {replyTo.author}
-              </p>
-              <p className="line-clamp-2 text-xs text-bone/60">{replyTo.body}</p>
+              {replyTo.onClick ? (
+                <button
+                  type="button"
+                  onClick={replyTo.onClick}
+                  title="Jump to the original message"
+                  aria-label={`Replied to ${replyTo.author}: jump to the original message`}
+                  className="block w-full text-left transition-colors hover:brightness-125"
+                >
+                  <span className="block text-[0.7rem] font-medium text-[color:var(--titan-gold-300)]">
+                    {replyTo.author}
+                  </span>
+                  <span
+                    className={cn(
+                      'line-clamp-2 text-xs text-bone/60',
+                      replyTo.deleted && 'italic text-bone/45',
+                    )}
+                  >
+                    {replyTo.body}
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <p className="text-[0.7rem] font-medium text-[color:var(--titan-gold-300)]">
+                    {replyTo.author}
+                  </p>
+                  <p className="line-clamp-2 text-xs text-bone/60">{replyTo.body}</p>
+                </>
+              )}
             </div>
           ) : null}
 

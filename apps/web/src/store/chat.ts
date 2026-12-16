@@ -28,6 +28,7 @@ interface QueueItem {
   conversationId: string;
   clientId: string;
   body: string;
+  replyToId?: string;
   queuedAt: number;
 }
 
@@ -57,6 +58,8 @@ interface ChatState {
    * flash, because the reader did not ask for that message.
    */
   focus: { conversationId: string; messageId: string; silent?: boolean } | null;
+  /** The message the composer will answer next; null when not replying. */
+  replyTarget: { conversationId: string; messageId: string } | null;
 
   startSession: (userId: string, token: string) => void;
   reset: () => void;
@@ -81,10 +84,12 @@ interface ChatState {
   /** Forgets a thread the reader left at its newest row, so it reopens there. */
   clearPosition: (conversationId: string) => void;
   clearFocus: () => void;
+  setReplyTarget: (conversationId: string, messageId: string) => void;
+  clearReplyTarget: () => void;
   send: (
     body: string,
     attachments?: AttachmentDTO[],
-    options?: { viewOnce?: boolean },
+    options?: { viewOnce?: boolean; replyToId?: string },
   ) => Promise<void>;
   retry: (clientId: string) => void;
   deleteMessage: (messageId: string, scope: 'me' | 'everyone') => Promise<void>;
@@ -293,6 +298,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   newerErrors: {},
   queue: [],
   focus: null,
+  replyTarget: null,
 
   startSession: (userId, token) => {
     disconnectRealtime();
@@ -315,6 +321,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       newerErrors: {},
       error: null,
       focus: null,
+      replyTarget: null,
       loadingMessages: false,
       loadingConversations: false,
     });
@@ -387,6 +394,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sendErrors: {},
       newerErrors: {},
       focus: null,
+      replyTarget: null,
       loadingMessages: false,
       loadingConversations: false,
     });
@@ -424,12 +432,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  closeActive: () => set({ activeId: null, focus: null }),
+  closeActive: () => set({ activeId: null, focus: null, replyTarget: null }),
 
   select: (conversationId) => {
     focusRequest += 1;
     getChatSocket()?.emit('conversation:join', { conversationId });
-    set({ activeId: conversationId, focus: null });
+    set({ activeId: conversationId, focus: null, replyTarget: null });
     if (!get().loaded[conversationId]) void get().openThread(conversationId);
     else get().markRead(conversationId);
   },
@@ -630,6 +638,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   clearFocus: () => set({ focus: null }),
 
+  setReplyTarget: (conversationId, messageId) =>
+    set({ replyTarget: { conversationId, messageId } }),
+
+  clearReplyTarget: () => {
+    if (get().replyTarget) set({ replyTarget: null });
+  },
+
   openThread: async (conversationId) => {
     const saved = positions[conversationId];
     if (!saved) {
@@ -674,6 +689,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const viewOnce = Boolean(options.viewOnce && attachments.length === 1);
     const clientId = crypto.randomUUID();
     const kind = attachments[0]?.kind;
+    const target = options.replyToId
+      ? (get().messages[activeId] ?? []).find((message) => message.id === options.replyToId)
+      : undefined;
     const optimistic: MessageDTO = {
       id: `temp-${clientId}`,
       clientId,
@@ -697,7 +715,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
         presence: 'ONLINE',
         lastSeenAt: null,
       },
-      replyToId: null,
+      replyToId: options.replyToId ?? null,
+      replyTo: target
+        ? {
+            id: target.id,
+            seq: target.seq,
+            senderId: target.sender?.id ?? null,
+            senderName: target.sender?.displayName ?? null,
+            type: target.type,
+            body: target.deletedForEveryone ? null : target.body,
+            deleted: target.deletedForEveryone,
+          }
+        : null,
       createdAt: new Date().toISOString(),
       editedAt: null,
       deletedForEveryone: false,
@@ -724,6 +753,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       encrypted: false,
       attachmentIds: attachments.map((attachment) => attachment.id),
       viewOnce,
+      ...(options.replyToId ? { replyToId: options.replyToId } : {}),
     };
 
     const socket = getChatSocket();
@@ -740,7 +770,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set((state) => {
         const nextQueue = [
           ...state.queue,
-          { conversationId: activeId, clientId, body: trimmed, queuedAt: Date.now() },
+          {
+            conversationId: activeId,
+            clientId,
+            body: trimmed,
+            ...(options.replyToId ? { replyToId: options.replyToId } : {}),
+            queuedAt: Date.now(),
+          },
         ];
         persistQueue(userId, nextQueue);
         return { queue: nextQueue };
@@ -776,6 +812,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         encrypted: false,
         attachmentIds: optimistic.attachments.map((attachment) => attachment.id),
         viewOnce: optimistic.viewOnce,
+        ...(optimistic.replyToId ? { replyToId: optimistic.replyToId } : {}),
       },
       (ack: SendAck) => settleAck(set, clientId, ack),
     );
@@ -1091,6 +1128,7 @@ async function flushQueue(set: Setter, get: Getter): Promise<void> {
         encrypted: false,
         attachmentIds: [],
         viewOnce: false,
+        ...(item.replyToId ? { replyToId: item.replyToId } : {}),
       },
       (ack: SendAck) => settleAck(set, item.clientId, ack),
     );

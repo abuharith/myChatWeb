@@ -32,6 +32,8 @@ function message(id: string, conversationId = 'c1'): MessageDTO {
       lastSeenAt: null,
     },
     replyToId: null,
+
+    replyTo: null,
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
     deletedForEveryone: false,

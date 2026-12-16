@@ -3,6 +3,7 @@ import type { AttachmentDTO, ConversationDTO, MessageDTO, TypingUpdate } from '@
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDay, formatTime } from '../../lib/format';
+import { replyAuthorName, replyBodyPreview } from '../../lib/reply';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 import { Bubble, type DeliveryState } from '../ui/Bubble';
@@ -99,6 +100,13 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const removeMessage = useChatStore((state) => state.deleteMessage);
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
+  const focusMessage = useChatStore((state) => state.focusMessage);
+  const replyTargetId = useChatStore((state) =>
+    state.replyTarget?.conversationId === conversation.id
+      ? state.replyTarget.messageId
+      : null,
+  );
+  const setReplyTarget = useChatStore((state) => state.setReplyTarget);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   /**
@@ -552,6 +560,21 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   }
                   time={formatTime(message.createdAt)}
                   status={deliveryOf(message)}
+                  replyTo={
+                    message.replyTo
+                      ? {
+                          author: replyAuthorName(message.replyTo),
+                          body: replyBodyPreview(message.replyTo),
+                          deleted: message.replyTo.deleted,
+                          onClick: () =>
+                            void focusMessage(
+                              conversation.id,
+                              message.replyTo!.id,
+                              message.replyTo!.seq,
+                            ),
+                        }
+                      : undefined
+                  }
                 >
                   {message.deletedForEveryone ? (
                     <span className="italic text-bone/45">This message was deleted</span>
@@ -604,6 +627,17 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       mine ? 'justify-end' : 'justify-start',
                     )}
                   >
+                    <button
+                      type="button"
+                      aria-pressed={replyTargetId === message.id}
+                      onClick={() => setReplyTarget(conversation.id, message.id)}
+                      className={cn(
+                        'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                        replyTargetId === message.id ? 'text-[color:var(--titan-gold-300)]' : 'text-bone/40',
+                      )}
+                    >
+                      Reply
+                    </button>
                     <button
                       type="button"
                       onClick={() => void removeMessage(message.id, 'me')}

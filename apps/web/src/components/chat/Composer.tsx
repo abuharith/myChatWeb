@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AttachmentDTO, ConversationDTO, UserSummaryDTO } from '@voidlink/shared';
 import { formatBytes } from '../../lib/format';
+import { replyBodyPreview } from '../../lib/reply';
 import { cn } from '../../lib/cn';
 import { uploadMedia } from '../../lib/media';
 import { matchMentionPeople, mentionQueryAt, type MentionQuery } from '../../lib/mentions';
@@ -33,6 +34,14 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const send = useChatStore((state) => state.send);
   const online = useChatStore((state) => state.online);
   const me = useAuthStore((state) => state.user);
+  const replyTarget = useChatStore((state) => state.replyTarget);
+  const clearReplyTarget = useChatStore((state) => state.clearReplyTarget);
+  const threadMessages = useChatStore((state) => state.messages[conversation.id]);
+  const replyTargetId =
+    replyTarget?.conversationId === conversation.id ? replyTarget.messageId : null;
+  const replyTargetMessage = replyTargetId
+    ? threadMessages?.find((message) => message.id === replyTargetId)
+    : undefined;
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -92,6 +101,11 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
   }, [value]);
 
+  // Choosing Reply on a message moves the caret to the composer at once.
+  useEffect(() => {
+    if (replyTargetId) textareaRef.current?.focus();
+  }, [replyTargetId]);
+
   const addFiles = async (files: FileList | File[]) => {
     const room = 10 - staged.length;
     const list = Array.from(files).slice(0, Math.max(0, room));
@@ -132,13 +146,18 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     if ((!body && staged.length === 0) || recorder.recording || sendingVoice) return;
     const attachments = staged;
     const once = viewOnce && attachments.length === 1;
+    const replyToId = replyTargetId ?? undefined;
     setValue('');
     setStaged([]);
     setViewOnce(false);
     setError(null);
     setMention(null);
+    clearReplyTarget();
     getChatSocket()?.emit('typing:stop', { conversationId: conversation.id });
-    await send(body, attachments, { viewOnce: once });
+    await send(body, attachments, {
+      viewOnce: once,
+      ...(replyToId ? { replyToId } : {}),
+    });
     textareaRef.current?.focus();
   };
 
@@ -158,7 +177,12 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
           onProgress: (percent) => setUploading({ name: 'Voice note', percent }),
         },
       );
-      await send('', [attachment]);
+      await send(
+        '',
+        [attachment],
+        replyTargetId ? { replyToId: replyTargetId } : {},
+      );
+      clearReplyTarget();
     } catch (voiceError) {
       setError(
         voiceError instanceof Error ? voiceError.message : 'Voice note failed to upload',
@@ -296,6 +320,38 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         <p className="mb-2 font-mono text-[0.6rem] text-[color:var(--ember)]">
           {error ?? recorder.error}
         </p>
+      ) : null}
+
+      {replyTargetId ? (
+        <div
+          data-testid="reply-bar"
+          className="mb-2 flex items-center gap-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/30 py-1 pl-2.5 pr-1.5"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.65rem] font-medium text-[color:var(--titan-gold-300)]">
+              Replying to{' '}
+              {replyTargetMessage?.sender?.displayName ?? 'a message'}
+            </p>
+            <p className="truncate text-xs text-bone/55">
+              {replyTargetMessage
+                ? replyBodyPreview({
+                    body: replyTargetMessage.body,
+                    type: replyTargetMessage.type,
+                    deleted: replyTargetMessage.deletedForEveryone,
+                  })
+                : 'Original message not loaded'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={clearReplyTarget}
+            aria-label="Cancel reply"
+            title="Cancel reply"
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/40 hover:text-[color:var(--ember)]"
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       {recorder.recording ? (
