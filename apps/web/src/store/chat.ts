@@ -56,6 +56,12 @@ interface ChatState {
   reactionErrors: Record<string, string>;
   /** A failed edit, keyed by message id; shown under that bubble. */
   editErrors: Record<string, string>;
+  /** A failed pin or unpin, keyed by message id; shown under that bubble and in the tray. */
+  pinErrors: Record<string, string>;
+  /** A failed pinned-list load, keyed by conversation id; shown in the tray. */
+  pinnedErrors: Record<string, string>;
+  /** Each chat's pinned messages, newest pin first; an entry exists once loaded. */
+  pinned: Record<string, MessageDTO[]>;
   /** A forward page that failed; shown inline with a retry next to the thread. */
   newerErrors: Record<string, string>;
   queue: QueueItem[];
@@ -99,6 +105,10 @@ interface ChatState {
   clearEditTarget: () => void;
   /** Sends the new text over REST; resolves false and records the error on failure. */
   editMessage: (messageId: string, body: string) => Promise<boolean>;
+  /** Loads one chat's pins for the tray; a failure is shown in the tray. */
+  loadPinned: (conversationId: string) => Promise<void>;
+  /** Pins or unpins over REST; resolves false and records the error on failure. */
+  pinMessage: (messageId: string, pinned: boolean) => Promise<boolean>;
   /** Copies a message into other chats over REST; errors are returned, not stored. */
   forwardMessage: (
     messageId: string,
@@ -355,6 +365,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   sendErrors: {},
   reactionErrors: {},
   editErrors: {},
+  pinErrors: {},
+  pinnedErrors: {},
+  pinned: {},
   newerErrors: {},
   queue: [],
   focus: null,
@@ -381,6 +394,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sendErrors: {},
       reactionErrors: {},
       editErrors: {},
+      pinErrors: {},
+      pinnedErrors: {},
+      pinned: {},
       newerErrors: {},
       error: null,
       focus: null,
@@ -459,6 +475,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sendErrors: {},
       reactionErrors: {},
       editErrors: {},
+      pinErrors: {},
+      pinnedErrors: {},
+      pinned: {},
       newerErrors: {},
       focus: null,
       replyTarget: null,
@@ -739,6 +758,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  loadPinned: async (conversationId) => {
+    try {
+      const result = await api.get<{ messages: MessageDTO[] }>(
+        `/v1/conversations/${conversationId}/pinned`,
+      );
+      const messages = Array.isArray(result?.messages) ? result.messages : [];
+      set((state) => ({
+        pinned: { ...state.pinned, [conversationId]: messages },
+        pinnedErrors: withoutKey(state.pinnedErrors, conversationId),
+      }));
+    } catch (error) {
+      set((state) => ({
+        pinnedErrors: {
+          ...state.pinnedErrors,
+          [conversationId]:
+            error instanceof Error ? error.message : 'Could not load pinned messages',
+        },
+      }));
+    }
+  },
+
+  pinMessage: async (messageId, pinned) => {
+    try {
+      const result = await api.post<{ message: MessageDTO }>(`/v1/messages/${messageId}/pin`, {
+        pinned,
+      });
+      get().applyMessageUpdate(result.message);
+      set((state) => ({ pinErrors: withoutKey(state.pinErrors, messageId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        pinErrors: {
+          ...state.pinErrors,
+          [messageId]: error instanceof Error ? error.message : 'Could not pin this message',
+        },
+      }));
+      return false;
+    }
+  },
+
   openThread: async (conversationId) => {
     const saved = positions[conversationId];
     if (!saved) {
@@ -825,6 +884,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       createdAt: new Date().toISOString(),
       editedAt: null,
       forwarded: false,
+      pinned: false,
       deletedForEveryone: false,
       receipts: [],
       status: 'SENT',
@@ -949,8 +1009,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
                   })
                 : message,
             );
+      const pinnedList = state.pinned[update.conversationId];
+      const pinned = pinnedList
+        ? {
+            ...state.pinned,
+            // A tombstone clears its pin; a hidden message leaves the tray too.
+            [update.conversationId]: pinnedList.filter(
+              (message) => message.id !== update.messageId,
+            ),
+          }
+        : state.pinned;
       return {
         messages: { ...state.messages, [update.conversationId]: messages },
+        pinned,
       };
     });
   },
@@ -1090,7 +1161,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // is not loaded would otherwise insert a message into an empty view.
     set((state) => {
       const list = state.messages[message.conversationId];
-      if (!list?.some((item) => item.id === message.id)) return {};
+      const known = list?.some((item) => item.id === message.id) ?? false;
+      const pinnedList = state.pinned[message.conversationId];
+      // The tray follows the same update: a new pin lands on top, an unpin or
+      // tombstone drops the row.
+      let pinned = state.pinned;
+      if (pinnedList) {
+        const keep = message.pinned && !message.deletedForEveryone;
+        const exists = pinnedList.some((item) => item.id === message.id);
+        pinned = {
+          ...state.pinned,
+          [message.conversationId]: keep
+            ? exists
+              ? pinnedList.map((item) => (item.id === message.id ? message : item))
+              : [message, ...pinnedList]
+            : pinnedList.filter((item) => item.id !== message.id),
+        };
+      }
+      if (!list || !known) return pinned === state.pinned ? {} : { pinned };
       return {
         messages: {
           ...state.messages,
@@ -1098,6 +1186,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             item.id === message.id ? message : item,
           ),
         },
+        pinned,
       };
     });
   },

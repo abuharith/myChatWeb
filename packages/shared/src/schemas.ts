@@ -116,6 +116,21 @@ export const messageEditSchema = z.object({
 
 export type MessageEditInput = z.infer<typeof messageEditSchema>;
 
+/** REST body for `POST /v1/messages/:id/pin`: true pins, false unpins. */
+export const pinMessageSchema = z.object({
+  pinned: z.boolean(),
+});
+
+export type PinMessageInput = z.infer<typeof pinMessageSchema>;
+
+/** Socket payload for `message:pin`: the target message and the wanted state. */
+export const messagePinSchema = z.object({
+  messageId: z.string().min(1),
+  pinned: z.boolean(),
+});
+
+export type MessagePinInput = z.infer<typeof messagePinSchema>;
+
 /** `me` hides the message for the caller; `everyone` tombstones it for the chat. */
 export const deleteMessageSchema = z.object({
   scope: z.enum(['me', 'everyone']).default('me'),

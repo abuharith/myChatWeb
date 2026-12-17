@@ -2,6 +2,7 @@ import type { Namespace } from 'socket.io';
 import {
   messageEditSchema,
   messageForwardSchema,
+  messagePinSchema,
   reactionToggleSchema,
   receiptSchema,
   sendMessageSchema,
@@ -32,6 +33,7 @@ const reactionTypingLimiter = new SlidingWindowLimiter(20, 10_000);
 const reactionLimiter = new SlidingWindowLimiter(60, 10_000);
 const editLimiter = new SlidingWindowLimiter(20, 60_000);
 const forwardLimiter = new SlidingWindowLimiter(30, 60_000);
+const pinLimiter = new SlidingWindowLimiter(30, 60_000);
 
 function fail(socket: { data: SocketData }, error: unknown) {
   if (error instanceof AppError) {
@@ -107,6 +109,31 @@ export function attachChat(io: ChatServer): void {
       } catch (error) {
         fail(socket, error);
         ack({ ok: false, error: error instanceof Error ? error.message : 'Forward failed' });
+      }
+    });
+
+    socket.on('message:pin', async (input, ack) => {
+      try {
+        if (!pinLimiter.take(userId)) {
+          ack({ ok: false, error: 'You are pinning too quickly' });
+          return;
+        }
+
+        const parsed = messagePinSchema.safeParse(input);
+        if (!parsed.success) {
+          ack({ ok: false, error: 'Invalid pin' });
+          return;
+        }
+
+        const message = await messageService.pin(
+          userId,
+          parsed.data.messageId,
+          parsed.data.pinned,
+        );
+        ack({ ok: true, message });
+      } catch (error) {
+        fail(socket, error);
+        ack({ ok: false, error: error instanceof Error ? error.message : 'Pin failed' });
       }
     });
 

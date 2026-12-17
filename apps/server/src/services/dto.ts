@@ -218,6 +218,7 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
           },
     reactions: deleted ? [] : groupReactions(row.reactions),
     forwarded: Boolean(row.forwardedFromId) && !deleted,
+    pinned: Boolean(row.pinnedAt) && !deleted,
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,

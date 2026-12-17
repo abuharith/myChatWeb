@@ -16,6 +16,7 @@ import { Bubble, type DeliveryState } from '../ui/Bubble';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
 import { ForwardDialog } from './ForwardDialog';
+import { PinnedTray } from './PinnedTray';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
 import { MessageText } from './MessageText';
@@ -107,6 +108,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const removeMessage = useChatStore((state) => state.deleteMessage);
   const reactionErrors = useChatStore((state) => state.reactionErrors);
   const editErrors = useChatStore((state) => state.editErrors);
+  const pinErrors = useChatStore((state) => state.pinErrors);
+  const pinMessage = useChatStore((state) => state.pinMessage);
   const toggleReaction = useChatStore((state) => state.toggleReaction);
   const editTargetId = useChatStore((state) =>
     state.editTarget?.conversationId === conversation.id
@@ -499,6 +502,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <PinnedTray conversation={conversation} />
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -552,6 +556,12 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
             const mine = message.sender?.id === me?.id;
             const error = sendErrors[message.clientId];
             const reactionError = reactionErrors[message.id];
+            const pinnable =
+              message.type !== 'SYSTEM' &&
+              message.type !== 'CALL' &&
+              message.type !== 'STORY_REPLY' &&
+              !message.encrypted &&
+              !message.viewOnce;
 
             return (
               <div
@@ -584,6 +594,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   time={formatTime(message.createdAt)}
                   edited={Boolean(message.editedAt)}
                   forwarded={message.forwarded}
+                  pinned={message.pinned}
                   status={deliveryOf(message)}
                   replyTo={
                     message.replyTo
@@ -679,6 +690,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   </div>
                 ) : null}
 
+                {pinErrors[message.id] ? (
+                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
+                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                      {pinErrors[message.id]}
+                    </span>
+                  </div>
+                ) : null}
+
                 {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
                   <div
                     className={cn(
@@ -727,17 +746,27 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     >
                       Reply
                     </button>
-                    {message.type !== 'SYSTEM' &&
-                    message.type !== 'CALL' &&
-                    message.type !== 'STORY_REPLY' &&
-                    !message.encrypted &&
-                    !message.viewOnce ? (
+                    {pinnable ? (
                       <button
                         type="button"
                         onClick={() => setForwardFor(message)}
                         className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--titan-gold-300)]"
                       >
                         Forward
+                      </button>
+                    ) : null}
+                    {pinnable ? (
+                      <button
+                        type="button"
+                        onClick={() => void pinMessage(message.id, !message.pinned)}
+                        className={cn(
+                          'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                          message.pinned
+                            ? 'text-[color:var(--gem-amber)]'
+                            : 'text-bone/40',
+                        )}
+                      >
+                        {message.pinned ? 'Unpin' : 'Pin'}
                       </button>
                     ) : null}
                     <button

@@ -2,6 +2,18 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Pin (6f.6)
+
+- Any member can pin or unpin; there is no admin-only or sender-only rule.
+- A pin sends no notification or push to the other people in the chat.
+- There is no limit on pins per person, only 50 per chat; the tray lists at
+  most 50 rows.
+- View-once and encrypted messages cannot be pinned; the pin returns 400.
+- The tray bar and panel are placed above the message list; they were not
+  viewed in a real browser and are covered by jsdom tests only.
+- `message:update` only refreshes messages already loaded in the client window;
+  older messages show the stored pin when their page loads.
+
 ## Forward (6f.5)
 
 - A forward cannot carry a caption; the copied text is the original body.
@@ -68,7 +80,7 @@ profiles, and a new account for the ban check. Not two browser products.
   thumbnail of the original.
 - The reply bar names the sender by display name only; a reply to your own
   message still shows the name, not "You".
-- Editing, reactions, forward, pins and group admin from 6f are not built yet.
+- Group admin from 6f is not built yet.
 
 ## Admin moderation (6e)
 
