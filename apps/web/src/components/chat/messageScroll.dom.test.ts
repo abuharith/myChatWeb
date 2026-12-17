@@ -39,6 +39,7 @@ function message(id: string, seq: string, senderId?: string): MessageDTO {
     reactions: [],
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
+    forwarded: false,
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

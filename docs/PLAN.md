@@ -1163,6 +1163,26 @@ with `media-mime.test.ts`. 1:1 media, screen share and PiP could not connect
 in this VM (Chromium gathered no ICE candidates); group calls need LiveKit.
 Results and leftovers are in `docs/KNOWN-GAPS.md` under "Run-through".
 
+**Forward (6f.5).** The `feat/forward` branch uses the existing
+`Message.forwardedFromId` column; no migration. `MessageDTO` gains
+`forwarded: boolean` (false on tombstones) without sending the source id or
+author. REST: `POST /v1/messages/:id/forward { conversationIds }` (1 to 10
+unique chats) returns `{ messages }`, one copy per target. Socket: C→S
+`message:forward` with an ack `{ ok, messages?, error? }`; S→C reuses
+`message:new` in each target room. Copies keep the body, type and attachments
+(new attachment rows on the same stored file) and drop replies, reactions,
+receipts, edits and pins. Only plain message types can be forwarded; the caller
+must be in the source and every target chat. Tombstone, view-once, encrypted,
+bad type and a bad list give 400; hidden/missing/foreign source gives 404; a
+non-member target, a blocked direct chat or a closed privacy setting gives 403.
+Web: a `Forward` action opens a "Forward to" dialog with checkboxes for the
+other chats; on success it closes and shows a short note; on failure the error
+stays in the dialog with the selection. A forwarded bubble shows "Forwarded".
+Server tests cover direct and group copies, stored link, attachment copies,
+dropped reply and reaction, bad sources, bad list, outsider, non-member, block
+and socket ack/broadcast; web tests cover action visibility, the label, dialog
+selection and cancel, REST submit and error. `npm run verify` passed all checks.
+
 **Edit (6f.4).** The `feat/edit` branch uses the existing `Message.editedAt`
 column and the `MessageEdit` table (`previousBody`, `editorId`); no migration.
 REST: `PATCH /v1/messages/:id { body }` returns `{ message }` (full

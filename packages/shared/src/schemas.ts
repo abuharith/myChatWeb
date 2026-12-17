@@ -82,6 +82,25 @@ export const completeUploadSchema = z.object({
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 
+/** Target chats for a forward: 1 to 10, each chat only once. */
+export const forwardMessageSchema = z.object({
+  conversationIds: z
+    .array(z.string().min(1))
+    .min(1, 'Choose at least one chat')
+    .max(10, 'Choose at most 10 chats')
+    .refine((ids) => new Set(ids).size === ids.length, 'Choose each chat once'),
+});
+
+export type ForwardMessageInput = z.infer<typeof forwardMessageSchema>;
+
+/** Socket payload for `message:forward`: the source message plus the target chats. */
+export const messageForwardSchema = z.object({
+  messageId: z.string().min(1),
+  conversationIds: forwardMessageSchema.shape.conversationIds,
+});
+
+export type MessageForwardInput = z.infer<typeof messageForwardSchema>;
+
 /** The new text of an edited message: trimmed, not blank, within the send limit. */
 export const editMessageSchema = z.object({
   body: z.string().trim().min(1, 'Write the new text').max(LIMITS.messageMax),

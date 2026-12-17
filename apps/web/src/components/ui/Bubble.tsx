@@ -90,6 +90,8 @@ export interface BubbleProps {
   time?: string;
   /** The text was changed after it was sent; shows "(edited)" next to the time. */
   edited?: boolean;
+  /** A copy forwarded from another chat; shows a small label above the content. */
+  forwarded?: boolean;
   status?: DeliveryState;
   replyTo?: {
     author: string;
@@ -156,6 +158,7 @@ export function Bubble({
   author,
   time,
   edited = false,
+  forwarded = false,
   status = 'sent',
   replyTo,
   reactions,
@@ -195,6 +198,12 @@ export function Bubble({
               : 'bubble-fill-received bubble-received-shape',
           )}
         >
+          {forwarded ? (
+            <p className="mb-1 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/45">
+              Forwarded
+            </p>
+          ) : null}
+
           {replyTo ? (
             <div className="mb-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/20 py-1 pl-2.5">
               {replyTo.onClick ? (

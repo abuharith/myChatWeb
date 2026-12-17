@@ -2,6 +2,18 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Forward (6f.5)
+
+- A forward cannot carry a caption; the copied text is the original body.
+- There is no bulk select: messages forward one at a time to up to 10 chats.
+- Attachments are copied as new rows that share the original stored file, so one
+  purge of the source does not remove the forwarded copy.
+- A forward sends no notification or push of its own; the normal `message:new`
+  event and chat badge cover it.
+- The original author and source chat are not shown; the bubble only says
+  "Forwarded".
+- Not tried in a real browser: covered by jsdom tests only.
+
 ## Edit (6f.4)
 
 - An edit sends no notification or push to the other people in the chat.

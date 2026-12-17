@@ -1,6 +1,7 @@
 import type { Namespace } from 'socket.io';
 import {
   messageEditSchema,
+  messageForwardSchema,
   reactionToggleSchema,
   receiptSchema,
   sendMessageSchema,
@@ -30,6 +31,7 @@ const sendLimiter = new SlidingWindowLimiter(30, 60_000);
 const reactionTypingLimiter = new SlidingWindowLimiter(20, 10_000);
 const reactionLimiter = new SlidingWindowLimiter(60, 10_000);
 const editLimiter = new SlidingWindowLimiter(20, 60_000);
+const forwardLimiter = new SlidingWindowLimiter(30, 60_000);
 
 function fail(socket: { data: SocketData }, error: unknown) {
   if (error instanceof AppError) {
@@ -80,6 +82,31 @@ export function attachChat(io: ChatServer): void {
       } catch (error) {
         fail(socket, error);
         ack({ ok: false, error: error instanceof Error ? error.message : 'Message failed' });
+      }
+    });
+
+    socket.on('message:forward', async (input, ack) => {
+      try {
+        if (!forwardLimiter.take(userId)) {
+          ack({ ok: false, error: 'You are forwarding too quickly' });
+          return;
+        }
+
+        const parsed = messageForwardSchema.safeParse(input);
+        if (!parsed.success) {
+          ack({ ok: false, error: 'Invalid forward' });
+          return;
+        }
+
+        const result = await messageService.forward(
+          userId,
+          parsed.data.messageId,
+          parsed.data.conversationIds,
+        );
+        ack({ ok: true, messages: result.messages });
+      } catch (error) {
+        fail(socket, error);
+        ack({ ok: false, error: error instanceof Error ? error.message : 'Forward failed' });
       }
     });
 

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import {
   editMessageSchema,
+  forwardMessageSchema,
   messageSearchQuerySchema,
   reactionEmojiSchema,
   reactionToggleSchema,
@@ -14,6 +15,17 @@ export async function search(req: Request, res: Response) {
   const query = messageSearchQuerySchema.parse(req.query);
   const page = await messageService.search(req.auth.userId, query);
   res.json({ data: page });
+}
+
+export async function forwardMessage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = forwardMessageSchema.parse(req.body ?? {});
+  const result = await messageService.forward(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.conversationIds,
+  );
+  res.json({ data: result });
 }
 
 export async function editMessage(req: Request, res: Response) {

@@ -15,6 +15,7 @@ import { useChatStore } from '../../store/chat';
 import { Bubble, type DeliveryState } from '../ui/Bubble';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
+import { ForwardDialog } from './ForwardDialog';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
 import { MessageText } from './MessageText';
@@ -115,6 +116,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const setEditTarget = useChatStore((state) => state.setEditTarget);
   /** The message whose emoji palette is open; null when none is. */
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  /** The message shown in the "Forward to" dialog; null when it is closed. */
+  const [forwardFor, setForwardFor] = useState<MessageDTO | null>(null);
+  /** The message just forwarded; shows a short note under it. */
+  const [forwardedId, setForwardedId] = useState<string | null>(null);
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
   const focusMessage = useChatStore((state) => state.focusMessage);
@@ -578,6 +583,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   }
                   time={formatTime(message.createdAt)}
                   edited={Boolean(message.editedAt)}
+                  forwarded={message.forwarded}
                   status={deliveryOf(message)}
                   replyTo={
                     message.replyTo
@@ -649,6 +655,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   )}
                 </Bubble>
 
+                {forwardedId === message.id ? (
+                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
+                    <span role="status" className="text-[0.65rem] text-[color:var(--titan-gold-300)]">
+                      Forwarded
+                    </span>
+                  </div>
+                ) : null}
+
                 {reactionError ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
                     <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
@@ -713,6 +727,19 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     >
                       Reply
                     </button>
+                    {message.type !== 'SYSTEM' &&
+                    message.type !== 'CALL' &&
+                    message.type !== 'STORY_REPLY' &&
+                    !message.encrypted &&
+                    !message.viewOnce ? (
+                      <button
+                        type="button"
+                        onClick={() => setForwardFor(message)}
+                        className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--titan-gold-300)]"
+                      >
+                        Forward
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => void removeMessage(message.id, 'me')}
@@ -738,6 +765,25 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       </button>
                     ) : null}
                   </div>
+                ) : null}
+
+                {forwardFor?.id === message.id ? (
+                  <ForwardDialog
+                    conversation={conversation}
+                    message={message}
+                    onClose={() => setForwardFor(null)}
+                    onForwarded={() => {
+                      setForwardFor(null);
+                      setForwardedId(message.id);
+                      window.setTimeout(
+                        () =>
+                          setForwardedId((current) =>
+                            current === message.id ? null : current,
+                          ),
+                        2500,
+                      );
+                    }}
+                  />
                 ) : null}
 
                 {pickerFor === message.id ? (
