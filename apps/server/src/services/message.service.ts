@@ -491,17 +491,24 @@ export async function pin(
       pinnedAt: true,
       hides: { where: { userId }, select: { userId: true } },
       conversation: {
-        select: { participants: { where: { leftAt: null }, select: { userId: true } } },
+        select: {
+          type: true,
+          participants: {
+            where: { leftAt: null },
+            select: { userId: true, role: true },
+          },
+        },
       },
     },
   });
+  const mine = message?.conversation.participants.find((row) => row.userId === userId);
   // A hidden, missing or foreign message looks the same to an outsider.
-  if (
-    !message ||
-    message.hides.length > 0 ||
-    !message.conversation.participants.some((row) => row.userId === userId)
-  ) {
+  if (!message || message.hides.length > 0 || !mine) {
     throw notFound('Message not found');
+  }
+  // Groups keep pinning for their owner and admins; direct chats stay open.
+  if (message.conversation.type === 'GROUP' && mine.role === 'MEMBER') {
+    throw forbidden('Only group admins can pin messages');
   }
 
   if (pinned) {

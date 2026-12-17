@@ -6,6 +6,8 @@ export const LIMITS = {
   passwordMax: 128,
   messageMax: 4000,
   groupTitleMax: 80,
+  groupDescriptionMax: 280,
+  groupMembersMax: 50,
   pageSizeDefault: 30,
   pageSizeMax: 60,
   typingTtlMs: 4000,

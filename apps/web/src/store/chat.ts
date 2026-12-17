@@ -133,6 +133,8 @@ interface ChatState {
   applyTyping: (update: TypingUpdate) => void;
   applyPresence: (update: PresenceUpdate) => void;
   addConversation: (conversation: ConversationDTO) => void;
+  /** Drops a chat after this account left or was removed from it. */
+  applyConversationRemoved: (conversationId: string) => void;
   clearError: () => void;
 }
 
@@ -414,6 +416,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
       onConversation: (conversation) => get().addConversation(conversation),
+      onConversationUpdate: (conversation) => get().addConversation(conversation),
+      onConversationRemoved: (event) => get().applyConversationRemoved(event.conversationId),
       onStory: (story) => useStoriesStore.getState().applyNew(story),
       onStoryExpired: (event) => useStoriesStore.getState().applyExpired(event),
       onPresence: (update) => get().applyPresence(update),
@@ -1353,6 +1357,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
         };
       }
       return { conversations: sortConversations([conversation, ...state.conversations]) };
+    });
+  },
+
+  applyConversationRemoved: (conversationId) => {
+    set((state) => {
+      const messages = withoutKey(state.messages, conversationId);
+      const pinned = withoutKey(state.pinned, conversationId);
+      const loaded = withoutKey(state.loaded, conversationId);
+      const active = state.activeId === conversationId;
+      return {
+        conversations: state.conversations.filter((item) => item.id !== conversationId),
+        messages,
+        pinned,
+        loaded,
+        activeId: active ? null : state.activeId,
+        focus: active ? null : state.focus,
+        replyTarget: active ? null : state.replyTarget,
+        editTarget: active ? null : state.editTarget,
+      };
     });
   },
 

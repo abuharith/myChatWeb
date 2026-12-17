@@ -116,7 +116,7 @@ export async function sweepMediaLifecycle(now: Date = new Date()): Promise<Media
       purgedAt: null,
       OR: [
         { viewOnce: true, openedAt: { not: null, lte: viewOnceCutoff } },
-        { messageId: null, createdAt: { lte: orphanCutoff } },
+        { messageId: null, createdAt: { lte: orphanCutoff }, conversationAvatar: null },
         {
           message: {
             OR: [{ deletedForEveryone: true }, { deletedAt: { not: null } }],

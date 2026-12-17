@@ -8,3 +8,4 @@ export * from './schemas';
 export * from './settings';
 export * from './stories';
 export * from './events';
+export * from './groups';

@@ -1,17 +1,33 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
+import type { ConversationDTO } from '@voidlink/shared';
 import { BackgroundScene } from './components/effects/BackgroundScene';
 import { AppShell } from './components/layout/AppShell';
 import { LoadingVeil } from './components/layout/LoadingVeil';
 import { AuthScreen } from './screens/AuthScreen';
+import { JoinGroupScreen } from './screens/JoinGroupScreen';
 import { useAuthStore } from './store/auth';
+import { useChatStore } from './store/chat';
 import { useUiStore } from './store/ui';
+
+function joinCodeFromPath(pathname: string): string | null {
+  const match = /^\/join\/([^/]+)\/?$/.exec(pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
 
 export default function App() {
   const status = useAuthStore((state) => state.status);
   const bootstrap = useAuthStore((state) => state.bootstrap);
   const lowPower = useUiStore((state) => state.lowPower);
   const forceReducedMotion = useUiStore((state) => state.forceReducedMotion);
+  const [joinCode, setJoinCode] = useState<string | null>(() =>
+    joinCodeFromPath(window.location.pathname),
+  );
 
   useEffect(() => {
     void bootstrap();
@@ -23,13 +39,30 @@ export default function App() {
     root.classList.toggle('reduce-motion', forceReducedMotion);
   }, [lowPower, forceReducedMotion]);
 
+  function leaveJoinScreen(conversation?: ConversationDTO) {
+    window.history.replaceState(null, '', '/');
+    if (conversation) {
+      const store = useChatStore.getState();
+      store.addConversation(conversation);
+      store.select(conversation.id);
+    }
+    setJoinCode(null);
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <BackgroundScene />
 
       {status === 'booting' ? <LoadingVeil /> : null}
       {status === 'anonymous' ? <AuthScreen /> : null}
-      {status === 'authenticated' ? <AppShell /> : null}
+      {status === 'authenticated' && joinCode ? (
+        <JoinGroupScreen
+          code={joinCode}
+          onJoined={(conversation) => leaveJoinScreen(conversation)}
+          onCancel={() => leaveJoinScreen()}
+        />
+      ) : null}
+      {status === 'authenticated' && !joinCode ? <AppShell /> : null}
     </MotionConfig>
   );
 }

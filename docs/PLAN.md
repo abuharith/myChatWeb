@@ -1201,6 +1201,22 @@ tombstone, media, encrypted, blank body, block and socket ack/broadcast; web
 tests cover the action visibility, editor and cancel, submit with `(edited)`
 and the error case. `npm run verify` passed all checks.
 
+**Group admin (6f.7).** The `feat/group-admin` branch reuses the existing
+`ParticipantRole`, `Participant.mutedUntil`, `Conversation.description` and
+`ConversationInvite` columns; one additive migration adds
+`Conversation.avatarAttachmentId` (the sweep keeps the image). REST: `PATCH
+/v1/conversations/:id` (title, description, avatar attachment), members
+add/remove/role, invite create/list/revoke, `GET /v1/invites/:code` preview,
+`POST /v1/invites/:code/join`, `POST /v1/conversations/:id/leave`, `PATCH
+/v1/conversations/:id/mute`. Owner and admins manage members and info; only
+the owner changes roles; groups pin for owner/admin only. Blocked pairs are
+refused; owner leave passes ownership to the longest-standing admin, else the
+longest-standing member; the last member closes the group. Each change posts a
+`SYSTEM` message (no receipts, no unread badge). Sockets add
+`conversation:update` and `conversation:removed`. Web: `GroupAdminPanel` in the
+info panel and a `/join/:code` confirm screen. Server `group.test.ts` (7),
+web `groupAdmin.dom.test.ts` (7). `npm run verify` passed all checks.
+
 **Pin (6f.6).** The `feat/pin` branch uses the existing `Message.pinnedAt`,
 `pinnedById` columns and the `(conversationId, pinnedAt DESC)` index; no
 migration. `MessageDTO` gains `pinned: boolean` (false on tombstones). REST:
