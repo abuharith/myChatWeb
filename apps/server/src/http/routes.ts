@@ -203,6 +203,7 @@ export function buildRouter(): Router {
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.get('/messages/search', authGuard, searchLimiter, asyncHandler(messagesController.search));
+  router.patch('/messages/:id', authGuard, asyncHandler(messagesController.editMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/messages/:id/reactions', authGuard, asyncHandler(messagesController.addReaction));
   router.delete(

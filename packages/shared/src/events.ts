@@ -195,6 +195,12 @@ export interface ReactionToggleAck {
   error?: string;
 }
 
+export interface MessageEditAck {
+  ok: boolean;
+  message?: MessageDTO;
+  error?: string;
+}
+
 export interface TypingUpdate {
   conversationId: string;
   userId: string;
@@ -252,6 +258,11 @@ export interface ChatClientEvents {
   'message:send': (input: SendMessageInput, ack: (result: SendAck) => void) => void;
   'message:delivered': (input: { conversationId: string; messageIds: string[] }) => void;
   'message:read': (input: { conversationId: string; messageIds?: string[] }) => void;
+  /** Rewrites the text of the caller's own message; the room gets `message:update`. */
+  'message:edit': (
+    input: { messageId: string; body: string },
+    ack: (result: MessageEditAck) => void,
+  ) => void;
   /** Adds the emoji when absent for this user, removes it when present. */
   'reaction:toggle': (
     input: { messageId: string; emoji: string },

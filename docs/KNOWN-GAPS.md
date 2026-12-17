@@ -2,6 +2,18 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Edit (6f.4)
+
+- An edit sends no notification or push to the other people in the chat.
+- There is no edit history view; old bodies are stored in `message_edits` only.
+- Encrypted (E2EE) messages cannot be edited; the edit returns 400.
+- Only plain `TEXT` messages can be edited; photo, video, voice and file
+  captions cannot.
+- `message:update` only refreshes messages already loaded in the client window;
+  older messages show the stored edited text and mark when their page loads.
+- The editor is a normal composer with a bar; there is no in-place bubble edit.
+- Not tried in a real browser: covered by jsdom tests only.
+
 ## Reactions (6f.3)
 
 - No notification or push when someone reacts to your message.

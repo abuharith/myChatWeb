@@ -54,6 +54,8 @@ interface ChatState {
   sendErrors: Record<string, string>;
   /** A failed reaction toggle, keyed by message id; shown under that bubble. */
   reactionErrors: Record<string, string>;
+  /** A failed edit, keyed by message id; shown under that bubble. */
+  editErrors: Record<string, string>;
   /** A forward page that failed; shown inline with a retry next to the thread. */
   newerErrors: Record<string, string>;
   queue: QueueItem[];
@@ -65,6 +67,8 @@ interface ChatState {
   focus: { conversationId: string; messageId: string; silent?: boolean } | null;
   /** The message the composer will answer next; null when not replying. */
   replyTarget: { conversationId: string; messageId: string } | null;
+  /** The message the composer is editing; null when not editing. */
+  editTarget: { conversationId: string; messageId: string } | null;
 
   startSession: (userId: string, token: string) => void;
   reset: () => void;
@@ -91,6 +95,10 @@ interface ChatState {
   clearFocus: () => void;
   setReplyTarget: (conversationId: string, messageId: string) => void;
   clearReplyTarget: () => void;
+  setEditTarget: (conversationId: string, messageId: string) => void;
+  clearEditTarget: () => void;
+  /** Sends the new text over REST; resolves false and records the error on failure. */
+  editMessage: (messageId: string, body: string) => Promise<boolean>;
   send: (
     body: string,
     attachments?: AttachmentDTO[],
@@ -341,10 +349,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   error: null,
   sendErrors: {},
   reactionErrors: {},
+  editErrors: {},
   newerErrors: {},
   queue: [],
   focus: null,
   replyTarget: null,
+  editTarget: null,
 
   startSession: (userId, token) => {
     disconnectRealtime();
@@ -365,10 +375,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       typing: {},
       sendErrors: {},
       reactionErrors: {},
+      editErrors: {},
       newerErrors: {},
       error: null,
       focus: null,
       replyTarget: null,
+      editTarget: null,
       loadingMessages: false,
       loadingConversations: false,
     });
@@ -441,9 +453,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       queue: [],
       sendErrors: {},
       reactionErrors: {},
+      editErrors: {},
       newerErrors: {},
       focus: null,
       replyTarget: null,
+      editTarget: null,
       loadingMessages: false,
       loadingConversations: false,
     });
@@ -481,12 +495,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  closeActive: () => set({ activeId: null, focus: null, replyTarget: null }),
+  closeActive: () => set({ activeId: null, focus: null, replyTarget: null, editTarget: null }),
 
   select: (conversationId) => {
     focusRequest += 1;
     getChatSocket()?.emit('conversation:join', { conversationId });
-    set({ activeId: conversationId, focus: null, replyTarget: null });
+    set({ activeId: conversationId, focus: null, replyTarget: null, editTarget: null });
     if (!get().loaded[conversationId]) void get().openThread(conversationId);
     else get().markRead(conversationId);
   },
@@ -688,10 +702,36 @@ export const useChatStore = create<ChatState>((set, get) => ({
   clearFocus: () => set({ focus: null }),
 
   setReplyTarget: (conversationId, messageId) =>
-    set({ replyTarget: { conversationId, messageId } }),
+    set({ replyTarget: { conversationId, messageId }, editTarget: null }),
 
   clearReplyTarget: () => {
     if (get().replyTarget) set({ replyTarget: null });
+  },
+
+  setEditTarget: (conversationId, messageId) =>
+    set({ editTarget: { conversationId, messageId }, replyTarget: null }),
+
+  clearEditTarget: () => {
+    if (get().editTarget) set({ editTarget: null });
+  },
+
+  editMessage: async (messageId, body) => {
+    try {
+      const result = await api.patch<{ message: MessageDTO }>(`/v1/messages/${messageId}`, {
+        body,
+      });
+      get().applyMessageUpdate(result.message);
+      set((state) => ({ editErrors: withoutKey(state.editErrors, messageId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        editErrors: {
+          ...state.editErrors,
+          [messageId]: error instanceof Error ? error.message : 'Could not edit this message',
+        },
+      }));
+      return false;
+    }
   },
 
   openThread: async (conversationId) => {

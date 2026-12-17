@@ -82,6 +82,21 @@ export const completeUploadSchema = z.object({
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 
+/** The new text of an edited message: trimmed, not blank, within the send limit. */
+export const editMessageSchema = z.object({
+  body: z.string().trim().min(1, 'Write the new text').max(LIMITS.messageMax),
+});
+
+export type EditMessageInput = z.infer<typeof editMessageSchema>;
+
+/** Socket payload for `message:edit`: the target message plus the new text. */
+export const messageEditSchema = z.object({
+  messageId: z.string().min(1),
+  body: editMessageSchema.shape.body,
+});
+
+export type MessageEditInput = z.infer<typeof messageEditSchema>;
+
 /** `me` hides the message for the caller; `everyone` tombstones it for the chat. */
 export const deleteMessageSchema = z.object({
   scope: z.enum(['me', 'everyone']).default('me'),

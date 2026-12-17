@@ -36,11 +36,19 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const me = useAuthStore((state) => state.user);
   const replyTarget = useChatStore((state) => state.replyTarget);
   const clearReplyTarget = useChatStore((state) => state.clearReplyTarget);
+  const editTarget = useChatStore((state) => state.editTarget);
+  const clearEditTarget = useChatStore((state) => state.clearEditTarget);
+  const editMessage = useChatStore((state) => state.editMessage);
   const threadMessages = useChatStore((state) => state.messages[conversation.id]);
   const replyTargetId =
     replyTarget?.conversationId === conversation.id ? replyTarget.messageId : null;
   const replyTargetMessage = replyTargetId
     ? threadMessages?.find((message) => message.id === replyTargetId)
+    : undefined;
+  const editTargetId =
+    editTarget?.conversationId === conversation.id ? editTarget.messageId : null;
+  const editTargetMessage = editTargetId
+    ? threadMessages?.find((message) => message.id === editTargetId)
     : undefined;
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -106,6 +114,30 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     if (replyTargetId) textareaRef.current?.focus();
   }, [replyTargetId]);
 
+  // Choosing Edit loads the message text into the composer and focuses it.
+  useEffect(() => {
+    if (!editTargetId) return;
+    const target = useChatStore
+      .getState()
+      .messages[conversation.id]?.find((message) => message.id === editTargetId);
+    if (!target) return;
+    setValue(target.body ?? '');
+    setStaged([]);
+    setViewOnce(false);
+    setError(null);
+    setMention(null);
+    setMentionIndex(0);
+    textareaRef.current?.focus();
+  }, [editTargetId, conversation.id]);
+
+  const cancelEdit = () => {
+    clearEditTarget();
+    setValue('');
+    setError(null);
+    setMention(null);
+    setMentionIndex(0);
+  };
+
   const addFiles = async (files: FileList | File[]) => {
     const room = 10 - staged.length;
     const list = Array.from(files).slice(0, Math.max(0, room));
@@ -143,6 +175,18 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   const submit = async () => {
     const body = value.trim();
+    if (editTargetId) {
+      if (!body) return;
+      const saved = await editMessage(editTargetId, body);
+      if (saved) {
+        clearEditTarget();
+        setValue('');
+        setError(null);
+        setMention(null);
+      }
+      textareaRef.current?.focus();
+      return;
+    }
     if ((!body && staged.length === 0) || recorder.recording || sendingVoice) return;
     const attachments = staged;
     const once = viewOnce && attachments.length === 1;
@@ -193,7 +237,9 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     }
   };
 
-  const canSend = Boolean(value.trim()) || staged.length > 0;
+  const canSend = editTargetId
+    ? Boolean(value.trim())
+    : Boolean(value.trim()) || staged.length > 0;
   const canBeViewOnce =
     staged.length === 1 && (staged[0]?.kind === 'IMAGE' || staged[0]?.kind === 'VIDEO');
 
@@ -320,6 +366,31 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         <p className="mb-2 font-mono text-[0.6rem] text-[color:var(--ember)]">
           {error ?? recorder.error}
         </p>
+      ) : null}
+
+      {editTargetId ? (
+        <div
+          data-testid="edit-bar"
+          className="mb-2 flex items-center gap-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/30 py-1 pl-2.5 pr-1.5"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.65rem] font-medium text-[color:var(--titan-gold-300)]">
+              Editing message
+            </p>
+            <p className="truncate text-xs text-bone/55">
+              {editTargetMessage?.body ?? 'Original message not loaded'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={cancelEdit}
+            aria-label="Cancel edit"
+            title="Cancel edit"
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/40 hover:text-[color:var(--ember)]"
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       {replyTargetId ? (
