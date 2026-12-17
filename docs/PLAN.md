@@ -1163,6 +1163,24 @@ with `media-mime.test.ts`. 1:1 media, screen share and PiP could not connect
 in this VM (Chromium gathered no ICE candidates); group calls need LiveKit.
 Results and leftovers are in `docs/KNOWN-GAPS.md` under "Run-through".
 
+**Edit (6f.4).** The `feat/edit` branch uses the existing `Message.editedAt`
+column and the `MessageEdit` table (`previousBody`, `editorId`); no migration.
+REST: `PATCH /v1/messages/:id { body }` returns `{ message }` (full
+`MessageDTO`). Socket: C→S `message:edit` with `{ messageId, body }` and an ack
+`{ ok, message?, error? }`; S→C reuses `message:update` to the conversation room.
+Only the sender can edit, only plain `TEXT` messages that are not deleted and
+not encrypted. Non-owner gets 403; non-member and missing id get 404; tombstone,
+media, encrypted and blank body get 400; blocked direct chats get 403. Each edit
+saves a history row with the old body and sets `editedAt`. Web: an `Edit`
+action on own plain text messages loads the text into the composer with an
+"Editing message" bar and `Cancel`; the bubble shows "(edited)". The store
+sends REST, applies the returned message through `applyMessageUpdate`, and on
+failure shows the error under the bubble and keeps the draft and editor open.
+Server tests cover edit with history and fetched page, other member, outsider,
+tombstone, media, encrypted, blank body, block and socket ack/broadcast; web
+tests cover the action visibility, editor and cancel, submit with `(edited)`
+and the error case. `npm run verify` passed all checks.
+
 **Reactions (6f.3).** The `feat/reactions` branch uses the existing `Reaction`
 table and its `(messageId, userId, emoji)` unique key; no migration. `MessageDTO`
 now carries `reactions`: groups of `{ emoji, count, users: [{ id, displayName }] }`

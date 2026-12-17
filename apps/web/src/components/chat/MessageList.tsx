@@ -105,7 +105,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);
   const reactionErrors = useChatStore((state) => state.reactionErrors);
+  const editErrors = useChatStore((state) => state.editErrors);
   const toggleReaction = useChatStore((state) => state.toggleReaction);
+  const editTargetId = useChatStore((state) =>
+    state.editTarget?.conversationId === conversation.id
+      ? state.editTarget.messageId
+      : null,
+  );
+  const setEditTarget = useChatStore((state) => state.setEditTarget);
   /** The message whose emoji palette is open; null when none is. */
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const focus = useChatStore((state) => state.focus);
@@ -570,6 +577,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       : undefined
                   }
                   time={formatTime(message.createdAt)}
+                  edited={Boolean(message.editedAt)}
                   status={deliveryOf(message)}
                   replyTo={
                     message.replyTo
@@ -649,6 +657,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   </div>
                 ) : null}
 
+                {editErrors[message.id] ? (
+                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
+                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                      {editErrors[message.id]}
+                    </span>
+                  </div>
+                ) : null}
+
                 {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
                   <div
                     className={cn(
@@ -671,6 +687,21 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     >
                       React
                     </button>
+                    {mine && message.type === 'TEXT' && !message.encrypted ? (
+                      <button
+                        type="button"
+                        aria-pressed={editTargetId === message.id}
+                        onClick={() => setEditTarget(conversation.id, message.id)}
+                        className={cn(
+                          'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                          editTargetId === message.id
+                            ? 'text-[color:var(--titan-gold-300)]'
+                            : 'text-bone/40',
+                        )}
+                      >
+                        Edit
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       aria-pressed={replyTargetId === message.id}

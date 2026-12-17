@@ -7,7 +7,12 @@ import type {
   SendMessageInput,
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
-import { emitMessage, emitMessageDeleted, emitMessageDeletedToUser } from '../lib/realtime';
+import {
+  emitMessage,
+  emitMessageDeleted,
+  emitMessageDeletedToUser,
+  emitMessageUpdate,
+} from '../lib/realtime';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { purgeMessageAttachments } from './media-lifecycle.service';
@@ -203,6 +208,85 @@ export async function search(
         ? encodeSearchCursor({ rank: Number(last.rank), seq: BigInt(last.seq) })
         : null,
   };
+}
+
+/**
+ * Rewrites the text of the caller's own TEXT message. The old body is kept in
+ * `MessageEdit`, and `editedAt` marks the bubble as edited. The whole
+ * conversation receives the refreshed `MessageDTO` as `message:update`.
+ */
+export async function edit(
+  userId: string,
+  messageId: string,
+  body: string,
+): Promise<MessageDTO> {
+  const message = await prisma.message.findUnique({
+    where: { id: messageId },
+    select: {
+      id: true,
+      body: true,
+      senderId: true,
+      type: true,
+      encrypted: true,
+      deletedForEveryone: true,
+      deletedAt: true,
+      conversation: {
+        select: {
+          type: true,
+          participants: { where: { leftAt: null }, select: { userId: true } },
+        },
+      },
+    },
+  });
+  if (!message) throw notFound('Message not found');
+
+  // An outsider learns nothing about the message: the same 404 as a missing id.
+  const participants = message.conversation.participants.map((row) => row.userId);
+  if (!participants.includes(userId)) throw notFound('Message not found');
+
+  if (message.senderId !== userId) {
+    throw forbidden('Only the sender can edit this message');
+  }
+  if (message.deletedForEveryone || message.deletedAt) {
+    throw badRequest('Deleted messages cannot be edited');
+  }
+  if (message.encrypted) {
+    throw badRequest('Encrypted messages cannot be edited');
+  }
+  if (message.type !== 'TEXT') {
+    throw badRequest('Only text messages can be edited');
+  }
+
+  if (message.conversation.type === 'DIRECT') {
+    const other = participants.find((id) => id !== userId);
+    if (other) {
+      const block = await findBlockBetween(userId, other);
+      if (block) {
+        throw forbidden(
+          block.blockerId === userId
+            ? 'Unblock this account to edit messages'
+            : 'You cannot edit messages in this chat',
+        );
+      }
+    }
+  }
+
+  const editedAt = new Date();
+  await prisma.$transaction([
+    prisma.messageEdit.create({
+      data: { messageId, editorId: userId, previousBody: message.body },
+    }),
+    prisma.message.update({
+      where: { id: messageId },
+      data: { body, editedAt },
+    }),
+  ]);
+
+  const row = await findMessage(messageId);
+  if (!row) throw notFound('Message not found');
+  const updated = toMessage(row, userId);
+  emitMessageUpdate(updated);
+  return updated;
 }
 
 export interface DeleteResult {

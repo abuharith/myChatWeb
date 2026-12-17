@@ -4,8 +4,8 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 
 > **Status:** Phases 1–6 are mostly done: auth, messaging, media, calls,
 > search, Settings, stories, contacts, push (unproven until HTTPS), admin
-> moderation, replies and reactions. Next: edit, forward, pins and group
-> admin, then the Phase 7 hosting pass. Known gaps and the Step 0 run-through
+> moderation, replies, reactions and message edit. Next: forward, pins and
+> group admin, then the Phase 7 hosting pass. Known gaps and the Step 0 run-through
 > are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
 
 ## Quickstart

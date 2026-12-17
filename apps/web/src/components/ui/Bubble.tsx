@@ -88,6 +88,8 @@ export interface BubbleProps {
   mine?: boolean;
   author?: string;
   time?: string;
+  /** The text was changed after it was sent; shows "(edited)" next to the time. */
+  edited?: boolean;
   status?: DeliveryState;
   replyTo?: {
     author: string;
@@ -153,6 +155,7 @@ export function Bubble({
   mine = false,
   author,
   time,
+  edited = false,
   status = 'sent',
   replyTo,
   reactions,
@@ -236,6 +239,7 @@ export function Bubble({
             )}
           >
             {time ? <time>{time}</time> : null}
+            {edited ? <span className="text-bone/40">(edited)</span> : null}
             {mine ? (
               <span aria-label={statusLabel[status]} title={statusLabel[status]}>
                 <StatusGlyph status={status} />
