@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import type {
   AttachmentKind,
   DeleteMessageInput,
@@ -29,7 +30,7 @@ import { findBlockBetween } from '../repositories/users.repo';
 import { isContact } from '../repositories/contacts.repo';
 import { messagePolicy } from '../repositories/settings.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
-import { toMessage } from './dto';
+import { messageInclude, toMessage } from './dto';
 import { pushNewMessage } from './message-push.service';
 
 export interface SendResult {
@@ -287,6 +288,180 @@ export async function edit(
   const updated = toMessage(row, userId);
   emitMessageUpdate(updated);
   return updated;
+}
+
+/** Types that may be copied into another chat by a forward. */
+const FORWARDABLE_TYPES = new Set(['TEXT', 'IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE']);
+
+export interface ForwardResult {
+  messages: MessageDTO[];
+}
+
+/**
+ * Copies a message into one or more other chats the caller is in. The copy
+ * keeps the body and attachments (new attachment rows on the same stored
+ * files), drops replies, reactions, receipts, edits and pins, and records
+ * `forwardedFromId`. Each target room gets `message:new`.
+ */
+export async function forward(
+  userId: string,
+  messageId: string,
+  conversationIds: string[],
+): Promise<ForwardResult> {
+  const source = await prisma.message.findUnique({
+    where: { id: messageId },
+    select: {
+      id: true,
+      type: true,
+      body: true,
+      encrypted: true,
+      viewOnce: true,
+      deletedForEveryone: true,
+      deletedAt: true,
+      hides: { where: { userId }, select: { userId: true } },
+      attachments: {
+        select: {
+          kind: true,
+          storageKey: true,
+          bucket: true,
+          mimeType: true,
+          sizeBytes: true,
+          checksum: true,
+          width: true,
+          height: true,
+          durationMs: true,
+          thumbnailKey: true,
+          blurhash: true,
+          waveform: true,
+          caption: true,
+          transcodeKey: true,
+          scanStatus: true,
+          viewOnce: true,
+        },
+      },
+      conversation: {
+        select: { participants: { where: { leftAt: null }, select: { userId: true } } },
+      },
+    },
+  });
+  // A hidden, missing or foreign message looks the same to an outsider.
+  if (
+    !source ||
+    source.hides.length > 0 ||
+    !source.conversation.participants.some((row) => row.userId === userId)
+  ) {
+    throw notFound('Message not found');
+  }
+  if (source.deletedForEveryone || source.deletedAt) {
+    throw badRequest('Deleted messages cannot be forwarded');
+  }
+  if (source.encrypted) {
+    throw badRequest('Encrypted messages cannot be forwarded');
+  }
+  if (source.viewOnce || source.attachments.some((attachment) => attachment.viewOnce)) {
+    throw badRequest('View-once messages cannot be forwarded');
+  }
+  if (!FORWARDABLE_TYPES.has(source.type)) {
+    throw badRequest('This message cannot be forwarded');
+  }
+
+  const targets = await prisma.conversation.findMany({
+    where: { id: { in: conversationIds }, deletedAt: null },
+    select: {
+      id: true,
+      type: true,
+      participants: { where: { leftAt: null }, select: { userId: true } },
+    },
+  });
+  if (targets.length !== conversationIds.length) {
+    throw notFound('Conversation not found');
+  }
+  const targetById = new Map(targets.map((row) => [row.id, row]));
+
+  // Check every target before writing anything, so one refusal sends nothing.
+  for (const targetId of conversationIds) {
+    const target = targetById.get(targetId)!;
+    const members = target.participants.map((row) => row.userId);
+    if (!members.includes(userId)) throw forbidden('You are not part of this conversation');
+
+    if (target.type === 'DIRECT') {
+      const other = members.find((id) => id !== userId);
+      if (other) {
+        const block = await findBlockBetween(userId, other);
+        if (block) {
+          throw forbidden(
+            block.blockerId === userId
+              ? 'Unblock this account to forward messages'
+              : 'You cannot forward messages to this account',
+          );
+        }
+        const policy = await messagePolicy(other);
+        if (policy === 'NOBODY') {
+          throw forbidden('This account is not taking messages');
+        }
+        if (policy === 'CONTACTS' && !(await isContact(other, userId))) {
+          throw forbidden('This account only takes messages from contacts');
+        }
+      }
+    }
+  }
+
+  const rows = await prisma.$transaction(async (tx) => {
+    const created = [];
+    for (const targetId of conversationIds) {
+      const target = targetById.get(targetId)!;
+      const recipients = target.participants
+        .map((row) => row.userId)
+        .filter((id) => id !== userId);
+      const row = await tx.message.create({
+        data: {
+          conversationId: targetId,
+          senderId: userId,
+          clientId: crypto.randomUUID(),
+          type: source.type,
+          body: source.body,
+          encrypted: false,
+          forwardedFromId: source.id,
+          viewOnce: false,
+          receipts: {
+            create: recipients.map((id) => ({ userId: id, state: 'SENT' as const })),
+          },
+          attachments: {
+            create: source.attachments.map((attachment) => ({
+              kind: attachment.kind,
+              storageKey: attachment.storageKey,
+              bucket: attachment.bucket,
+              mimeType: attachment.mimeType,
+              sizeBytes: attachment.sizeBytes,
+              checksum: attachment.checksum,
+              width: attachment.width,
+              height: attachment.height,
+              durationMs: attachment.durationMs,
+              thumbnailKey: attachment.thumbnailKey,
+              blurhash: attachment.blurhash,
+              waveform: (attachment.waveform ?? undefined) as Prisma.InputJsonValue | undefined,
+              caption: attachment.caption,
+              transcodeKey: attachment.transcodeKey,
+              scanStatus: attachment.scanStatus,
+              viewOnce: false,
+              openedAt: null,
+            })),
+          },
+        },
+        include: messageInclude,
+      });
+      await tx.conversation.update({
+        where: { id: targetId },
+        data: { lastMessageAt: row.createdAt, lastMessageId: row.id },
+      });
+      created.push(row);
+    }
+    return created;
+  });
+
+  const messages = rows.map((row) => toMessage(row, userId));
+  for (const message of messages) emitMessage(message.conversationId, message);
+  return { messages };
 }
 
 export interface DeleteResult {

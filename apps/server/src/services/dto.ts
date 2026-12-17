@@ -217,6 +217,7 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
             deleted: row.replyTo.deletedForEveryone,
           },
     reactions: deleted ? [] : groupReactions(row.reactions),
+    forwarded: Boolean(row.forwardedFromId) && !deleted,
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,

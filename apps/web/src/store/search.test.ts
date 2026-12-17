@@ -38,6 +38,7 @@ function message(id: string, conversationId = 'c1'): MessageDTO {
     reactions: [],
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
+    forwarded: false,
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

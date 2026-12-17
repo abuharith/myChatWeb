@@ -136,6 +136,8 @@ export interface MessageDTO {
   replyTo: ReplyPreviewDTO | null;
   /** Grouped by emoji; empty for a tombstone. */
   reactions: ReactionSummaryDTO[];
+  /** This message is a copy forwarded from another chat. */
+  forwarded: boolean;
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;
@@ -201,6 +203,12 @@ export interface MessageEditAck {
   error?: string;
 }
 
+export interface MessageForwardAck {
+  ok: boolean;
+  messages?: MessageDTO[];
+  error?: string;
+}
+
 export interface TypingUpdate {
   conversationId: string;
   userId: string;
@@ -258,6 +266,11 @@ export interface ChatClientEvents {
   'message:send': (input: SendMessageInput, ack: (result: SendAck) => void) => void;
   'message:delivered': (input: { conversationId: string; messageIds: string[] }) => void;
   'message:read': (input: { conversationId: string; messageIds?: string[] }) => void;
+  /** Copies a message into other chats the caller is in; each room gets `message:new`. */
+  'message:forward': (
+    input: { messageId: string; conversationIds: string[] },
+    ack: (result: MessageForwardAck) => void,
+  ) => void;
   /** Rewrites the text of the caller's own message; the room gets `message:update`. */
   'message:edit': (
     input: { messageId: string; body: string },

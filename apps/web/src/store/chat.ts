@@ -99,6 +99,11 @@ interface ChatState {
   clearEditTarget: () => void;
   /** Sends the new text over REST; resolves false and records the error on failure. */
   editMessage: (messageId: string, body: string) => Promise<boolean>;
+  /** Copies a message into other chats over REST; errors are returned, not stored. */
+  forwardMessage: (
+    messageId: string,
+    conversationIds: string[],
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   send: (
     body: string,
     attachments?: AttachmentDTO[],
@@ -819,6 +824,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       reactions: [],
       createdAt: new Date().toISOString(),
       editedAt: null,
+      forwarded: false,
       deletedForEveryone: false,
       receipts: [],
       status: 'SENT',
@@ -947,6 +953,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
         messages: { ...state.messages, [update.conversationId]: messages },
       };
     });
+  },
+
+  forwardMessage: async (messageId, conversationIds) => {
+    try {
+      const result = await api.post<{ messages: MessageDTO[] }>(
+        `/v1/messages/${messageId}/forward`,
+        { conversationIds },
+      );
+      set((state) => {
+        const messages = { ...state.messages };
+        for (const message of result.messages) {
+          const list = messages[message.conversationId];
+          if (!list || list.some((item) => item.id === message.id)) continue;
+          messages[message.conversationId] = [...list, message];
+        }
+        return { messages };
+      });
+      return { ok: true as const };
+    } catch (error) {
+      return {
+        ok: false as const,
+        error: error instanceof Error ? error.message : 'Could not forward this message',
+      };
+    }
   },
 
   burnAttachment: (messageId, attachmentId) => {
