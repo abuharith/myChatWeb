@@ -219,6 +219,28 @@ export async function createMessage(data: CreateMessageData) {
   }
 }
 
+/** A system note in the chat timeline: no sender, no receipts, no unread badge. */
+export async function createSystemMessage(conversationId: string, body: string) {
+  return prisma.$transaction(async (tx) => {
+    const message = await tx.message.create({
+      data: {
+        conversationId,
+        senderId: null,
+        clientId: `system:${crypto.randomUUID()}`,
+        type: 'SYSTEM',
+        body,
+        encrypted: false,
+      },
+      include: messageInclude,
+    });
+    await tx.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: message.createdAt, lastMessageId: message.id },
+    });
+    return message;
+  });
+}
+
 export async function findMessage(id: string) {
   return prisma.message.findUnique({ where: { id }, include: messageInclude });
 }

@@ -135,6 +135,11 @@ describe('message pin', () => {
       .send({ type: 'GROUP', title: 'Pin Crew', memberIds: [idB, idC] })
       .expect(201);
     groupId = group.body.data.conversation.id;
+    // Group pinning belongs to the owner and admins; B is an admin here.
+    await prisma.participant.update({
+      where: { conversationId_userId: { conversationId: groupId, userId: idB } },
+      data: { role: 'ADMIN' },
+    });
 
     httpServer = createServer(app);
     createSocketServers(httpServer);
@@ -192,7 +197,7 @@ describe('message pin', () => {
     // Leave just one pin for the next tests.
     await request(app)
       .post(`/v1/messages/${first}/pin`)
-      .set(auth(tokenC))
+      .set(auth(tokenA))
       .send({ pinned: false })
       .expect(200);
   });
@@ -207,7 +212,7 @@ describe('message pin', () => {
 
     const unpinned = await request(app)
       .post(`/v1/messages/${id}/pin`)
-      .set(auth(tokenC))
+      .set(auth(tokenA))
       .send({ pinned: false })
       .expect(200);
     expect(unpinned.body.data.message).toMatchObject({ id, pinned: false });

@@ -1,6 +1,7 @@
 import type { ConversationDTO } from '@voidlink/shared';
 import { formatLastSeen } from '../../lib/format';
 import { useChatStore } from '../../store/chat';
+import { GroupAdminPanel } from './GroupAdminPanel';
 import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
 import { Panel } from '../ui/Panel';
@@ -70,34 +71,7 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
         </dl>
       </Panel>
 
-      {isGroup ? (
-        <Panel eyebrow="Roster" title="Titans present">
-          <ul className="space-y-2">
-            {conversation.participants.map((participant) => {
-              const status = live[participant.id]?.presence ?? participant.presence;
-              return (
-                <li key={participant.id} className="flex items-center gap-2.5">
-                  <Avatar
-                    name={participant.displayName}
-                    src={participant.avatarUrl ?? undefined}
-                    size="sm"
-                    gem="azure"
-                    presence={status === 'ONLINE' ? 'online' : status === 'AWAY' ? 'away' : status === 'DND' ? 'dnd' : 'offline'}
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs text-bone/80">
-                      {participant.displayName}
-                    </span>
-                    <span className="block truncate font-mono text-[0.6rem] text-bone/30">
-                      @{participant.username}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      ) : null}
+      {isGroup ? <GroupAdminPanel conversation={conversation} /> : null}
 
       <Panel eyebrow="Shared" title="Media">
         <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">

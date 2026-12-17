@@ -2,9 +2,22 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Group admin (6f.7)
+
+- Invite links join directly; there is no join-request approval step.
+- Ownership passes only when the owner leaves; there is no manual transfer
+  screen.
+- Invite links have no audit history and the list shows the newest 50.
+- Group photo uploads are not removed when replaced; old images stay orphaned
+  in storage.
+- A muted member gets no push for that chat; in-app unread badges still count.
+- The group panel and join screen were not viewed in a real browser; they are
+  covered by jsdom tests only.
+
 ## Pin (6f.6)
 
-- Any member can pin or unpin; there is no admin-only or sender-only rule.
+- Any member can pin or unpin in a direct chat; in groups only the owner and
+  admins can.
 - A pin sends no notification or push to the other people in the chat.
 - There is no limit on pins per person, only 50 per chat; the tray lists at
   most 50 rows.
@@ -80,7 +93,6 @@ profiles, and a new account for the ban check. Not two browser products.
   thumbnail of the original.
 - The reply bar names the sender by display name only; a reply to your own
   message still shows the name, not "You".
-- Group admin from 6f is not built yet.
 
 ## Admin moderation (6e)
 

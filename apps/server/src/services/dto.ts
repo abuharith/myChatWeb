@@ -98,6 +98,7 @@ export const conversationInclude = {
     include: { user: { select: userSummarySelect } },
     orderBy: { joinedAt: 'asc' as const },
   },
+  avatarAttachment: { select: { thumbnailKey: true } },
 } satisfies Prisma.ConversationInclude;
 
 export type ConversationRow = Prisma.ConversationGetPayload<{
@@ -253,19 +254,30 @@ export function toConversation(
     createdAt: Date;
   } | null,
 ): ConversationDTO {
-  const participants = row.participants.map((participant) => toUserSummary(participant.user));
+  const participants = row.participants.map((participant) => ({
+    ...toUserSummary(participant.user),
+    role: participant.role,
+    joinedAt: participant.joinedAt.toISOString(),
+  }));
   const peer =
     row.type === 'DIRECT'
       ? (participants.find((participant) => participant.id !== viewerId) ?? null)
       : null;
+  const mine = row.participants.find((participant) => participant.userId === viewerId);
+  const avatarUrl = row.avatarAttachmentId
+    ? mediaUrl(row.avatarAttachmentId, row.avatarAttachment?.thumbnailKey ? 'thumb' : 'full')
+    : row.avatarUrl;
 
   return {
     id: row.id,
     type: row.type,
     title: row.title,
-    avatarUrl: row.avatarUrl,
+    description: row.description,
+    avatarUrl,
     lastMessageAt: row.lastMessageAt ? row.lastMessageAt.toISOString() : null,
     unreadCount,
+    myRole: mine?.role ?? 'MEMBER',
+    mutedUntil: mine?.mutedUntil ? mine.mutedUntil.toISOString() : null,
     participants,
     peer,
     lastMessage: lastMessage

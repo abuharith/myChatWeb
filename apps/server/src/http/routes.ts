@@ -25,6 +25,7 @@ import {
 import * as authController from './controllers/auth.controller';
 import * as usersController from './controllers/users.controller';
 import * as conversationController from './controllers/conversations.controller';
+import * as groupsController from './controllers/groups.controller';
 import * as mediaController from './controllers/media.controller';
 import * as callsController from './controllers/calls.controller';
 import * as messagesController from './controllers/messages.controller';
@@ -200,6 +201,29 @@ export function buildRouter(): Router {
       res.json({ data: { conversation } });
     }),
   );
+  router.patch('/conversations/:id', authGuard, asyncHandler(groupsController.updateInfo));
+  router.post('/conversations/:id/members', authGuard, asyncHandler(groupsController.addMember));
+  router.delete(
+    '/conversations/:id/members/:userId',
+    authGuard,
+    asyncHandler(groupsController.removeMember),
+  );
+  router.patch(
+    '/conversations/:id/members/:userId',
+    authGuard,
+    asyncHandler(groupsController.setMemberRole),
+  );
+  router.post('/conversations/:id/invites', authGuard, asyncHandler(groupsController.createInvite));
+  router.get('/conversations/:id/invites', authGuard, asyncHandler(groupsController.listInvites));
+  router.delete(
+    '/conversations/invites/:code',
+    authGuard,
+    asyncHandler(groupsController.revokeInvite),
+  );
+  router.post('/conversations/:id/leave', authGuard, asyncHandler(groupsController.leave));
+  router.patch('/conversations/:id/mute', authGuard, asyncHandler(groupsController.mute));
+  router.get('/invites/:code', authGuard, asyncHandler(groupsController.previewInvite));
+  router.post('/invites/:code/join', authGuard, asyncHandler(groupsController.joinInvite));
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.get('/conversations/:id/pinned', authGuard, asyncHandler(messagesController.listPinned));

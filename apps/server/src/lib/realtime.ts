@@ -208,6 +208,28 @@ export function emitConversationToUser(userId: string, conversation: Conversatio
   chatServer?.to(rooms.user(userId)).emit('conversation:new', conversation);
 }
 
+/** A per-viewer conversation changed: new info, roster, role or mute state. */
+export function emitConversationUpdate(userId: string, conversation: ConversationDTO) {
+  chatServer?.to(rooms.user(userId)).emit('conversation:update', conversation);
+}
+
+/** The account left or was removed; every open tab drops the chat. */
+export function emitConversationRemoved(userId: string, conversationId: string) {
+  chatServer?.to(rooms.user(userId)).emit('conversation:removed', { conversationId });
+}
+
+/** Stops this account from receiving live room traffic for a chat it left. */
+export async function removeUserFromConversationRoom(
+  userId: string,
+  conversationId: string,
+): Promise<void> {
+  if (!chatServer) return;
+  const room = rooms.conversation(conversationId);
+  for (const socket of await chatServer.fetchSockets()) {
+    if (socket.data.userId === userId) socket.leave(room);
+  }
+}
+
 /** One story broadcast to every account that can see it, plus the author. */
 export function emitStory(userIds: string[], story: StoryDTO) {
   if (!chatServer) return;

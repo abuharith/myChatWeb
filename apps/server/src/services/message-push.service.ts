@@ -1,6 +1,7 @@
 import type { CallKind, MessageDTO, PushPayload } from '@voidlink/shared';
 import { logger } from '../lib/logger';
 import { mentionedUsernames } from '../lib/mentions';
+import { prisma } from '../lib/prisma';
 import { socketsOnline } from '../lib/realtime';
 import * as pushRepo from '../repositories/push.repo';
 import { findUsernamesByIds } from '../repositories/users.repo';
@@ -128,9 +129,24 @@ export async function pushNewMessage(
   const summary = emptySummary();
 
   const senderId = message.sender?.id;
-  const candidates = [...new Set(recipientIds)].filter((id) => id !== senderId);
-  if (candidates.length === 0 || message.type === 'CALL') return summary;
+  const recipients = [...new Set(recipientIds)].filter((id) => id !== senderId);
+  if (recipients.length === 0 || message.type === 'CALL' || message.type === 'SYSTEM') {
+    return summary;
+  }
   if (!pushService.isEnabled()) return summary;
+
+  // A chat muted by this member stays quiet until its mute window ends.
+  const mutedRows = await prisma.participant.findMany({
+    where: {
+      conversationId: message.conversationId,
+      userId: { in: recipients },
+      mutedUntil: { gt: new Date() },
+    },
+    select: { userId: true },
+  });
+  const mutedIds = new Set(mutedRows.map((row) => row.userId));
+  const candidates = recipients.filter((id) => !mutedIds.has(id));
+  if (candidates.length === 0) return summary;
 
   // The chat namespace sees every tab of the account, on every instance behind
   // the Redis adapter, so an open app never gets a second alert.

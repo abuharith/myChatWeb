@@ -9,6 +9,7 @@ import type {
   RtcIceCandidate,
   RtcSignalEvent,
 } from './calls';
+import type { ParticipantRole } from './groups';
 import type { CallNotificationDTO, NotificationReadEvent } from './notifications';
 import type { SendMessageInput } from './schemas';
 import type { StoryDTO, StoryExpiredEvent } from './stories';
@@ -153,14 +154,24 @@ export interface MessageDTO {
   call: CallMessageSummary | null;
 }
 
+export interface ConversationParticipantDTO extends UserSummaryDTO {
+  role: ParticipantRole;
+  joinedAt: string;
+}
+
 export interface ConversationDTO {
   id: string;
   type: 'DIRECT' | 'GROUP';
   title: string | null;
+  description: string | null;
   avatarUrl: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
-  participants: UserSummaryDTO[];
+  /** The caller's role in this chat; in groups OWNER and ADMIN can manage it. */
+  myRole: ParticipantRole;
+  /** When the caller muted this chat, or null when not muted. */
+  mutedUntil: string | null;
+  participants: ConversationParticipantDTO[];
   /** The other participant in a DIRECT conversation. */
   peer: UserSummaryDTO | null;
   lastMessage: {
@@ -265,6 +276,10 @@ export interface ChatServerEvents {
   'receipt:update': (update: ReceiptUpdate) => void;
   typing: (update: TypingUpdate) => void;
   'conversation:new': (conversation: ConversationDTO) => void;
+  /** Group info, member list, roles or mute state changed; per-viewer DTO. */
+  'conversation:update': (conversation: ConversationDTO) => void;
+  /** This account was removed from the chat or left it. */
+  'conversation:removed': (event: { conversationId: string }) => void;
   /** A contact posted a story, or this account posted one itself. */
   'story:new': (story: StoryDTO) => void;
   'story:expired': (event: StoryExpiredEvent) => void;

@@ -51,7 +51,7 @@ async function ensureParticipant(conversationId: string, userId: string) {
   return conversation;
 }
 
-async function dtoFor(conversationId: string, viewerId: string): Promise<ConversationDTO> {
+export async function dtoFor(conversationId: string, viewerId: string): Promise<ConversationDTO> {
   const row = await findByIdWithParticipants(conversationId);
   if (!row) throw notFound('Conversation not found');
   const [unread, last] = await Promise.all([unreadCount(row.id, viewerId), preview(row.id, viewerId)]);
