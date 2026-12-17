@@ -291,7 +291,11 @@ export async function edit(
 }
 
 /** Types that may be copied into another chat by a forward. */
-const FORWARDABLE_TYPES = new Set(['TEXT', 'IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE']);
+const FORWARDABLE_TYPES = ['TEXT', 'IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE'] as const;
+const FORWARDABLE = new Set<string>(FORWARDABLE_TYPES);
+
+/** Most pinned messages one chat can keep at once. */
+export const MAX_PINS_PER_CONVERSATION = 50;
 
 export interface ForwardResult {
   messages: MessageDTO[];
@@ -361,7 +365,7 @@ export async function forward(
   if (source.viewOnce || source.attachments.some((attachment) => attachment.viewOnce)) {
     throw badRequest('View-once messages cannot be forwarded');
   }
-  if (!FORWARDABLE_TYPES.has(source.type)) {
+  if (!FORWARDABLE.has(source.type)) {
     throw badRequest('This message cannot be forwarded');
   }
 
@@ -464,6 +468,115 @@ export async function forward(
   return { messages };
 }
 
+/**
+ * Pins or unpins a message for the whole chat. Any member can do both. Pins
+ * are shared, so the whole conversation receives the refreshed `MessageDTO`
+ * as `message:update`. Unpinning an unpinned message is a no-op.
+ */
+export async function pin(
+  userId: string,
+  messageId: string,
+  pinned: boolean,
+): Promise<MessageDTO> {
+  const message = await prisma.message.findUnique({
+    where: { id: messageId },
+    select: {
+      id: true,
+      conversationId: true,
+      type: true,
+      encrypted: true,
+      viewOnce: true,
+      deletedForEveryone: true,
+      deletedAt: true,
+      pinnedAt: true,
+      hides: { where: { userId }, select: { userId: true } },
+      conversation: {
+        select: { participants: { where: { leftAt: null }, select: { userId: true } } },
+      },
+    },
+  });
+  // A hidden, missing or foreign message looks the same to an outsider.
+  if (
+    !message ||
+    message.hides.length > 0 ||
+    !message.conversation.participants.some((row) => row.userId === userId)
+  ) {
+    throw notFound('Message not found');
+  }
+
+  if (pinned) {
+    if (message.deletedForEveryone || message.deletedAt) {
+      throw badRequest('Deleted messages cannot be pinned');
+    }
+    if (message.encrypted) {
+      throw badRequest('Encrypted messages cannot be pinned');
+    }
+    if (message.viewOnce) {
+      throw badRequest('View-once messages cannot be pinned');
+    }
+    if (!FORWARDABLE.has(message.type)) {
+      throw badRequest('This message cannot be pinned');
+    }
+    if (!message.pinnedAt) {
+      const count = await prisma.message.count({
+        where: {
+          conversationId: message.conversationId,
+          pinnedAt: { not: null },
+          deletedForEveryone: false,
+        },
+      });
+      if (count >= MAX_PINS_PER_CONVERSATION) {
+        throw badRequest('Unpin a message first: this chat has 50 pins');
+      }
+      await prisma.message.update({
+        where: { id: messageId },
+        data: { pinnedAt: new Date(), pinnedById: userId },
+      });
+    }
+  } else if (message.pinnedAt) {
+    await prisma.message.update({
+      where: { id: messageId },
+      data: { pinnedAt: null, pinnedById: null },
+    });
+  }
+
+  const row = await findMessage(messageId);
+  if (!row) throw notFound('Message not found');
+  const updated = toMessage(row, userId);
+  emitMessageUpdate(updated);
+  return updated;
+}
+
+export interface PinnedResult {
+  messages: MessageDTO[];
+}
+
+/** Lists a chat's pins, newest pin first, for a member of that chat. */
+export async function listPinned(
+  userId: string,
+  conversationId: string,
+): Promise<PinnedResult> {
+  if (!(await isParticipant(conversationId, userId))) {
+    throw notFound('Conversation not found');
+  }
+  const rows = await prisma.message.findMany({
+    where: {
+      conversationId,
+      pinnedAt: { not: null },
+      deletedForEveryone: false,
+      deletedAt: null,
+      viewOnce: false,
+      encrypted: false,
+      type: { in: [...FORWARDABLE_TYPES] },
+      hides: { none: { userId } },
+    },
+    orderBy: { pinnedAt: 'desc' },
+    take: MAX_PINS_PER_CONVERSATION,
+    include: messageInclude,
+  });
+  return { messages: rows.map((row) => toMessage(row, userId)) };
+}
+
 export interface DeleteResult {
   conversationId: string;
   messageId: string;
@@ -520,7 +633,13 @@ export async function remove(
   if (!message.deletedForEveryone) {
     await prisma.message.update({
       where: { id: messageId },
-      data: { deletedForEveryone: true, deletedAt: new Date(), body: null },
+      data: {
+        deletedForEveryone: true,
+        deletedAt: new Date(),
+        body: null,
+        pinnedAt: null,
+        pinnedById: null,
+      },
     });
   }
 

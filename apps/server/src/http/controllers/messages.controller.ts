@@ -3,6 +3,7 @@ import {
   editMessageSchema,
   forwardMessageSchema,
   messageSearchQuerySchema,
+  pinMessageSchema,
   reactionEmojiSchema,
   reactionToggleSchema,
 } from '@voidlink/shared';
@@ -33,6 +34,23 @@ export async function editMessage(req: Request, res: Response) {
   const input = editMessageSchema.parse(req.body ?? {});
   const message = await messageService.edit(req.auth.userId, req.params.id ?? '', input.body);
   res.json({ data: { message } });
+}
+
+export async function pinMessage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = pinMessageSchema.parse(req.body ?? {});
+  const message = await messageService.pin(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.pinned,
+  );
+  res.json({ data: { message } });
+}
+
+export async function listPinned(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const result = await messageService.listPinned(req.auth.userId, req.params.id ?? '');
+  res.json({ data: result });
 }
 
 export async function addReaction(req: Request, res: Response) {

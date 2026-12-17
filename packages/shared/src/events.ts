@@ -138,6 +138,8 @@ export interface MessageDTO {
   reactions: ReactionSummaryDTO[];
   /** This message is a copy forwarded from another chat. */
   forwarded: boolean;
+  /** This message is pinned in its chat for all members. */
+  pinned: boolean;
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;
@@ -209,6 +211,12 @@ export interface MessageForwardAck {
   error?: string;
 }
 
+export interface MessagePinAck {
+  ok: boolean;
+  message?: MessageDTO;
+  error?: string;
+}
+
 export interface TypingUpdate {
   conversationId: string;
   userId: string;
@@ -270,6 +278,11 @@ export interface ChatClientEvents {
   'message:forward': (
     input: { messageId: string; conversationIds: string[] },
     ack: (result: MessageForwardAck) => void,
+  ) => void;
+  /** Pins or unpins a message for the whole chat; the room gets `message:update`. */
+  'message:pin': (
+    input: { messageId: string; pinned: boolean },
+    ack: (result: MessagePinAck) => void,
   ) => void;
   /** Rewrites the text of the caller's own message; the room gets `message:update`. */
   'message:edit': (

@@ -1201,6 +1201,23 @@ tombstone, media, encrypted, blank body, block and socket ack/broadcast; web
 tests cover the action visibility, editor and cancel, submit with `(edited)`
 and the error case. `npm run verify` passed all checks.
 
+**Pin (6f.6).** The `feat/pin` branch uses the existing `Message.pinnedAt`,
+`pinnedById` columns and the `(conversationId, pinnedAt DESC)` index; no
+migration. `MessageDTO` gains `pinned: boolean` (false on tombstones). REST:
+`POST /v1/messages/:id/pin { pinned }` returns `{ message }`;
+`GET /v1/conversations/:id/pinned` returns `{ messages }`, newest pin first.
+Any member can pin and unpin; pins are shared by the whole chat. Only plain
+message types (not tombstoned, hidden-for-me, view-once or encrypted) can be
+pinned; a chat holds at most 50 pins. Missing, foreign or hidden gives 404;
+unsupported or full gives 400. Delete-for-everyone clears the pin. Socket: C→S
+`message:pin` `{ messageId, pinned }` with an ack `{ ok, message?, error? }`;
+S→C reuses `message:update`, limit 30/60 s. Web: a `Pin`/`Unpin` action, an
+amber pin marker on the bubble, and a `PinnedTray` bar with count, latest
+preview and a panel of `Jump` (through `focusMessage`) and `Unpin`. Server
+tests cover pin/unpin, list order, refusals, the 50-pin cap, delete clearing
+the pin and socket broadcast; web tests cover the action, tray, jump, unpin,
+error and push. `npm run verify` passed all checks.
+
 **Reactions (6f.3).** The `feat/reactions` branch uses the existing `Reaction`
 table and its `(messageId, userId, emoji)` unique key; no migration. `MessageDTO`
 now carries `reactions`: groups of `{ emoji, count, users: [{ id, displayName }] }`

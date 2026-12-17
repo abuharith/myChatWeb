@@ -92,6 +92,8 @@ export interface BubbleProps {
   edited?: boolean;
   /** A copy forwarded from another chat; shows a small label above the content. */
   forwarded?: boolean;
+  /** Pinned in this chat; shows a small amber pin marker next to the time. */
+  pinned?: boolean;
   status?: DeliveryState;
   replyTo?: {
     author: string;
@@ -159,6 +161,7 @@ export function Bubble({
   time,
   edited = false,
   forwarded = false,
+  pinned = false,
   status = 'sent',
   replyTo,
   reactions,
@@ -247,6 +250,25 @@ export function Bubble({
               mine ? 'justify-end text-bone/55' : 'text-bone-dim',
             )}
           >
+            {pinned ? (
+              <span aria-label="Pinned" title="Pinned" className="text-[color:var(--gem-amber)]">
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden
+                >
+                  <path
+                    d="M9 3h6l-1 6 3 2v2H7v-2l3-2-1-6ZM12 13v8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            ) : null}
             {time ? <time>{time}</time> : null}
             {edited ? <span className="text-bone/40">(edited)</span> : null}
             {mine ? (
