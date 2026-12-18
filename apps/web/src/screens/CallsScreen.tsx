@@ -57,8 +57,8 @@ function KindIcon({ kind, size = 11 }: { kind: CallDTO['kind']; size?: number })
 export function CallsScreen() {
   const me = useAuthStore((state) => state.user);
   const phase = useCallStore((state) => state.phase);
+  const endedReason = useCallStore((state) => state.endedReason);
   const startCall = useCallStore((state) => state.start);
-  const dismissCall = useCallStore((state) => state.dismiss);
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const markCallsRead = useNotificationStore((state) => state.markAllRead);
   const [calls, setCalls] = useState<CallDTO[]>([]);
@@ -97,12 +97,12 @@ export function CallsScreen() {
   }, [unreadCalls, markCallsRead]);
 
   // A finished call belongs in the ledger right away, including one redialed
-  // from this screen; reload once the ended screen appears.
-  const previousPhase = useRef(phase);
+  // from this screen; reload once the "Call ended" note appears.
+  const previousEnded = useRef(endedReason);
   useEffect(() => {
-    if (previousPhase.current !== phase && phase === 'ended') void load();
-    previousPhase.current = phase;
-  }, [phase, load]);
+    if (previousEnded.current !== endedReason && endedReason) void load();
+    previousEnded.current = endedReason;
+  }, [endedReason, load]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -169,7 +169,7 @@ export function CallsScreen() {
               const outcome = outcomeOf(call, me?.id);
               const duration = durationOf(call.durationSeconds);
               const missed = call.status === 'MISSED';
-              const busy = phase !== 'idle' && phase !== 'ended';
+              const busy = phase !== 'idle';
               // The call's own scope says which transport to use: groups go to
               // LiveKit, direct calls to the peer connection.
               const callable = !busy;
@@ -182,7 +182,6 @@ export function CallsScreen() {
                     type="button"
                     onClick={() => {
                       if (!callable) return;
-                      if (phase === 'ended') dismissCall();
                       void startCall(call.conversationId, call.kind, call.scope);
                     }}
                     aria-disabled={!callable}

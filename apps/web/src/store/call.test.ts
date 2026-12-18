@@ -316,6 +316,65 @@ describe('call store cancellation during the permission prompt', () => {
   });
 });
 
+describe('call ended note', () => {
+  beforeEach(() => {
+    resetCallSession();
+  });
+
+  it('returns to idle at once and answers the next call instead of busy', () => {
+    const { emitted, handlers } = setup();
+    useCallStore.setState({
+      phase: 'active',
+      call: { ...fakeCall, status: 'ACTIVE' } as CallDTO,
+      answeredAtMs: Date.now(),
+    });
+
+    handlers.get('call:ended')!({ callId: 'call-1', reason: 'HANGUP', durationSeconds: 9 });
+    expect(useCallStore.getState().phase).toBe('idle');
+    expect(useCallStore.getState().call).toBeNull();
+    expect(useCallStore.getState().endedReason).toBe('HANGUP');
+
+    handlers.get('call:incoming')!({
+      callId: 'call-2',
+      from: {
+        id: 'caller',
+        username: 'rune',
+        displayName: 'Rune Kael',
+        avatarUrl: null,
+        presence: 'ONLINE',
+        lastSeenAt: null,
+      },
+      kind: 'AUDIO',
+      scope: 'DIRECT',
+      conversationId: 'conv-1',
+      expiresAt: new Date(Date.now() + 45_000).toISOString(),
+    });
+
+    expect(useCallStore.getState().phase).toBe('incoming');
+    expect(useCallStore.getState().incoming?.callId).toBe('call-2');
+    expect(useCallStore.getState().endedReason).toBeNull();
+    expect(emitted.map((entry) => entry.event)).not.toContain('call:busy');
+  });
+
+  it('clears the ended note on its own after four seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const { handlers } = setup();
+      useCallStore.setState({
+        phase: 'active',
+        call: { ...fakeCall, status: 'ACTIVE' } as CallDTO,
+      });
+      handlers.get('call:ended')!({ callId: 'call-1', reason: 'DECLINED', durationSeconds: null });
+      expect(useCallStore.getState().endedReason).toBe('DECLINED');
+      vi.advanceTimersByTime(4000);
+      expect(useCallStore.getState().endedReason).toBeNull();
+      expect(useCallStore.getState().phase).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('group call presence', () => {
   beforeEach(() => {
     resetCallSession();
@@ -359,7 +418,7 @@ describe('group call presence', () => {
     expect(Object.keys(useCallStore.getState().groupCalls)).toEqual(['conv-2']);
 
     // Ending some other call must not hide a call still running elsewhere.
-    useCallStore.setState({ phase: 'ended', call: other });
+    useCallStore.setState({ phase: 'active', call: other });
     useCallStore.getState().dismiss();
     expect(useCallStore.getState().groupCalls['conv-2']?.id).toBe('call-2');
 
