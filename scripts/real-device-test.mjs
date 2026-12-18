@@ -1,30 +1,87 @@
 #!/usr/bin/env node
 /**
- * Real-device smoke test for a running deployment. Run it from a second device
- * that is signed in to the same tailnet (or from the host against its HTTPS URL):
+ * Real-device test for a running deployment. Run it from a second device that
+ * is signed in to the same tailnet (or from the host against its HTTPS URL):
  *
  *   node scripts/real-device-test.mjs https://your-host.tailnet.ts.net
  *
- * It uses only Node 22 built-ins (fetch + WebSocket), so the device needs Node
- * but no npm install. It creates two throwaway accounts named rd_<time>_a/b.
- * Calls, camera/microphone and push notifications still need a manual check;
- * the script prints that checklist at the end.
+ * It uses only Node 22 built-ins (fetch, WebSocket, readline), so the device
+ * needs Node but no npm install. It creates two throwaway accounts named
+ * rd_<time>_a/b, runs the automatic checks, then walks a numbered two-device
+ * checklist. Each answer is recorded as PASS, FAIL or NOT RUN and the run is
+ * written to docs/KNOWN-GAPS.md under "Real-device run".
+ *
+ * Options:
+ *   --skip-web    skip the web shell check
+ *   --no-write    do not edit docs/KNOWN-GAPS.md
+ *   --dry-run     print the checklist only; no network calls and no file writes
  */
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline/promises';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const GAPS_PATH = resolve(ROOT, 'docs/KNOWN-GAPS.md');
+
+const CHECKLIST = [
+  'Both devices signed in on the tailnet: a text message arrives live both ways.',
+  'Photo send from the phone: it uploads, the laptop shows it, and tap opens the lightbox.',
+  'Video send from the phone: it uploads and the laptop plays it.',
+  'Voice-note recording on the phone: record, send, and it plays on the laptop.',
+  '1-to-1 audio call: both sides hear each other, mute works, and hang up clears both devices.',
+  '1-to-1 video call: both cameras show, mute and camera toggle work, and hang up clears both devices.',
+  'Screen share during a video call: the other device sees the shared screen; stopping returns to the camera.',
+  'Picture-in-picture during a video call: the PiP button opens the mini player and exiting returns to the call.',
+  'Group call with three devices: all see and hear each other; one leaves and the others continue.',
+  'Reactions: add and remove an emoji; the other device sees it change.',
+  'Edit a message: the new text appears on both devices and the bubble shows it was edited.',
+  'Forward a message to another chat: the copy appears in the target chat on both devices.',
+  'Pin a message: it shows in the pinned tray on both devices; unpin removes it.',
+  'Group invite link: the second device opens /join/<code>, sees the preview and joins the group.',
+  'Story: post a photo story; the other account views it and appears in the viewer list.',
+  'Push with the phone app closed: allow notifications on HTTPS, close the phone app, send a message from the laptop; the notification arrives and opens that chat.',
+  'Admin report-and-ban: report an account from device A, an admin bans it, the banned account is signed out and sign-in is refused with "This account is suspended".',
+  'Outside the tailnet: https://<host> is not reachable from a device or phone not signed in to Tailscale.',
+];
 
 const args = process.argv.slice(2);
 const skipWeb = args.includes('--skip-web');
-const baseArg = args.find((arg) => !arg.startsWith('--')) ?? process.env.VOIDLINK_URL;
+const noWrite = args.includes('--no-write');
+const dryRun = args.includes('--dry-run');
+const baseArg =
+  args.find((arg) => !arg.startsWith('--')) ??
+  process.env.VOIDLINK_URL ??
+  (dryRun ? 'https://your-host.tailnet.ts.net' : '');
+
 if (!baseArg) {
-  console.error('Usage: node scripts/real-device-test.mjs <https://your-host.tailnet.ts.net> [--skip-web]');
+  console.error(
+    'Usage: node scripts/real-device-test.mjs <https://your-host.tailnet.ts.net> [--skip-web] [--no-write] [--dry-run]',
+  );
   process.exit(1);
 }
 const base = baseArg.replace(/\/+$/, '');
 const results = [];
+const accounts = [];
 
 function record(name, ok, detail = '') {
-  results.push({ name, ok });
+  results.push({ name, ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+function printChecklist() {
+  CHECKLIST.forEach((text, index) => console.log(`  ${index + 1}. ${text}`));
+}
+
+if (dryRun) {
+  console.log('Dry run: no requests and no file changes.\n');
+  console.log('Two-device checklist:');
+  printChecklist();
+  console.log(
+    '\nA real run prompts for PASS/FAIL/NOT RUN per step and writes the results to docs/KNOWN-GAPS.md under "Real-device run".',
+  );
+  process.exit(0);
 }
 
 async function jsonRequest(path, options = {}) {
@@ -137,7 +194,7 @@ function openChatSocket(token, timeoutMs = 10_000) {
   };
 }
 
-async function main() {
+async function runAutomatic() {
   // 1. Health and web shell.
   try {
     const { response, body } = await jsonRequest('/v1/health');
@@ -160,58 +217,73 @@ async function main() {
   const suffix = Date.now().toString(36);
   const password = 'voidlink-rd-test-pass';
   const users = [];
-  let failed = results.some((row) => !row.ok);
   for (const key of ['a', 'b']) {
     const username = `rd_${suffix}_${key}`;
-    const { response, body } = await jsonRequest('/v1/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        username,
-        displayName: `Device Test ${key.toUpperCase()}`,
-        email: `${username}@voidlink.test`,
-        password,
-      }),
-    });
-    const ok = response.status === 201 && Boolean(body?.data?.accessToken);
-    record(`Register ${key.toUpperCase()}`, ok, ok ? `@${username}` : `status ${response.status}`);
-    if (ok) users.push({ username, token: body.data.accessToken, id: body.data.user.id });
-    else failed = true;
+    try {
+      const { response, body } = await jsonRequest('/v1/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          username,
+          displayName: `Device Test ${key.toUpperCase()}`,
+          email: `${username}@voidlink.test`,
+          password,
+        }),
+      });
+      const ok = response.status === 201 && Boolean(body?.data?.accessToken);
+      record(`Register ${key.toUpperCase()}`, ok, ok ? `@${username}` : `status ${response.status}`);
+      if (ok) {
+        users.push({ username, token: body.data.accessToken, id: body.data.user.id });
+        accounts.push(`@${username}`);
+      }
+    } catch (error) {
+      record(`Register ${key.toUpperCase()}`, false, error.message);
+    }
   }
-  if (failed || users.length !== 2) {
-    finish();
+  if (users.length !== 2) {
+    console.log('\nAccounts could not be created; skipping the remaining automatic checks.');
     return;
   }
   const [a, b] = users;
   const auth = (user) => ({ Authorization: `Bearer ${user.token}` });
 
-  const created = await jsonRequest('/v1/conversations', {
-    method: 'POST',
-    headers: auth(a),
-    body: JSON.stringify({ type: 'DIRECT', participantId: b.id }),
-  });
-  const conversationId = created.body?.data?.conversation?.id;
-  record('Create direct chat', created.response.status === 201 && Boolean(conversationId));
+  let conversationId = '';
+  try {
+    const created = await jsonRequest('/v1/conversations', {
+      method: 'POST',
+      headers: auth(a),
+      body: JSON.stringify({ type: 'DIRECT', participantId: b.id }),
+    });
+    conversationId = created.body?.data?.conversation?.id ?? '';
+    record('Create direct chat', created.response.status === 201 && Boolean(conversationId));
+  } catch (error) {
+    record('Create direct chat', false, error.message);
+  }
   if (!conversationId) {
-    finish();
+    console.log('\nDirect chat could not be created; skipping message checks.');
     return;
   }
 
   const restBody = `REST delivery ${suffix}`;
-  const sent = await jsonRequest(`/v1/conversations/${conversationId}/messages`, {
-    method: 'POST',
-    headers: auth(a),
-    body: JSON.stringify({ clientId: randomUUID(), type: 'TEXT', body: restBody }),
-  });
-  record('Send message over HTTPS', sent.response.status === 201);
+  try {
+    const sent = await jsonRequest(`/v1/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      headers: auth(a),
+      body: JSON.stringify({ clientId: randomUUID(), type: 'TEXT', body: restBody }),
+    });
+    record('Send message over HTTPS', sent.response.status === 201, `${sent.response.status}`);
 
-  const page = await jsonRequest(`/v1/conversations/${conversationId}/messages`, {
-    headers: auth(b),
-  });
-  const messages = page.body?.data?.messages ?? [];
-  record(
-    'Other account reads the message',
-    page.response.ok && messages.some((message) => message.body === restBody),
-  );
+    const page = await jsonRequest(`/v1/conversations/${conversationId}/messages`, {
+      headers: auth(b),
+    });
+    const messages = page.body?.data?.messages ?? [];
+    record(
+      'Other account reads the message',
+      page.response.ok && messages.some((message) => message.body === restBody),
+    );
+  } catch (error) {
+    record('Send message over HTTPS', false, error.message);
+    record('Other account reads the message', false, 'skipped');
+  }
 
   // 3. Live WebSocket delivery and client send ack.
   let socketA = null;
@@ -274,21 +346,144 @@ async function main() {
   } catch (error) {
     record('Media upload presign', false, error.message);
   }
-
-  finish();
 }
 
-function finish() {
-  console.log('\nManual check on two real devices signed in to the tailnet:');
-  console.log('  [ ] Sign in on phone and laptop; messages arrive live both ways.');
-  console.log('  [ ] Photo upload, voice note and view-once burn work.');
-  console.log('  [ ] 1-to-1 audio and video call connect; mute, camera and hang up work.');
-  console.log('  [ ] Group call with three devices connects (needs LiveKit TLS, see docs/DEPLOYMENT.md).');
-  console.log('  [ ] Push checklist in docs/DEPLOYMENT.md passes over the HTTPS origin.');
-  console.log('  [ ] https://<host> is not reachable from a device outside the tailnet.');
-  const failed = results.filter((row) => !row.ok).length;
-  console.log(`\n${results.length - failed}/${results.length} automated checks passed.`);
-  process.exit(failed === 0 ? 0 : 1);
+async function runChecklist() {
+  const answers = CHECKLIST.map((text) => ({ text, status: 'NOT RUN', note: '' }));
+  if (!process.stdin.isTTY) {
+    console.log('\nTwo-device checklist (no interactive terminal, so every step is recorded as NOT RUN):');
+    printChecklist();
+    return { devices: '', answers };
+  }
+
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const devices = (
+      await rl.question(
+        '\nDevices used, for example "iPhone 15 Safari + MacBook Chrome" (optional): ',
+      )
+    ).trim();
+    console.log(
+      '\nTwo-device checklist. For each step type p (pass), f (fail), s (skip / not run) or q (quit).',
+    );
+    let stopped = false;
+    for (let index = 0; index < CHECKLIST.length; index += 1) {
+      if (stopped) break;
+      console.log(`\n${index + 1}. ${CHECKLIST[index]}`);
+      let choice = '';
+      while (true) {
+        const answer = (await rl.question('   Result [p]ass / [f]ail / [s]kip / [q]uit: '))
+          .trim()
+          .toLowerCase();
+        if (answer === 'q' || answer === 'quit') {
+          stopped = true;
+          choice = 'q';
+          break;
+        }
+        if (answer === '' || answer === 's' || answer === 'skip') {
+          choice = 'NOT RUN';
+          break;
+        }
+        if (answer === 'p' || answer === 'pass' || answer === 'y' || answer === 'yes') {
+          choice = 'PASS';
+          break;
+        }
+        if (answer === 'f' || answer === 'fail' || answer === 'n' || answer === 'no') {
+          choice = 'FAIL';
+          break;
+        }
+        console.log('   Type p, f, s or q.');
+      }
+      if (choice === 'q') break;
+      answers[index].status = choice;
+      if (choice === 'FAIL') {
+        const note = (await rl.question('   Short note about the failure (optional): ')).trim();
+        answers[index].note = note.replace(/\s+/g, ' ');
+      }
+    }
+    return { devices: devices.replace(/\s+/g, ' '), answers };
+  } finally {
+    rl.close();
+  }
+}
+
+function writeKnownGaps({ started, devices, automatic, checklist }) {
+  if (!existsSync(GAPS_PATH)) {
+    console.log(`\n${GAPS_PATH} not found; results were not written.`);
+    return;
+  }
+
+  const lines = [];
+  lines.push('## Real-device run');
+  lines.push('');
+  lines.push(
+    `Run on ${started} against \`${base}\`${devices ? ` on ${devices}` : ''}.`,
+  );
+  lines.push('');
+  lines.push('### Automatic checks');
+  lines.push('');
+  if (automatic.length === 0) lines.push('- No automatic checks ran.');
+  for (const row of automatic) {
+    lines.push(
+      `- ${row.ok ? 'PASS' : 'FAIL'} — ${row.name}${row.detail ? ` (${row.detail})` : ''}`,
+    );
+  }
+  lines.push('');
+  lines.push('### Two-device checklist');
+  lines.push('');
+  checklist.forEach((row, index) => {
+    lines.push(
+      `${index + 1}. ${row.status} — ${row.text}${row.note ? ` Note: ${row.note}` : ''}`,
+    );
+  });
+  const section = `${lines.join('\n')}\n`;
+
+  const current = readFileSync(GAPS_PATH, 'utf8');
+  const heading = '## Real-device run';
+  const marker = `\n${heading}\n`;
+  const start = current.indexOf(marker);
+  let next;
+  if (start === -1) {
+    next = `${current}${current.endsWith('\n') ? '\n' : '\n\n'}${section}`;
+  } else {
+    const contentStart = start + 1;
+    const rest = current.slice(contentStart);
+    const match = /\n## /.exec(rest.slice(heading.length));
+    if (match) {
+      const after = contentStart + heading.length + match.index + 1;
+      next = `${current.slice(0, contentStart)}${section}\n${current.slice(after)}`;
+    } else {
+      next = `${current.slice(0, contentStart)}${section}`;
+    }
+  }
+  writeFileSync(GAPS_PATH, next);
+  console.log('\nResults written to docs/KNOWN-GAPS.md under "Real-device run".');
+}
+
+async function main() {
+  const started = new Date().toISOString();
+  await runAutomatic();
+  const automatic = results.slice();
+  const autoFailed = automatic.filter((row) => !row.ok).length;
+  console.log(`\n${automatic.length - autoFailed}/${automatic.length} automatic checks passed.`);
+
+  const { devices, answers } = await runChecklist();
+  if (noWrite) {
+    console.log('\n--no-write: docs/KNOWN-GAPS.md was not changed.');
+  } else {
+    writeKnownGaps({ started, devices, automatic, checklist: answers });
+  }
+
+  if (accounts.length > 0) {
+    console.log(`Remove the throwaway accounts in Admin when done: ${accounts.join(', ')}.`);
+  }
+  const passed = answers.filter((row) => row.status === 'PASS').length;
+  const failed = answers.filter((row) => row.status === 'FAIL').length;
+  const skipped = answers.length - passed - failed;
+  console.log(
+    `Checklist: ${passed} passed, ${failed} failed, ${skipped} not run (${answers.length} steps).`,
+  );
+  process.exitCode = autoFailed === 0 && failed === 0 ? 0 : 1;
 }
 
 main().catch((error) => {

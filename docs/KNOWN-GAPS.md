@@ -2,6 +2,12 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Real-device run
+
+Not run on two real devices yet. Run `node scripts/real-device-test.mjs
+https://<host>` on the tailnet; it replaces this section with the dated
+automatic and checklist results.
+
 ## Dependencies (1.3)
 
 `npm audit --omit=dev` still reports high findings that need a breaking upgrade:
@@ -49,9 +55,12 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - MinIO is published on tailnet HTTPS port 9443 because presigned URLs are
   signed for their exact host and path; a same-origin `/s3` prefix breaks the
   S3 signature.
-- Push and real-device call checks still need two real devices on the tailnet;
-  `scripts/real-device-test.mjs` automates only API, web, socket and presign
-  checks.
+- Push and real-device call checks still need two real devices on the tailnet.
+  `scripts/real-device-test.mjs` runs the automatic API, web, socket and presign
+  checks, then asks the two-device checklist and writes the dated results under
+  "Real-device run". Here it was run against the local API with stdin closed
+  (all 10 automatic checks passed, all 18 checklist steps recorded NOT RUN) and
+  the file replace logic was checked twice; no real two-device run was done.
 - Backups are local files; there is no off-site copy or scheduled job built in.
 
 ## Group admin (6f.7)
