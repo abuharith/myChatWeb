@@ -2,14 +2,12 @@
 
 A real-time chat and calling platform with a dark, mythic-cosmic visual identity.
 
-> **Status:** Phases 1–6 are done: auth, messaging, media, calls,
-> search, Settings, stories, contacts, push (unproven until HTTPS), admin
-> moderation, replies, reactions, message edit, forward, pins and group admin.
-> Phase 7 hosting adds Docker images, a production compose stack, secret
-> generation, Tailscale serve HTTPS without Funnel, first-admin, backup/restore
-> and a real-device test script — see
-> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Known gaps and the Step 0 run-through
-> are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
+> **Status:** Phases 1–7 are done: auth, messaging, media, calls, search,
+> settings, stories, contacts, push (unproven), admin, replies, reactions,
+> edit, forward, pins, group admin and the Tailscale-hosted Docker stack.
+> Start with [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); gaps and the Step 0
+> run-through are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md); the summary is
+> [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md).
 
 ## Quickstart
 
