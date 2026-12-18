@@ -143,10 +143,15 @@ From a second device on the tailnet (Node 22, no `npm install` needed):
 node scripts/real-device-test.mjs https://your-host.tailnet.ts.net
 ```
 
-The script registers two throwaway accounts (`rd_<time>_a/b`), checks health,
-web delivery, REST send/read, live Socket.IO delivery and media presign over
-HTTPS. It prints a manual checklist for calls, uploads and push. Remove the test
-accounts with the Admin screen when you are done.
+The script registers two throwaway accounts (`rd_<time>_a/b`), runs automatic
+checks (health, web delivery, REST send/read, live Socket.IO delivery and media
+presign over HTTPS), then asks for a numbered two-device checklist answer per
+step: pass, fail or skip. It writes the dated results to `docs/KNOWN-GAPS.md`
+under "Real-device run" and prints the account names to remove in Admin.
+
+Options: `--skip-web` skips the web shell check; `--no-write` leaves
+`docs/KNOWN-GAPS.md` unchanged; `--dry-run` prints the checklist only with no
+network calls or file changes.
 
 ## 9. Push notification checklist (prove it over HTTPS)
 
