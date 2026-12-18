@@ -2,6 +2,19 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Dependencies (1.3)
+
+`npm audit --omit=dev` still reports high findings that need a breaking upgrade:
+
+- `zod` (<4.6.6): patched only in zod 4.6.7. The shared schemas use zod 3, so
+  this needs a zod 4 migration (breaking).
+- `effect` (<=3.22.0) and `deepmerge-ts` (<8.0.0): pulled in by
+  `@prisma/config` inside `prisma@6.19.3`, which pins both exact versions and is
+  the last 6.x release. A fix needs Prisma 7 (`npm audit fix --force` proposes
+  prisma@7.10.1), a breaking upgrade of the client and CLI.
+- `ws` was updated to 8.23.0 (through `engine.io-client@6.6.9`) with
+  `npm audit fix`; no `--force` was used.
+
 ## Shared media panel (1.1)
 
 - The panel loads the newest 60 items per chat from
