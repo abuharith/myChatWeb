@@ -26,7 +26,7 @@ import { claimCallRoom } from '../lib/callLeader';
 import { useNotificationStore } from './notifications';
 
 export type CallPhase =
-  'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active' | 'ended';
+  'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active';
 
 interface CallState {
   phase: CallPhase;
@@ -76,7 +76,7 @@ let localUserId: string | null = null;
 let pc: RTCPeerConnection | null = null;
 let pendingCandidates: RTCIceCandidateInit[] = [];
 let offerSent = false;
-let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+let endedNoteTimer: ReturnType<typeof setTimeout> | null = null;
 let qualityTimer: ReturnType<typeof setInterval> | null = null;
 /** The camera track to restore when a screen share stops. */
 let cameraTrack: MediaStreamTrack | null = null;
@@ -89,6 +89,11 @@ let attempt = 0;
 /** Held while this tab owns the LiveKit room, so another tab cannot take it. */
 let roomLease: (() => void) | null = null;
 let roomLeaseCallId: string | null = null;
+
+function clearEndedNote(): void {
+  if (endedNoteTimer) clearTimeout(endedNoteTimer);
+  endedNoteTimer = null;
+}
 
 function releaseRoomLease(): void {
   roomLease?.();
@@ -377,6 +382,7 @@ function onIncoming(event: CallIncomingEvent): void {
     emit('call:busy', { callId: event.callId });
     return;
   }
+  clearEndedNote();
   useCallStore.setState({
     phase: 'incoming',
     incoming: event,
@@ -435,8 +441,7 @@ function onEnded(event: CallEndedEvent): void {
     attempt += 1;
     closePeer();
     stopLocalStream();
-    if (dismissTimer) clearTimeout(dismissTimer);
-    dismissTimer = null;
+    clearEndedNote();
     useCallStore.setState({ ...initialState });
     return;
   }
@@ -452,21 +457,16 @@ function onEnded(event: CallEndedEvent): void {
   }
   closePeer();
   stopLocalStream();
-  if (dismissTimer) clearTimeout(dismissTimer);
-  useCallStore.setState({
-    phase: 'ended',
-    localStream: null,
-    remoteStream: null,
-    screenStream: null,
-    muted: false,
-    cameraOn: false,
-    screenSharing: false,
-    answeredAtMs: null,
-    quality: 'UNKNOWN',
-    qualityStats: null,
-    endedReason: event.reason,
-  });
-  dismissTimer = setTimeout(() => useCallStore.getState().dismiss(), 4000);
+  clearEndedNote();
+  // Back to idle at once so the next call is answered, not refused as busy.
+  // The "Call ended" note lives beside the call phase and expires on its own.
+  useCallStore.setState({ ...initialState, endedReason: event.reason });
+  endedNoteTimer = setTimeout(() => {
+    endedNoteTimer = null;
+    if (useCallStore.getState().phase === 'idle') {
+      useCallStore.setState({ endedReason: null });
+    }
+  }, 4000);
 }
 
 /**
@@ -593,6 +593,7 @@ export const useCallStore = create<CallState>((set, get) => ({
   start: async (conversationId, kind, scope = 'DIRECT') => {
     const state = get();
     if (state.phase !== 'idle') return;
+    clearEndedNote();
     if (!socket?.connected) {
       set({ error: 'Realtime is offline; try again when reconnected' });
       return;
@@ -709,6 +710,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     if (!incoming || !socket?.connected) return;
     // A double Accept must not request two tokens and open two rooms.
     if (get().phase === 'connecting' || get().phase === 'active') return;
+    clearEndedNote();
 
     const attemptId = ++attempt;
     if (!get().call) set({ phase: 'connecting', quality: 'UNKNOWN', error: null });
@@ -826,6 +828,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     const state = get();
     if (state.phase !== 'idle') return;
     if (call.scope !== 'GROUP' || call.status !== 'ACTIVE') return;
+    clearEndedNote();
     if (!socket?.connected) {
       set({ error: 'Realtime is offline; try again when reconnected' });
       return;
@@ -887,6 +890,7 @@ export const useCallStore = create<CallState>((set, get) => ({
 
   decline: () => {
     attempt += 1;
+    clearEndedNote();
     const incoming = get().incoming;
     if (incoming) emit('call:decline', { callId: incoming.callId });
     closePeer();
@@ -896,6 +900,7 @@ export const useCallStore = create<CallState>((set, get) => ({
 
   hangup: () => {
     attempt += 1;
+    clearEndedNote();
     const call = get().call;
     if (call?.scope === 'GROUP') {
       // Leaving a group is not ending it: the server closes the call only when
@@ -915,8 +920,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     attempt += 1;
     useGroupCallStore.getState().leave();
     releaseRoomLease();
-    if (dismissTimer) clearTimeout(dismissTimer);
-    dismissTimer = null;
+    clearEndedNote();
     closePeer();
     stopLocalStream();
     set({ ...initialState });
@@ -1099,8 +1103,7 @@ export function resetCallSession(): void {
   releaseRoomLease();
   closePeer();
   stopLocalStream();
-  if (dismissTimer) clearTimeout(dismissTimer);
-  dismissTimer = null;
+  clearEndedNote();
   socket = null;
   localUserId = null;
   useNotificationStore.getState().reset();

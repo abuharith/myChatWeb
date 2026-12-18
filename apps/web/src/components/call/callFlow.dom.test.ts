@@ -272,6 +272,28 @@ describe('incoming call banner and Calls badge', () => {
     expect(useCallStore.getState().phase).toBe('idle');
   });
 
+  it('shows a corner Call ended note and takes the next call right away', () => {
+    const { emitted, handlers } = setupSocket();
+    useCallStore.setState({ phase: 'active', call: activeCall });
+    renderFlow();
+
+    send(handlers, 'call:ended', {
+      callId: 'call-1',
+      reason: 'HANGUP',
+      durationSeconds: 9,
+    });
+
+    // The call phase is idle right away; only the note stays on screen.
+    expect(useCallStore.getState().phase).toBe('idle');
+    expect(screen.queryByRole('button', { name: 'Hang up' })).toBeNull();
+    expect(screen.getByText('Call ended')).toBeTruthy();
+
+    send(handlers, 'call:incoming', incoming('call-9'));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Incoming voice call');
+    expect(emitted.map((entry) => entry.event)).not.toContain('call:busy');
+    expect(screen.queryByText('Call ended')).toBeNull();
+  });
+
   it('accepts from the banner and opens the active call', async () => {
     const { emitted, handlers } = setupSocket();
     apiGet.mockResolvedValue({ call: ringingCall, turn: null } as CallCredentialsDTO);

@@ -223,42 +223,42 @@ export function CallOverlay() {
     );
   }
 
-  if (phase === 'ended') {
+  if (phase === 'idle') {
+    if (error) {
+      return (
+        <div className="fixed bottom-5 right-5 z-[75] w-[min(22rem,calc(100vw-2.5rem))]">
+          <div className="glass-heavy chamfer border border-[color:rgba(255,90,31,0.35)] p-3.5">
+            <p className="text-xs text-[color:var(--ember)]">{error}</p>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="mt-2 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/50 hover:text-bone"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      );
+    }
+    if (!endedReason) return null;
+    // A corner note, not a screen: the call phase is already idle, so a new
+    // call can ring and start while this is still visible.
     return (
-      <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
+      <div className="pointer-events-none fixed bottom-5 right-5 z-[75] w-[min(22rem,calc(100vw-2.5rem))]">
         <div
-          className="absolute inset-0 bg-[rgba(5,3,10,0.72)] backdrop-blur-sm"
-          aria-hidden
-        />
-        <div className="glass-heavy chamfer relative z-10 w-full max-w-sm border border-[color:var(--hairline)] p-6 text-center">
-          <GemIcon gem="crimson" size={34} className="mx-auto opacity-80" />
-          <h2 className="mt-3 font-display text-xl tracking-[0.08em] text-bone">
-            Call ended
-          </h2>
-          <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-bone/40">
-            {endedReason?.toLowerCase() ?? 'hangup'}
-          </p>
-          <Button variant="metal" size="sm" className="mt-5" onClick={dismiss}>
+          role="status"
+          className="glass-heavy chamfer pointer-events-auto flex items-center gap-3 border border-[color:var(--hairline)] p-3.5"
+        >
+          <GemIcon gem="crimson" size={22} className="shrink-0 opacity-80" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-bone">Call ended</p>
+            <p className="mt-0.5 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/40">
+              {endedReason.toLowerCase()}
+            </p>
+          </div>
+          <Button variant="metal" size="sm" onClick={dismiss}>
             Close
           </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (phase === 'idle') {
-    if (!error) return null;
-    return (
-      <div className="fixed bottom-5 right-5 z-[75] w-[min(22rem,calc(100vw-2.5rem))]">
-        <div className="glass-heavy chamfer border border-[color:rgba(255,90,31,0.35)] p-3.5">
-          <p className="text-xs text-[color:var(--ember)]">{error}</p>
-          <button
-            type="button"
-            onClick={dismiss}
-            className="mt-2 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/50 hover:text-bone"
-          >
-            Dismiss
-          </button>
         </div>
       </div>
     );

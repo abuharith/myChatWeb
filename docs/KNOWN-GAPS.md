@@ -113,9 +113,10 @@ profiles, and a new account for the ban check. Not two browser products.
 - **Observed, fixed in `fix/shared-media-panel`:** the right-hand Shared media
   panel now lists the chat's photos, videos and voice notes instead of the old
   Phase 4 placeholder text.
-- **Observed, not changed:** after a call ends, the "Call ended" overlay keeps
-  the call phase for 4 seconds; an incoming call in that window is answered
-  busy.
+- **Observed, fixed in `fix/call-ended-overlay`:** after a call ends, the call
+  phase returns to idle at once and the "Call ended" note is a corner toast
+  that clears after 4 seconds, so an incoming call in that window rings
+  normally.
 
 ## Replies (6f.1)
 
