@@ -20,6 +20,18 @@ if [ -z "$host" ]; then
   exit 1
 fi
 
+# Coturn and LiveKit publish only on TAILSCALE_IP, so it must be this machine.
+expected_ip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
+env_ip="$(sed -n 's/^TAILSCALE_IP=//p' "$env_file" | head -n 1)"
+if [ -z "$env_ip" ]; then
+  echo "TAILSCALE_IP is missing in $env_file. Rerun scripts/generate-secrets.mjs with --ip ${expected_ip:-<tailscale-ip>}." >&2
+  exit 1
+fi
+if [ -n "$expected_ip" ] && [ "$env_ip" != "$expected_ip" ]; then
+  echo "TAILSCALE_IP in $env_file ($env_ip) does not match this machine ($expected_ip)." >&2
+  exit 1
+fi
+
 # Funnel exposes services to the public internet. Refuse to continue if it is on.
 funnel="$(tailscale funnel status 2>&1 || true)"
 if printf '%s\n' "$funnel" | grep -qiE 'funnel (is )?on'; then

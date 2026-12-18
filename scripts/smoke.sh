@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Post-start smoke checks for the Tailscale-hosted stack. Run after
+# scripts/prod-compose.sh up -d --build and scripts/tailscale-serve.sh.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+ENV_FILE="${ENV_FILE:-.env.production}"
+failures=0
+
+pass() { printf 'PASS  %s\n' "$1"; }
+fail() {
+  printf 'FAIL  %s\n' "$1"
+  if [ -n "${2:-}" ]; then printf '      %s\n' "$2"; fi
+  failures=$((failures + 1))
+}
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -n 1; }
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "Missing $ENV_FILE. Run scripts/generate-secrets.mjs first." >&2
+  exit 1
+fi
+host="$(env_value PUBLIC_HOST)"
+ip="$(env_value TAILSCALE_IP)"
+if [ -z "$host" ] || [ -z "$ip" ]; then
+  echo "PUBLIC_HOST and TAILSCALE_IP must be set in $ENV_FILE." >&2
+  exit 1
+fi
+base="https://${host}"
+
+# 1. All containers running and healthy.
+ps_json="$(scripts/prod-compose.sh ps -a --format json 2>/dev/null || true)"
+if [ -z "$ps_json" ]; then
+  fail "Compose stack is not running" "Start it with scripts/prod-compose.sh up -d --build, then check 'scripts/prod-compose.sh ps'."
+elif command -v node >/dev/null 2>&1; then
+  if problems="$(printf '%s' "$ps_json" | node -e '
+let raw = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => { raw += chunk; });
+process.stdin.on("end", () => {
+  const text = raw.trim();
+  let rows = [];
+  try {
+    const parsed = JSON.parse(text);
+    rows = Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    rows = text.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  }
+  const expected = ["postgres", "redis", "minio", "api", "web", "coturn", "livekit"];
+  const problems = [];
+  for (const name of expected) {
+    const row = rows.find((r) => String(r.Service ?? "") === name)
+      ?? rows.find((r) => String(r.Name ?? "").includes(name));
+    if (!row) { problems.push(`${name} not found`); continue; }
+    const state = String(row.State ?? "").toLowerCase();
+    const health = String(row.Health ?? "").toLowerCase();
+    if (state !== "running") problems.push(`${name} state=${state || "unknown"}`);
+    else if (health && health !== "healthy") problems.push(`${name} health=${health}`);
+  }
+  if (problems.length) { console.log(problems.join("; ")); process.exit(1); }
+  console.log("all running");
+});
+' 2>&1)"; then
+    pass "All 7 containers are running and healthy"
+  else
+    fail "Container health check failed" "$problems — inspect with scripts/prod-compose.sh ps and scripts/prod-compose.sh logs <service>."
+  fi
+else
+  fail "Node 22 is needed for the container and upload checks" "Install Node.js 22 and run scripts/smoke.sh again."
+fi
+
+# 2. Health over HTTPS.
+if command -v curl >/dev/null 2>&1; then
+  health="$(curl -fsS --max-time 10 "${base}/v1/health" 2>/dev/null || true)"
+  if printf '%s' "$health" | grep -q '"status":"ok"'; then
+    pass "${base}/v1/health answered ok over HTTPS"
+  else
+    fail "${base}/v1/health did not answer ok" "Check 'scripts/prod-compose.sh logs web api' and 'tailscale serve status'. HTTPS certificates must be enabled in Tailscale."
+  fi
+else
+  fail "curl is not installed" "Install curl for the health and LiveKit checks."
+fi
+
+# 3. WebSocket upgrade through nginx over HTTPS.
+if command -v node >/dev/null 2>&1; then
+  if ws_out="$(node --input-type=module - "$base" <<'NODE' 2>&1
+const base = process.argv[2];
+const url = base.replace(/^http/, "ws") + "/socket.io/?EIO=4&transport=websocket";
+const ws = new WebSocket(url);
+const timer = setTimeout(() => { console.error("no open packet within 8s"); process.exit(1); }, 8000);
+ws.onmessage = (event) => {
+  const text = String(event.data);
+  clearTimeout(timer);
+  if (text.startsWith("0")) {
+    console.log("open packet received");
+    ws.close();
+    process.exit(0);
+  }
+  console.error(`unexpected packet: ${text.slice(0, 40)}`);
+  process.exit(1);
+};
+ws.onerror = () => { clearTimeout(timer); console.error("websocket connection failed"); process.exit(1); };
+NODE
+)"; then
+    pass "WebSocket upgrade over HTTPS works ($ws_out)"
+  else
+    fail "WebSocket upgrade over HTTPS failed" "$ws_out — check the nginx /socket.io/ block and 'scripts/prod-compose.sh logs api web'."
+  fi
+fi
+
+# 4. Presigned upload and download round-trip through MinIO on port 9443.
+if command -v node >/dev/null 2>&1; then
+  if upload_out="$(node --input-type=module - "$base" <<'NODE' 2>&1
+const base = process.argv[2];
+const suffix = Math.random().toString(36).slice(2, 8);
+const username = `smoke_${Date.now().toString(36)}_${suffix}`;
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWM4sUD9PwgzwBgAW7IKOUa+R9YAAAAASUVORK5CYII=", "base64");
+const json = { "content-type": "application/json" };
+const reg = await fetch(`${base}/v1/auth/register`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({ username, displayName: "Smoke Test", email: `${username}@voidlink.test`, password: "Smoke-Test-Pass-123" }),
+});
+if (!reg.ok) throw new Error(`register failed (${reg.status}): ${(await reg.text()).slice(0, 160)}`);
+const auth = (await reg.json()).data;
+const authHeaders = { ...json, Authorization: `Bearer ${auth.accessToken}` };
+const presignedRes = await fetch(`${base}/v1/uploads/presign`, {
+  method: "POST",
+  headers: authHeaders,
+  body: JSON.stringify({ kind: "IMAGE", mimeType: "image/png", sizeBytes: png.length }),
+});
+if (!presignedRes.ok) throw new Error(`presign failed (${presignedRes.status}): ${(await presignedRes.text()).slice(0, 160)}`);
+const presigned = (await presignedRes.json()).data;
+const put = await fetch(presigned.url, { method: "PUT", headers: presigned.headers, body: png });
+if (!put.ok) throw new Error(`upload failed (${put.status}) to ${presigned.url.split("?")[0]} — check S3_PUBLIC_ENDPOINT, MinIO, and tailscale serve on port 9443`);
+const completeRes = await fetch(`${base}/v1/uploads/${presigned.uploadId}/complete`, {
+  method: "POST",
+  headers: authHeaders,
+  body: JSON.stringify({}),
+});
+if (!completeRes.ok) throw new Error(`complete failed (${completeRes.status}): ${(await completeRes.text()).slice(0, 160)}`);
+const completed = (await completeRes.json()).data;
+const mediaRes = await fetch(`${base}${completed.attachment.url}`);
+if (!mediaRes.ok) throw new Error(`download failed (${mediaRes.status})`);
+const bytes = Buffer.from(await mediaRes.arrayBuffer());
+if (bytes.length === 0) throw new Error("downloaded media was empty");
+console.log(`uploaded ${png.length} bytes and downloaded ${bytes.length} bytes as ${username}`);
+NODE
+)"; then
+    pass "Presigned upload and download round-trip works ($upload_out)"
+  else
+    fail "Presigned upload round-trip failed" "$upload_out"
+  fi
+fi
+
+# 5. LiveKit and coturn answer on the Tailscale IP.
+livekit_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "http://${ip}:7880/" 2>/dev/null || true)"
+if [ -n "$livekit_code" ] && [ "$livekit_code" != "000" ]; then
+  pass "LiveKit answers on the Tailscale IP (http://${ip}:7880 -> HTTP ${livekit_code})"
+else
+  fail "LiveKit does not answer on ${ip}:7880" "Check TAILSCALE_IP in $ENV_FILE matches 'tailscale ip -4', the livekit port bindings in docker-compose.prod.yml, and 'scripts/prod-compose.sh logs livekit'."
+fi
+
+if timeout 5 bash -c "exec 3<>/dev/tcp/${ip}/3478" 2>/dev/null; then
+  pass "coturn accepts TCP connections on the Tailscale IP (${ip}:3478)"
+else
+  fail "coturn does not accept TCP connections on ${ip}:3478" "Check TAILSCALE_IP, the coturn port bindings in docker-compose.prod.yml, and 'scripts/prod-compose.sh logs coturn'."
+fi
+
+echo
+if [ "$failures" -gt 0 ]; then
+  echo "smoke: $failures check(s) failed."
+  exit 1
+fi
+echo "smoke: all checks passed."
