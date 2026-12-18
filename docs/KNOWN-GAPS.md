@@ -2,6 +2,24 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Hosting (Phase 7)
+
+- Docker and Compose are not installed in the build VM; the Dockerfiles and
+  `docker-compose.prod.yml` were checked by syntax and review only, not built
+  or started here.
+- Group calls over HTTPS need LiveKit TLS (`wss://`); the compose stack does not
+  terminate TLS for LiveKit yet. Clear `LIVEKIT_URL` to run 1-to-1 calls only,
+  or front LiveKit with a TLS proxy.
+- TURN and LiveKit relay on the tailnet IP only when the secret script gets
+  `--ip`; hosts behind NAT may still need firewall or `external-ip` tuning.
+- MinIO is published on tailnet HTTPS port 9443 because presigned URLs are
+  signed for their exact host and path; a same-origin `/s3` prefix breaks the
+  S3 signature.
+- Push and real-device call checks still need two real devices on the tailnet;
+  `scripts/real-device-test.mjs` automates only API, web, socket and presign
+  checks.
+- Backups are local files; there is no off-site copy or scheduled job built in.
+
 ## Group admin (6f.7)
 
 - Invite links join directly; there is no join-request approval step.

@@ -1,0 +1,132 @@
+# Production-style stack for a small Tailscale-hosted deployment.
+# Secrets and host-specific values come from .env.production, created by
+# scripts/generate-secrets.mjs. Run through scripts/prod-compose.sh so the
+# environment file is always passed:
+#
+#   scripts/generate-secrets.mjs --host your-host.tailnet.ts.net --ip 100.x.y.z
+#   scripts/prod-compose.sh up -d --build
+#   scripts/tailscale-serve.sh
+#
+# Only nginx (8080) and MinIO (9000) bind to localhost; Tailscale serve fronts
+# them over HTTPS inside the tailnet. No Funnel is used.
+name: voidlink
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voidlink
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/generate-secrets.mjs first}
+      POSTGRES_DB: voidlink
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U voidlink -d voidlink']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/generate-secrets.mjs first}
+    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-01-20T14-49-07Z
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-voidlink}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run scripts/generate-secrets.mjs first}
+      # Presigned PUTs come from the browser on the web origin.
+      MINIO_API_CORS_ALLOW_ORIGIN: ${WEB_ORIGIN:-*}
+    command: ['server', '/data', '--console-address', ':9001']
+    ports:
+      - '127.0.0.1:9000:9000'
+    volumes:
+      - media-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'mc ready local || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      - api
+
+  # TURN relay for 1-to-1 calls. Config is generated with TURN_SECRET.
+  coturn:
+    image: coturn/coturn:4.6.2
+    restart: unless-stopped
+    command: ['-c', '/etc/coturn/turnserver.conf']
+    volumes:
+      - ./docker/coturn.prod.conf:/etc/coturn/turnserver.conf:ro
+    ports:
+      - '3478:3478'
+      - '3478:3478/udp'
+      - '5349:5349'
+      - '5349:5349/udp'
+      - '49160-49200:49160-49200/udp'
+
+  # LiveKit SFU for group calls. Config is generated with the LiveKit keys.
+  livekit:
+    image: livekit/livekit-server:v1.8.4
+    restart: unless-stopped
+    command: ['--config', '/etc/livekit.yaml']
+    volumes:
+      - ./docker/livekit.prod.yaml:/etc/livekit.yaml:ro
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '50000-50100:50000-50100/udp'
+    depends_on:
+      - coturn
+
+volumes:
+  postgres-data:
+  redis-data:
+  media-data:
