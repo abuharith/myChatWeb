@@ -15,3 +15,6 @@ apps/server/prisma/dev.db
 .vite
 artifacts
 *.tsbuildinfo
+.env.production
+docker/*.prod.*
+backups/

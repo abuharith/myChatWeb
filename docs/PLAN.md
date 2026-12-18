@@ -1201,6 +1201,19 @@ tombstone, media, encrypted, blank body, block and socket ack/broadcast; web
 tests cover the action visibility, editor and cancel, submit with `(edited)`
 and the error case. `npm run verify` passed all checks.
 
+**Hosting (Phase 7).** The `feat/hosting` branch adds the production stack:
+`docker/server.Dockerfile` (Node 22 + ffmpeg, runs migrations then the API),
+`docker/web.Dockerfile` (Vite build behind nginx with SPA fallback and `/v1`,
+`/socket.io` proxy), `docker-compose.prod.yml` (Postgres, Redis, MinIO, API,
+web, coturn, LiveKit), `scripts/generate-secrets.mjs` (writes `.env.production`,
+coturn and LiveKit configs with generated secrets and VAPID keys),
+`scripts/tailscale-serve.sh` (tailnet-only HTTPS on 443 and MinIO on 9443;
+refuses Funnel), `scripts/prod-compose.sh`, `scripts/backup.sh`,
+`scripts/restore.sh`, `src` CLI `admin:first` to promote the first admin, and
+`scripts/real-device-test.mjs` (Node 22 fetch/WebSocket smoke test plus manual
+checklist). `docs/DEPLOYMENT.md` is rewritten around this flow. Docker is not
+available in the build VM, so the images and compose file were not run here.
+
 **Group admin (6f.7).** The `feat/group-admin` branch reuses the existing
 `ParticipantRole`, `Participant.mutedUntil`, `Conversation.description` and
 `ConversationInvite` columns; one additive migration adds

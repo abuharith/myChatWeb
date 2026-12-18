@@ -5,8 +5,11 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > **Status:** Phases 1–6 are done: auth, messaging, media, calls,
 > search, Settings, stories, contacts, push (unproven until HTTPS), admin
 > moderation, replies, reactions, message edit, forward, pins and group admin.
-> Next: the Phase 7 hosting pass. Known gaps and the Step 0 run-through are in
-> [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
+> Phase 7 hosting adds Docker images, a production compose stack, secret
+> generation, Tailscale serve HTTPS without Funnel, first-admin, backup/restore
+> and a real-device test script — see
+> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Known gaps and the Step 0 run-through
+> are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
 
 ## Quickstart
 
