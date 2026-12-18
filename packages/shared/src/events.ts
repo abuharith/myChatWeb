@@ -75,6 +75,12 @@ export interface AttachmentDTO {
   openedAt: string | null;
 }
 
+/** One item in a chat's shared media panel; newest message first. */
+export interface ConversationMediaItemDTO extends AttachmentDTO {
+  messageId: string;
+  createdAt: string;
+}
+
 export interface PresignedUploadDTO {
   uploadId: string;
   key: string;

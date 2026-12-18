@@ -227,6 +227,11 @@ export function buildRouter(): Router {
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));
   router.post('/conversations/:id/messages', authGuard, asyncHandler(conversationController.sendMessage));
   router.get('/conversations/:id/pinned', authGuard, asyncHandler(messagesController.listPinned));
+  router.get(
+    '/conversations/:id/media',
+    authGuard,
+    asyncHandler(mediaController.conversationMedia),
+  );
   router.get('/messages/search', authGuard, searchLimiter, asyncHandler(messagesController.search));
   router.post('/messages/:id/forward', authGuard, asyncHandler(messagesController.forwardMessage));
   router.post('/messages/:id/pin', authGuard, asyncHandler(messagesController.pinMessage));
