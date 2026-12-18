@@ -12,6 +12,7 @@ import {
   type AttachmentKind,
   type AttachmentUrlsDTO,
   type CompletedUploadDTO,
+  type ConversationMediaItemDTO,
   type OpenViewOnceDTO,
   type PresignedUploadDTO,
 } from '@voidlink/shared';
@@ -532,6 +533,72 @@ export async function refreshAttachmentUrls(
       : null,
     expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
   };
+}
+
+const CONVERSATION_MEDIA_DEFAULT: AttachmentKind[] = ['IMAGE', 'VIDEO', 'VOICE'];
+const CONVERSATION_MEDIA_BY_FILTER: Record<string, AttachmentKind[]> = {
+  image: ['IMAGE'],
+  video: ['VIDEO'],
+  voice: ['VOICE'],
+  file: ['FILE'],
+};
+const CONVERSATION_MEDIA_LIMIT = 60;
+
+/**
+ * Shared media for one chat. View-once media is left out (it burns on open),
+ * as are purged rows and media on tombstones or messages hidden by the caller.
+ */
+export async function listConversationMedia(
+  userId: string,
+  conversationId: string,
+  kind?: unknown,
+): Promise<ConversationMediaItemDTO[]> {
+  let kinds = CONVERSATION_MEDIA_DEFAULT;
+  if (typeof kind === 'string' && kind.length > 0) {
+    const mapped = CONVERSATION_MEDIA_BY_FILTER[kind];
+    if (!mapped) throw badRequest('Unknown media kind');
+    kinds = mapped;
+  }
+
+  const conversation = await prisma.conversation.findFirst({
+    where: {
+      id: conversationId,
+      deletedAt: null,
+      participants: { some: { userId, leftAt: null } },
+    },
+    select: { id: true },
+  });
+  if (!conversation) throw notFound('Conversation not found');
+
+  const rows = await prisma.attachment.findMany({
+    where: {
+      purgedAt: null,
+      viewOnce: false,
+      kind: { in: kinds },
+      message: {
+        conversationId,
+        deletedForEveryone: false,
+        deletedAt: null,
+        hides: { none: { userId } },
+      },
+    },
+    include: { message: { select: { id: true, createdAt: true } } },
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  });
+
+  return rows
+    .filter(
+      (row): row is typeof row & { message: { id: string; createdAt: Date } } =>
+        row.message !== null,
+    )
+    .sort((a, b) => b.message.createdAt.getTime() - a.message.createdAt.getTime())
+    .slice(0, CONVERSATION_MEDIA_LIMIT)
+    .map((row) => ({
+      ...toAttachmentDTO(row),
+      messageId: row.message.id,
+      createdAt: row.message.createdAt.toISOString(),
+    }));
 }
 
 export interface ResolvedMedia {

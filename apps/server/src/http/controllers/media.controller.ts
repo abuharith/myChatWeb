@@ -25,6 +25,16 @@ export async function refreshUrls(req: Request, res: Response) {
   res.json({ data });
 }
 
+export async function conversationMedia(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const media = await mediaService.listConversationMedia(
+    req.auth.userId,
+    req.params.id ?? '',
+    req.query.kind,
+  );
+  res.json({ data: { media } });
+}
+
 export async function viewOnce(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const data = await mediaService.openViewOnce(req.auth.userId, req.params.id ?? '');

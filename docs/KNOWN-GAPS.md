@@ -2,6 +2,16 @@
 
 Short list of what a phase left out on purpose, so the final review sees it.
 
+## Shared media panel (1.1)
+
+- The panel loads the newest 60 items per chat from
+  `GET /v1/conversations/:id/media`; older items are not paged.
+- View-once media, purged media and media on messages deleted for everyone or
+  hidden for you do not appear. Only photos, videos and voice notes are listed.
+- Voice notes play inline; only photos and videos open in the lightbox.
+- The Media dock tab has no cross-chat gallery; it points to the chat side panel.
+- Covered by jsdom tests only; not viewed in a real browser.
+
 ## Hosting (Phase 7)
 
 - Docker and Compose are not installed in the build VM; the Dockerfiles and
@@ -100,10 +110,12 @@ profiles, and a new account for the ban check. Not two browser products.
   none), so calls stay at "Connecting…". Group calls show "Group calls are
   not configured on this server" until LiveKit runs (Phase 7). Push is still
   unproven.
+- **Observed, fixed in `fix/shared-media-panel`:** the right-hand Shared media
+  panel now lists the chat's photos, videos and voice notes instead of the old
+  Phase 4 placeholder text.
 - **Observed, not changed:** after a call ends, the "Call ended" overlay keeps
   the call phase for 4 seconds; an incoming call in that window is answered
-  busy. The right-hand Shared media panel still shows the old Phase 4
-  placeholder text.
+  busy.
 
 ## Replies (6f.1)
 

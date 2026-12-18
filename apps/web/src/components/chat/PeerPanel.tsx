@@ -2,6 +2,7 @@ import type { ConversationDTO } from '@voidlink/shared';
 import { formatLastSeen } from '../../lib/format';
 import { useChatStore } from '../../store/chat';
 import { GroupAdminPanel } from './GroupAdminPanel';
+import { SharedMediaPanel } from './SharedMediaPanel';
 import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
 import { Panel } from '../ui/Panel';
@@ -73,14 +74,7 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
 
       {isGroup ? <GroupAdminPanel conversation={conversation} /> : null}
 
-      <Panel eyebrow="Shared" title="Media">
-        <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">
-          <GemIcon gem="amber" size={22} className="opacity-60" />
-          <p className="mt-2 text-[0.7rem] leading-relaxed text-bone/35">
-            Photos, video and voice notes arrive with Phase 4.
-          </p>
-        </div>
-      </Panel>
+      <SharedMediaPanel conversationId={conversation.id} />
 
       <Panel eyebrow="Security" title="The ward">
         <p className="text-[0.7rem] leading-relaxed text-bone/40">
