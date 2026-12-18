@@ -34,6 +34,7 @@ const steps = [
   ['Typecheck shared', npm, ['run', 'typecheck', '-w', '@voidlink/shared']],
   ['Typecheck server', npm, ['run', 'typecheck', '-w', '@voidlink/server']],
   ['Typecheck web', npm, ['run', 'typecheck', '-w', '@voidlink/web']],
+  ['Hosted files have no dev defaults', process.execPath, ['scripts/check-prod-defaults.mjs']],
   ['Server tests', npm, ['test', '-w', '@voidlink/server']],
   ['Web tests', npm, ['test', '-w', '@voidlink/web']],
   ['Media verification', npm, ['run', 'media:verify', '-w', '@voidlink/server']],

@@ -25,16 +25,27 @@ Short list of what a phase left out on purpose, so the final review sees it.
 - The Media dock tab has no cross-chat gallery; it points to the chat side panel.
 - Covered by jsdom tests only; not viewed in a real browser.
 
-## Hosting (Phase 7)
+## Hosting (Phase 7 / item 2)
 
-- Docker and Compose are not installed in the build VM; the Dockerfiles and
-  `docker-compose.prod.yml` were checked by syntax and review only, not built
-  or started here.
+- Docker, Compose and Tailscale are not installed in the build VM. The
+  Dockerfiles, `docker-compose.prod.yml`, `scripts/preflight.sh`,
+  `scripts/smoke.sh` and the secret script were checked by syntax
+  (`bash -n`, `node --check`) and review only; none were run against a host
+  with Docker and Tailscale, the images were not built and the stack was not
+  started here.
 - Group calls over HTTPS need LiveKit TLS (`wss://`); the compose stack does not
   terminate TLS for LiveKit yet. Clear `LIVEKIT_URL` to run 1-to-1 calls only,
   or front LiveKit with a TLS proxy.
-- TURN and LiveKit relay on the tailnet IP only when the secret script gets
-  `--ip`; hosts behind NAT may still need firewall or `external-ip` tuning.
+- `--ip` is now required by `scripts/generate-secrets.mjs` and becomes
+  `TAILSCALE_IP`. Compose binds coturn/LiveKit ports only on that address, and
+  the generated configs advertise it (`external-ip`, `node_ip`). Inside the
+  containers coturn and LiveKit bind all container interfaces, because Docker
+  port publishing does the host-side restriction. The host firewall must allow
+  TCP/UDP 3478 and 5349 and UDP 49160-49200 / 50000-50100 on the tailnet
+  interface.
+- `scripts/preflight.sh` and `scripts/smoke.sh` were syntax-checked only; the
+  `/dev/tcp` coturn check and `ss`/`lsof` port checks are Linux/macOS shell
+  features and were not run on a real host here.
 - MinIO is published on tailnet HTTPS port 9443 because presigned URLs are
   signed for their exact host and path; a same-origin `/s3` prefix breaks the
   S3 signature.

@@ -12,7 +12,9 @@ and LiveKit.
 
 - A Linux or macOS host with Docker Engine and the Compose plugin.
 - Tailscale installed and signed in on the host: `sudo tailscale up`.
-- Node.js 22 on the host (for the secret script and the device test).
+- MagicDNS and HTTPS certificates turned on in the Tailscale admin console
+  (DNS -> MagicDNS, DNS -> HTTPS Certificates).
+- Node.js 22 on the host (for the secret script, smoke checks and device test).
 - The tailnet hostname and tailnet IP of the host:
   `tailscale ip -4` for the IP, and the machine name in the Tailscale admin
   console or `tailscale status` for `https://<host>.<tailnet>.ts.net`.
@@ -23,32 +25,41 @@ and LiveKit.
 node scripts/generate-secrets.mjs --host your-host.tailnet.ts.net --ip 100.x.y.z
 ```
 
+`--ip` is required. It becomes `TAILSCALE_IP` in `.env.production`; compose
+binds coturn and LiveKit ports only on that address, and the generated call
+configs advertise it (`external-ip` / `node_ip`).
+
 This writes three private files (mode 0600, gitignored):
 
-- `.env.production` — passwords, JWT secrets, media signing secret, VAPID keys
-  and service URLs.
-- `docker/coturn.prod.conf` — TURN shared secret and realm.
-- `docker/livekit.prod.yaml` — LiveKit keys and advertised node IP.
+- `.env.production` — passwords, JWT secrets, media signing secret, VAPID keys,
+  `TAILSCALE_IP` and service URLs.
+- `docker/coturn.prod.conf` — TURN shared secret, realm and `external-ip`.
+- `docker/livekit.prod.yaml` — LiveKit keys and `node_ip`.
 
 It refuses to overwrite existing files unless you pass `--force`. Keep these
 files out of Git and backups you share. VAPID keys are generated here, so push
 needs no extra step.
 
-## 3. Start the stack
+## 3. Preflight, then start
 
 ```bash
+scripts/preflight.sh
 scripts/prod-compose.sh up -d --build
 ```
 
+`scripts/preflight.sh` checks Docker and Compose, Tailscale login, MagicDNS,
+HTTPS certificates, `.env.production` values (empty, default or wrong
+`TAILSCALE_IP`), the generated call configs, free ports and disk space. Each
+failure prints the exact fix. Fix every FAIL before starting.
+
 The API container runs `prisma migrate deploy` before it starts listening. The
-first build takes a few minutes. Check the API through nginx:
+first build takes a few minutes. Port rules:
 
-```bash
-curl http://127.0.0.1:8080/v1/health
-```
-
-Only nginx (`127.0.0.1:8080`) and MinIO (`127.0.0.1:9000`) bind to localhost.
-The other services are reachable only on the compose network or their call ports.
+- `web` binds `127.0.0.1:8080`; `tailscale serve` fronts it on HTTPS.
+- `minio` binds `127.0.0.1:9000`; `tailscale serve` fronts it on port 9443 for
+  browser uploads. It is never reachable off the host except through Tailscale.
+- `coturn` and `livekit` publish only on `TAILSCALE_IP`.
+- `postgres`, `redis` and `api` publish no host ports.
 
 ## 4. HTTPS with Tailscale serve (no Funnel)
 
@@ -59,6 +70,7 @@ scripts/tailscale-serve.sh
 The script:
 
 - refuses to run if Funnel is already on,
+- refuses if `TAILSCALE_IP` is missing or does not match `tailscale ip -4`,
 - serves `https://<host>` (port 443) from nginx on `127.0.0.1:8080`,
 - serves `https://<host>:9443` from MinIO on `127.0.0.1:9000` for browser
   uploads (presigned `PUT` URLs point here),
@@ -70,7 +82,23 @@ The script:
 is not enabled. Test from a phone or another machine on the tailnet; a device
 off the tailnet must not reach the URL.
 
-## 5. First admin
+## 5. Smoke checks
+
+```bash
+scripts/smoke.sh
+```
+
+Run after the stack is up. It checks:
+
+- all seven containers are running and healthy,
+- `https://<host>/v1/health` answers ok,
+- the Socket.IO WebSocket upgrade works through nginx,
+- a presigned upload, completion and download round-trip works (it creates a
+  throwaway `smoke_*` account; remove it in Admin when done),
+- LiveKit answers on `http://<TAILSCALE_IP>:7880` and coturn accepts TCP on
+  `<TAILSCALE_IP>:3478`.
+
+## 6. First admin
 
 The demo seed refuses production, so register the first account in the app,
 then promote it:
@@ -82,7 +110,7 @@ scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <use
 Sign in again afterwards. The command clears that account's sessions so the new
 role reaches the next access token.
 
-## 6. Backup and restore
+## 7. Backup and restore
 
 Backup (database dump plus media volume archive) into `backups/`:
 
@@ -107,7 +135,7 @@ scripts/restore.sh backups/voidlink-db-<stamp>.dump backups/voidlink-media-<stam
 
 Run a test restore before you depend on a backup.
 
-## 7. Real-device test
+## 8. Real-device test
 
 From a second device on the tailnet (Node 22, no `npm install` needed):
 
@@ -120,7 +148,7 @@ web delivery, REST send/read, live Socket.IO delivery and media presign over
 HTTPS. It prints a manual checklist for calls, uploads and push. Remove the test
 accounts with the Admin screen when you are done.
 
-## 8. Push notification checklist (prove it over HTTPS)
+## 9. Push notification checklist (prove it over HTTPS)
 
 Push delivery through FCM was accepted once, but no notification appeared in
 Chrome. Treat push as **unproven** until this list passes on two devices.
@@ -153,12 +181,44 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
 ## Calls on the tailnet
 
 - 1-to-1 calls use TURN (`TURN_URL=turn:<host>:3478`) with the generated shared
-  secret. Passing `--ip` to the secret script advertises the tailnet IP so
-  relays work when the host sits behind NAT.
+  secret. Coturn advertises `TAILSCALE_IP` as `external-ip`, and its ports
+  publish only on that address. The host firewall must allow TCP/UDP 3478 and
+  5349 and UDP 49160-49200 on the tailnet interface.
 - Group calls need LiveKit over `wss://<host>:7880`. The compose file does not
   terminate TLS for LiveKit yet. Until LiveKit has a certificate, clear
   `LIVEKIT_URL` in `.env.production` to run 1-to-1 calls only, or front LiveKit
   with a TLS proxy and update `LIVEKIT_URL`. See `docs/KNOWN-GAPS.md`.
+
+## Troubleshooting
+
+- **HTTPS fails, no certificate, or `https://<host>` does not open.** HTTPS
+  certificates are off in Tailscale. In the admin console open DNS -> HTTPS
+  Certificates and enable it; then run `tailscale cert <host>` once,
+  `scripts/preflight.sh` and `scripts/tailscale-serve.sh`. Check
+  `tailscale serve status` lists 443 and 9443.
+- **A friend cannot open the link at all.** Friends must be in your tailnet and
+  signed in to Tailscale. Funnel is off on purpose; links do not work for people
+  outside the tailnet. Invite them to the tailnet from the admin console. Check
+  `tailscale funnel status` shows Funnel is not enabled.
+- **Camera or microphone is blocked.** Browsers allow camera and microphone only
+  on HTTPS (`https://<host>`). A plain `http://` address or an IP address is not
+  a secure context, so permission is refused or the device is missing. Always
+  use the Tailscale HTTPS URL.
+- **Calls connect for some friends and not others.** That is usually the TURN
+  relay: friends on strict NAT need it. Check `TAILSCALE_IP` matches
+  `tailscale ip -4`, the generated `docker/coturn.prod.conf` has
+  `external-ip=<that IP>`, and the host firewall allows UDP 3478, UDP 49160-49200
+  and TCP 3478 on the tailnet interface. Run `scripts/smoke.sh` and read
+  `scripts/prod-compose.sh logs coturn`.
+- **Uploads fail (photo, video or voice note).** The presigned `PUT` goes
+  directly to MinIO on `https://<host>:9443`. If `S3_PUBLIC_ENDPOINT` is wrong or
+  port 9443 is not served, the browser shows a network error. Check
+  `S3_PUBLIC_ENDPOINT=https://<host>:9443` and `WEB_ORIGIN=https://<host>` in
+  `.env.production`, run `scripts/tailscale-serve.sh`, then `scripts/smoke.sh`.
+- **Push does not arrive.** Check, in order: the site is opened over HTTPS and
+  notification permission is allowed; the OS does not have Do Not Disturb on;
+  Settings -> Notifications does not have quiet hours covering now; push is on
+  for that device. Run Settings -> Send test and follow section 9.
 
 ## Updates
 
@@ -166,6 +226,7 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
 scripts/backup.sh
 git pull
 scripts/prod-compose.sh up -d --build
+scripts/smoke.sh
 ```
 
 The API entrypoint applies new migrations on start. Check logs with
@@ -175,11 +236,13 @@ The API entrypoint applies new migrations on start. Check logs with
 
 | Path | Purpose |
 | --- | --- |
-| `.env.production` | Generated secrets and host URLs (gitignored, 0600) |
+| `.env.production` | Generated secrets, host URLs and `TAILSCALE_IP` (gitignored, 0600) |
 | `docker/coturn.prod.conf`, `docker/livekit.prod.yaml` | Generated call configs (gitignored, 0600) |
 | `backups/` | Database dumps and media archives (gitignored) |
 | `scripts/prod-compose.sh` | Compose wrapper that always passes `.env.production` |
-| `scripts/generate-secrets.mjs` | Secret and config generator |
+| `scripts/generate-secrets.mjs` | Secret and config generator (`--host` and `--ip` required) |
+| `scripts/preflight.sh` | Pre-start checks with exact fixes |
 | `scripts/tailscale-serve.sh` | Tailnet-only HTTPS proxy setup |
+| `scripts/smoke.sh` | Post-start health, socket, upload and call-port checks |
 | `scripts/backup.sh`, `scripts/restore.sh` | Backup and restore |
-| `scripts/real-device-test.mjs` | Smoke test and manual checklist |
+| `scripts/real-device-test.mjs` | Automated checks and two-device checklist |
