@@ -117,7 +117,13 @@ export async function preview(conversationId: string, userId: string) {
   const message = await prisma.message.findFirst({
     where: { conversationId, hides: { none: { userId } }, deletedForEveryone: false },
     orderBy: { seq: 'desc' },
-    select: { body: true, type: true, senderId: true, createdAt: true },
+    select: {
+      body: true,
+      type: true,
+      senderId: true,
+      createdAt: true,
+      call: { select: { kind: true, status: true, durationSeconds: true } },
+    },
   });
   return message;
 }
@@ -140,6 +146,7 @@ export type PreviewMessage = {
   type: MessageType;
   senderId: string | null;
   createdAt: Date;
+  call?: { kind: string; status: string; durationSeconds: number | null } | null;
 };
 
 export type MessageWithSender = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;

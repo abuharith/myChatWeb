@@ -252,6 +252,7 @@ export function toConversation(
     type: MessageDTO['type'];
     senderId: string | null;
     createdAt: Date;
+    call?: { kind: string; status: string; durationSeconds: number | null } | null;
   } | null,
 ): ConversationDTO {
   const participants = row.participants.map((participant) => ({
@@ -286,6 +287,13 @@ export function toConversation(
           type: lastMessage.type,
           senderId: lastMessage.senderId,
           createdAt: lastMessage.createdAt.toISOString(),
+          call: lastMessage.call
+            ? {
+                kind: lastMessage.call.kind as CallKind,
+                status: lastMessage.call.status as CallStatus,
+                durationSeconds: lastMessage.call.durationSeconds,
+              }
+            : null,
         }
       : null,
   };
