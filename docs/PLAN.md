@@ -1343,3 +1343,10 @@ the pending flag was set after the shell mounted (`store/auth.ts`), and call
 rows in the chat list said only "Call"; `ConversationDTO.lastMessage` now
 carries call kind, status and length, so previews read "Video call · 35s" or
 "Missed call". `npm run verify` passed all checks.
+
+**Compact sign-in layout on small phones.** The `fix/auth-360-fit` branch tightens
+spacing on the auth screen below 640 px (smaller crest and title, panel padding,
+tabs and field gaps; hints and fields stay the same). At 360×800 the
+"Create account" button now ends at y≈766 and is fully visible; "Sign in" ends at
+y≈509. Screenshots `01-signin-360.jpg` and `02-register-360.jpg` are updated.
+`npm run verify` passed all checks.
