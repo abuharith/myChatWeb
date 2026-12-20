@@ -41,7 +41,7 @@ function StatCard({ label, value, days }: { label: string; value: string; days?:
       <p className="text-inscribed">{label}</p>
       <p className="mt-1 font-display text-2xl text-bone">{value}</p>
       {days ? (
-        <p className="mt-1 truncate font-mono text-[0.6rem] text-bone/40">
+        <p className="mt-1 truncate font-mono text-xs text-bone/60">
           {days.map((entry) => `${dayLabel(entry.day)} ${entry.count}`).join(' · ')}
         </p>
       ) : null}
@@ -59,7 +59,7 @@ function ReportRow({
   const preview = report.targetMessage?.body;
   return (
     <li className="space-y-2 px-4 py-3 sm:px-5">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-bone/50">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-bone/60">
         <span className="text-[color:var(--titan-gold-300)]">{report.category}</span>
         <span>reported by @{report.reporter.username}</span>
         <span>{new Date(report.createdAt).toLocaleString()}</span>
@@ -69,7 +69,7 @@ function ReportRow({
         {report.targetUser ? (
           <span className="text-bone">@{report.targetUser.username}</span>
         ) : (
-          <span className="text-bone/50">no account named</span>
+          <span className="text-bone/60">no account named</span>
         )}
       </p>
       {report.details ? <p className="text-sm text-bone/65">“{report.details}”</p> : null}
@@ -174,7 +174,7 @@ export function AdminScreen() {
       <div className="mx-auto w-full max-w-4xl">
         <p className="text-inscribed">The watch</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Admin</h1>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/45">
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/60">
           Reports, accounts and the week in numbers. Every action is written to the log.
         </p>
 
@@ -215,10 +215,10 @@ export function AdminScreen() {
               ))}
             </div>
             {loading && reports.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/45">Loading reports…</p>
+              <p className="px-5 py-4 text-sm text-bone/60">Loading reports…</p>
             ) : null}
             {!loading && reports.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/45">No {status.toLowerCase()} reports.</p>
+              <p className="px-5 py-4 text-sm text-bone/60">No {status.toLowerCase()} reports.</p>
             ) : null}
             <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Reports">
               {reports.map((report) => (
@@ -241,7 +241,7 @@ export function AdminScreen() {
                 void lookupUser(username);
               }}
             >
-              <div className="min-w-[12rem] flex-1">
+              <div className="min-w-0 flex-1 basis-48">
                 <Input
                   label="Username"
                   placeholder="e.g. ashka"
@@ -263,8 +263,8 @@ export function AdminScreen() {
               <div className="mt-4 space-y-3" aria-label="Account status">
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="font-display text-lg text-bone">{lookup.user.displayName}</p>
-                  <p className="text-sm text-bone/50">@{lookup.user.username}</p>
-                  <span className="border border-[color:var(--hairline)] px-2 py-0.5 text-[0.65rem] uppercase tracking-[0.12em] text-bone/60">
+                  <p className="text-sm text-bone/60">@{lookup.user.username}</p>
+                  <span className="border border-[color:var(--hairline)] px-2 py-0.5 text-xs uppercase tracking-[0.12em] text-bone/60">
                     {lookup.user.role}
                   </span>
                   {lookup.user.bannedAt ? (
@@ -276,13 +276,13 @@ export function AdminScreen() {
                     <span className="text-xs text-[color:var(--gem-emerald)]">Active</span>
                   )}
                 </div>
-                <p className="text-xs text-bone/40">
+                <p className="text-xs text-bone/60">
                   Joined {new Date(lookup.user.createdAt).toLocaleDateString()}
                 </p>
                 <div>
                   <p className="text-inscribed">Reports against this account</p>
                   {lookup.reports.length === 0 ? (
-                    <p className="mt-1 text-sm text-bone/45">No reports.</p>
+                    <p className="mt-1 text-sm text-bone/60">No reports.</p>
                   ) : (
                     <ul className="mt-1 space-y-1 text-sm text-bone/70">
                       {lookup.reports.map((report) => (
@@ -297,7 +297,7 @@ export function AdminScreen() {
                 <div>
                   <p className="text-inscribed">Actions taken</p>
                   {lookup.actions.length === 0 ? (
-                    <p className="mt-1 text-sm text-bone/45">No actions.</p>
+                    <p className="mt-1 text-sm text-bone/60">No actions.</p>
                   ) : (
                     <ul className="mt-1 space-y-1 text-sm text-bone/70">
                       {lookup.actions.map((action) => (

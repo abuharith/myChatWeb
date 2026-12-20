@@ -1276,3 +1276,14 @@ localStorage. Inside a chat on a phone, a labelled "Chats" back button sits next
 Search and New chat buttons. Tests in `lib/nav.dom.test.ts`,
 `components/layout/GemDock.dom.test.ts`, `screens/moreScreen.dom.test.ts` and
 `hooks/useScrollMemory.dom.test.ts`. `npm run verify` passed all checks.
+
+**Readability and accessibility (WP5).** The `feat/wp5-readability` branch raises every
+sub-12px text size to 12px, sets body text to 16px and secondary text to 15px with a
+line-height of 1.4 or more, and lifts low-opacity bone text to 60% (6.2:1). The
+primary button gradient ends at `#8d3fc8` (4.7:1 with bone text) and the violet gem
+is `#a06bff` (5.0:1 on basalt). `src/styles/contrast.test.ts` checks the text tokens,
+the gradient stops, the type scale and guards against dim or tiny text returning.
+The shell adds a skip link, a polite live region that names the active screen, and
+the search, forward, lightbox and story overlays now share `useDialogFocus` (Esc,
+focus trap, focus return) with `role="dialog"`. Inputs use 16px text and the admin
+lookup field can shrink. `npm run verify` passed all checks.

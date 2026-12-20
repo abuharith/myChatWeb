@@ -128,4 +128,20 @@ describe('search panel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(useSearchStore.getState().query).toBe('');
   });
+
+  it('moves focus into the dialog and returns it on close', async () => {
+    useSearchStore.setState({ query: 'monolith', hits: [hit] });
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Open search';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender } = render(React.createElement(SearchPanel, { open: true, onClose: vi.fn() }));
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox')));
+
+    rerender(React.createElement(SearchPanel, { open: false, onClose: vi.fn() }));
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
 });

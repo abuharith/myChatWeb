@@ -54,7 +54,7 @@ function ContactRow({
         <p className="truncate text-sm text-bone/85">
           {contact.alias ?? contact.user.displayName}
         </p>
-        <p className="truncate text-xs text-bone/40">@{contact.user.username}</p>
+        <p className="truncate text-xs text-bone/60">@{contact.user.username}</p>
       </div>
       {/* Four labels do not fit beside the name on a phone, so they take their
           own line and wrap there instead of running past the clipped panel. */}
@@ -156,7 +156,7 @@ function ReportModal({
             <select
               value={category}
               onChange={(event) => setCategory(event.target.value as ReportCategory)}
-              className="h-11 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+              className="h-11 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
             >
               {REPORT_CATEGORIES.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -172,7 +172,7 @@ function ReportModal({
               onChange={(event) => setDetails(event.target.value)}
               maxLength={2000}
               rows={4}
-              className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+              className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-3 py-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
             />
           </label>
         </div>
@@ -225,7 +225,7 @@ export function ContactsScreen() {
       <div className="mx-auto w-full max-w-3xl">
         <p className="text-inscribed">The bound</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Contacts</h1>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/45">
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/60">
           Your contacts see your stories. A contact in your close circle also sees
           close-circle stories.
         </p>
@@ -240,9 +240,9 @@ export function ContactsScreen() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {searching ? <p className="mt-3 text-xs text-bone/40">Searching…</p> : null}
+            {searching ? <p className="mt-3 text-xs text-bone/60">Searching…</p> : null}
             {!searching && query.trim().length >= 2 && results.length === 0 ? (
-              <p className="mt-3 text-xs text-bone/40">No account matches that name.</p>
+              <p className="mt-3 text-xs text-bone/60">No account matches that name.</p>
             ) : null}
             {results.length > 0 ? (
               <ul className="mt-3 divide-y divide-[color:var(--hairline)]">
@@ -256,7 +256,7 @@ export function ContactsScreen() {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-bone/85">{user.displayName}</p>
-                      <p className="truncate text-xs text-bone/40">@{user.username}</p>
+                      <p className="truncate text-xs text-bone/60">@{user.username}</p>
                     </div>
                     <Button
                       size="sm"
@@ -284,10 +284,10 @@ export function ContactsScreen() {
             padded={false}
           >
             {loading && contacts.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/45">Loading contacts…</p>
+              <p className="px-5 py-4 text-sm text-bone/60">Loading contacts…</p>
             ) : null}
             {!loading && contacts.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/45">
+              <p className="px-5 py-4 text-sm text-bone/60">
                 No contacts yet. Search above to add someone.
               </p>
             ) : null}
@@ -306,7 +306,7 @@ export function ContactsScreen() {
         <div className="mt-6">
           <Panel eyebrow="Shut out" title={`Blocked (${blocked.length})`} padded={false}>
             {blocked.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/45">
+              <p className="px-5 py-4 text-sm text-bone/60">
                 No blocked accounts. A block hides stories and stops messages both ways.
               </p>
             ) : (
@@ -328,7 +328,7 @@ export function ContactsScreen() {
                       <p className="truncate text-sm text-bone/85">
                         {entry.user.displayName}
                       </p>
-                      <p className="truncate text-xs text-bone/40">
+                      <p className="truncate text-xs text-bone/60">
                         {entry.reason ??
                           `Blocked ${new Date(entry.createdAt).toLocaleDateString()}`}
                       </p>

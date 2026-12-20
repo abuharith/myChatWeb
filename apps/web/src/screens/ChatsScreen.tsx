@@ -92,7 +92,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
         <h1 className="truncate font-display text-base tracking-[0.05em] text-bone">
           {title}
         </h1>
-        <p className="truncate font-mono text-[0.62rem] text-bone/40">
+        <p className="truncate font-mono text-xs text-bone/60">
           {isGroup
             ? `${conversation.participants.length} titans`
             : status === 'ONLINE'
@@ -132,7 +132,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
           <p
             role="status"
             data-testid="call-notice"
-            className="max-w-[15rem] text-right text-[0.62rem] leading-snug text-[color:var(--titan-gold-300)]"
+            className="max-w-[15rem] text-right text-xs leading-snug text-[color:var(--titan-gold-300)]"
           >
             {callNotice.text}
           </p>
@@ -144,7 +144,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
             data-testid="join-group-call"
             title="Join the call in progress"
             aria-label="Join the group call"
-            className="flex h-9 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
+            className="flex h-9 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -168,7 +168,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
               disabled={!canCall}
               title={isGroup ? 'Start a group voice call' : 'Start a voice call'}
               aria-label={isGroup ? 'Start a group voice call' : 'Start a voice call'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
             >
               <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
                 <path
@@ -189,7 +189,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
               disabled={!canCall}
               title={isGroup ? 'Start a group video call' : 'Start a video call'}
               aria-label={isGroup ? 'Start a group video call' : 'Start a video call'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/20"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
                 <path
@@ -204,7 +204,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
             </button>
           </>
         )}
-        <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/30 sm:flex">
+        <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 sm:flex">
           <GemIcon gem="emerald" size={9} active /> live
         </span>
       </div>
@@ -229,12 +229,12 @@ function EmptyChannel() {
       <h2 className="mt-6 font-display text-xl tracking-[0.1em] text-bone/85">
         Choose a channel, {me?.displayName.split(' ')[0] ?? 'titan'}
       </h2>
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-bone/40">
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-bone/60">
         Every link is a thread in the dark. Select a conversation, or open a new one with
         the <span className="text-[color:var(--titan-gold-300)]">+</span> in the channel
         list.
       </p>
-      <p className="mt-6 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-bone/25">
+      <p className="mt-6 font-mono text-xs uppercase tracking-[0.18em] text-bone/60">
         typing · presence · read receipts are live
       </p>
     </div>

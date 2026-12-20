@@ -9,6 +9,12 @@
     border-color: var(--hairline);
   }
 
+  html {
+    /* Keep the reader's text size in landscape and at high zoom. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   html,
   body,
   #root {
@@ -21,6 +27,7 @@
     color: var(--bone);
     font-family: var(--font-ui);
     font-size: var(--text-base);
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;

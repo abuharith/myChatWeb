@@ -99,7 +99,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
             rows={3}
             maxLength={500}
             placeholder="Say it before it fades…"
-            className="w-full resize-none rounded-[3px] border border-[color:var(--hairline)] bg-black/30 px-3 py-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+            className="w-full resize-none rounded-[3px] border border-[color:var(--hairline)] bg-black/30 px-3 py-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
           />
         </label>
 
@@ -109,7 +109,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
             <Button size="sm" variant="metal" onClick={() => fileRef.current?.click()}>
               {file ? 'Change file' : 'Choose file'}
             </Button>
-            <span className="min-w-0 flex-1 truncate text-xs text-bone/50">
+            <span className="min-w-0 flex-1 truncate text-xs text-bone/60">
               {file ? file.name : 'Optional — a photo or a video'}
             </span>
             {file ? (
@@ -139,7 +139,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
                 className={
                   visibility === option.value
                     ? 'rounded-[3px] border border-[color:var(--titan-gold-500)] px-3 py-1.5 text-xs text-bone'
-                    : 'rounded-[3px] border border-[color:var(--hairline)] px-3 py-1.5 text-xs text-bone/50 hover:text-bone'
+                    : 'rounded-[3px] border border-[color:var(--hairline)] px-3 py-1.5 text-xs text-bone/60 hover:text-bone'
                 }
               >
                 {option.label}
@@ -172,7 +172,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
         ) : null}
 
         {error ? <p className="text-xs text-[color:var(--ember)]">{error}</p> : null}
-        <p className="text-[0.65rem] leading-relaxed text-bone/35">
+        <p className="text-xs leading-relaxed text-bone/60">
           Close circle reaches the contacts you marked as favourites. Only me keeps it to
           your own devices.
         </p>

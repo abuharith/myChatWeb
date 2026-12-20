@@ -47,7 +47,7 @@ export function ConversationList({
             <p className="truncate font-display text-sm tracking-[0.06em] text-bone">
               {me?.displayName ?? 'Unknown'}
             </p>
-            <p className="flex items-center gap-1.5 font-mono text-[0.6rem] text-bone/35">
+            <p className="flex items-center gap-1.5 font-mono text-xs text-bone/60">
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ background: online ? 'var(--gem-emerald)' : 'var(--ember)' }}
@@ -60,7 +60,7 @@ export function ConversationList({
             onClick={() => void logout()}
             title="Sign out"
             aria-label="Sign out"
-            className="flex h-8 w-8 items-center justify-center text-bone/35 transition-colors hover:text-[color:var(--titan-gold-300)]"
+            className="flex h-8 w-8 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -153,7 +153,7 @@ export function ConversationList({
               <p className="mt-3 font-display text-sm tracking-[0.08em] text-bone/80">
                 No links yet
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-bone/35">
+              <p className="mt-1 text-xs leading-relaxed text-bone/60">
                 Seek a titan by sigil and open the first channel.
               </p>
             </div>
@@ -202,12 +202,12 @@ export function ConversationList({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-sm font-medium text-bone/85">{title}</span>
-                    <span className="shrink-0 font-mono text-[0.6rem] text-bone/30">
+                    <span className="shrink-0 font-mono text-xs text-bone/60">
                       {last ? formatTime(last.createdAt) : ''}
                     </span>
                   </span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs text-bone/40">
+                    <span className="truncate text-xs text-bone/60">
                       {last ? previewOf(last.body, last.type, last.senderId === me?.id) : 'No messages yet'}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
@@ -217,7 +217,7 @@ export function ConversationList({
                           role="img"
                           aria-label="Group call in progress — open to join"
                           title="A group call is running"
-                          className="flex items-center gap-1 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-1.5 py-0.5 font-mono text-[0.5rem] uppercase tracking-[0.1em] text-[color:var(--gem-emerald)]"
+                          className="flex items-center gap-1 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-1.5 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--gem-emerald)]"
                         >
                           <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden>
                             <path
@@ -235,7 +235,7 @@ export function ConversationList({
                       {badge ? (
                         <span
                           aria-label={`${conversation.unreadCount} unread messages`}
-                          className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--titan-gold-500)] px-1 font-mono text-[0.55rem] font-medium text-[#100a02]"
+                          className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--titan-gold-500)] px-1 font-mono text-xs font-medium text-[#100a02]"
                         >
                           {badge}
                         </span>

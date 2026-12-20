@@ -59,9 +59,9 @@ function Swatch({ name, token, hex, note }: { name: string; token: string; hex: 
       <div className="flex items-baseline justify-between gap-2 px-2.5 py-2">
         <div className="min-w-0">
           <p className="truncate text-xs font-medium text-bone">{name}</p>
-          <p className="truncate font-mono text-[0.6rem] text-bone/40">{token}</p>
+          <p className="truncate font-mono text-xs text-bone/60">{token}</p>
         </div>
-        {note ? <span className="font-mono text-[0.6rem] text-bone/35">{note}</span> : null}
+        {note ? <span className="font-mono text-xs text-bone/60">{note}</span> : null}
       </div>
     </div>
   );
@@ -83,7 +83,7 @@ export function DesignSystem() {
             <img src="/logo.svg" alt="" width={54} height={54} className="drop-shadow-[0_0_18px_rgba(155,92,255,0.35)]" />
             <div>
               <p className="text-inscribed">VoidLink · Design System</p>
-              <p className="font-mono text-[0.65rem] text-bone/35">phase 02 / v0.2.0</p>
+              <p className="font-mono text-xs text-bone/60">phase 02 / v0.2.0</p>
             </div>
           </div>
 
@@ -156,7 +156,7 @@ export function DesignSystem() {
                 >
                   <GemIcon gem={key} size={34} active title={gem.label} />
                   <p className="text-xs font-medium text-bone">{gem.label}</p>
-                  <p className="text-center text-[0.6rem] leading-tight text-bone/40">{gem.meaning}</p>
+                  <p className="text-center text-xs text-bone/60">{gem.meaning}</p>
                 </div>
               );
             })}
@@ -198,10 +198,10 @@ export function DesignSystem() {
                 15px / 1.55, tuned for long reading in low light without the flatness of a
                 generic dark theme.
               </p>
-              <p className="font-mono text-xs text-bone/45">
+              <p className="font-mono text-xs text-bone/60">
                 03:41:07 · 12.4 MB · last seen 2 min ago
               </p>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-[color:var(--hairline)] pt-3 font-mono text-[0.65rem] text-bone/40">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-[color:var(--hairline)] pt-3 font-mono text-xs text-bone/60">
                 <span>--text-display: clamp(2rem, 4vw, 3rem)</span>
                 <span>--text-sm: 0.8125rem</span>
                 <span>--font-display: Cinzel</span>
@@ -279,12 +279,12 @@ export function DesignSystem() {
             actions={
               <div className="flex items-center gap-2">
                 <GemIcon gem="emerald" size={16} active />
-                <span className="font-mono text-[0.65rem] text-bone/45">online</span>
+                <span className="font-mono text-xs text-bone/60">online</span>
               </div>
             }
             footer={
               <div className="flex items-center gap-2">
-                <span className="flex items-center gap-1.5 text-bone/35">
+                <span className="flex items-center gap-1.5 text-bone/60">
                   <span className="h-1 w-1 animate-ember-rise rounded-full bg-[color:var(--ember)]" />
                   <span
                     className="h-1 w-1 animate-ember-rise rounded-full bg-[color:var(--ember)]"
@@ -295,7 +295,7 @@ export function DesignSystem() {
                     style={{ animationDelay: '320ms' }}
                   />
                 </span>
-                <span className="text-xs text-bone/40">Ashka is typing…</span>
+                <span className="text-xs text-bone/60">Ashka is typing…</span>
               </div>
             }
           >
@@ -353,27 +353,27 @@ export function DesignSystem() {
               <div className="flex flex-wrap items-end gap-5">
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Ashka Vorn" presence="online" gem="violet" size="xl" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">xl · violet</span>
+                  <span className="font-mono text-xs text-bone/60">xl · violet</span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Rune Kael" presence="away" gem="azure" size="lg" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">lg · azure</span>
+                  <span className="font-mono text-xs text-bone/60">lg · azure</span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Sable Orr" presence="online" gem="emerald" size="md" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">md</span>
+                  <span className="font-mono text-xs text-bone/60">md</span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Tov Marn" presence="dnd" gem="amber" size="md" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">dnd</span>
+                  <span className="font-mono text-xs text-bone/60">dnd</span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Ilsa Vehn" presence="offline" gem="cyan" size="sm" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">sm</span>
+                  <span className="font-mono text-xs text-bone/60">sm</span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Cyr" gem="crimson" presence="away" size="xs" />
-                  <span className="font-mono text-[0.6rem] text-bone/40">xs</span>
+                  <span className="font-mono text-xs text-bone/60">xs</span>
                 </div>
               </div>
 
@@ -404,7 +404,7 @@ export function DesignSystem() {
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
                   <div className="h-full w-2/3 bg-gold" />
                 </div>
-                <span className="font-mono text-[0.6rem] text-bone/40">4 / 6 gems</span>
+                <span className="font-mono text-xs text-bone/60">4 / 6 gems</span>
               </div>
             </Panel>
           </div>
@@ -420,7 +420,7 @@ export function DesignSystem() {
           <Panel className="p-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-bone/50">
+                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-bone/60">
                   Active layers
                 </p>
                 <ul className="space-y-1.5 text-sm text-bone/70">
@@ -439,14 +439,14 @@ export function DesignSystem() {
                 </ul>
               </div>
               <div>
-                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-bone/50">
+                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-bone/60">
                   Fallback ladder
                 </p>
                 <p className="text-sm leading-relaxed text-bone/60">
                   No WebGL, &lt; 4 cores, low power or reduced motion → static CSS nebula with
                   deterministic stars. No layout shift, no jank, no empty background.
                 </p>
-                <p className="mt-3 font-mono text-[0.65rem] text-bone/35">
+                <p className="mt-3 font-mono text-xs text-bone/60">
                   mode: {lowPower ? 'low-power' : forceReduced ? 'reduced-motion' : 'full'}
                 </p>
               </div>
@@ -461,7 +461,7 @@ export function DesignSystem() {
           title="Six sockets, six destinations"
           description="Fixed right on desktop, bottom on mobile. The active gem brightens and sheds particles; arrow keys move roving focus. Try it — it is live on this page."
         >
-          <div className="chamfer flex flex-wrap gap-x-6 gap-y-2 border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.5)] px-5 py-4 font-mono text-[0.65rem] text-bone/40">
+          <div className="chamfer flex flex-wrap gap-x-6 gap-y-2 border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.5)] px-5 py-4 font-mono text-xs text-bone/60">
             <span>chats → azure</span>
             <span>calls → violet</span>
             <span>status → emerald</span>
@@ -472,7 +472,7 @@ export function DesignSystem() {
         </Section>
       </div>
 
-      <footer className="mt-16 border-t border-[color:var(--hairline)] pt-5 font-mono text-[0.65rem] text-bone/30">
+      <footer className="mt-16 border-t border-[color:var(--hairline)] pt-5 font-mono text-xs text-bone/60">
         VoidLink design system · tokens live in src/styles/tokens.css · Tailwind mirrors every
         value
       </footer>
@@ -497,7 +497,7 @@ export function DesignSystem() {
         <div className="space-y-4">
           <Input label="Sigil name" placeholder="Sixth gem" />
           <Input label="Ward phrase" placeholder="••••••••••" type="password" />
-          <p className="text-xs leading-relaxed text-bone/40">
+          <p className="text-xs leading-relaxed text-bone/60">
             The modal closes on Esc, on backdrop click and on either footer action. Body scroll is
             locked while it is open and focus returns to the trigger.
           </p>

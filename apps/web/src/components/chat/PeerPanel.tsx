@@ -33,8 +33,8 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
           presence={!isGroup && peerPresence === 'ONLINE' ? 'online' : !isGroup && peerPresence === 'AWAY' ? 'away' : !isGroup && peerPresence === 'DND' ? 'dnd' : !isGroup ? 'offline' : undefined}
         />
         <h2 className="mt-3 font-display text-lg tracking-[0.06em] text-bone">{title}</h2>
-        {peer ? <p className="font-mono text-[0.65rem] text-bone/40">@{peer.username}</p> : null}
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-bone/45">
+        {peer ? <p className="font-mono text-xs text-bone/60">@{peer.username}</p> : null}
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-bone/60">
           <span
             className="h-1.5 w-1.5 rounded-full"
             style={{
@@ -56,15 +56,15 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
       <Panel eyebrow="Channel" title="Details" className="mt-2">
         <dl className="space-y-2 text-xs">
           <div className="flex items-center justify-between">
-            <dt className="text-bone/40">Type</dt>
+            <dt className="text-bone/60">Type</dt>
             <dd className="text-bone/75">{isGroup ? 'Group' : 'Direct'}</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-bone/40">Members</dt>
+            <dt className="text-bone/60">Members</dt>
             <dd className="font-mono text-bone/75">{conversation.participants.length}</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-bone/40">Encryption</dt>
+            <dt className="text-bone/60">Encryption</dt>
             <dd className="flex items-center gap-1.5 text-bone/75">
               <GemIcon gem="emerald" size={11} active /> at rest
             </dd>
@@ -77,7 +77,7 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
       <SharedMediaPanel conversationId={conversation.id} />
 
       <Panel eyebrow="Security" title="The ward">
-        <p className="text-[0.7rem] leading-relaxed text-bone/40">
+        <p className="text-xs leading-relaxed text-bone/60">
           Access tokens live 15 minutes; refresh tokens rotate every use and reuse revokes the
           session family. Message bodies are stored behind Postgres at rest.
         </p>

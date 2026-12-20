@@ -13,7 +13,7 @@ import {
   searchWithoutConversation,
   watchConversationLink,
 } from '../../lib/deepLink';
-import { loadScreen, saveScreen, type ScreenId } from '../../lib/nav';
+import { loadScreen, saveScreen, SCREEN_LABELS, type ScreenId } from '../../lib/nav';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
 import { useAuthStore } from '../../store/auth';
@@ -110,6 +110,17 @@ export function AppShell() {
 
   return (
     <div className="relative z-10 flex h-[100dvh] w-full flex-col-reverse overflow-hidden md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[200] focus:border focus:border-[color:var(--titan-gold-500)] focus:bg-[color:var(--abyss)] focus:px-3 focus:py-2 focus:text-sm focus:text-bone"
+      >
+        Skip to main content
+      </a>
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {`${SCREEN_LABELS[activeScreen]} screen`}
+      </div>
+
       <GemDock
         activeId={activeScreen}
         onSelect={select}
@@ -118,7 +129,7 @@ export function AppShell() {
         showAdmin={isAdmin}
       />
 
-      <main className="relative min-h-0 min-w-0 flex-1">
+      <main id="main-content" tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 outline-none">
         {activeScreen === 'chats' ? (
           <ChatsScreen />
         ) : activeScreen === 'calls' ? (

@@ -66,13 +66,13 @@ function ReactionChip({ reaction, mine }: { reaction: BubbleReaction; mine: bool
         )}
       >
         <span aria-hidden>{reaction.emoji}</span>
-        <span className="font-mono text-[0.65rem] text-bone-dim">{reaction.count}</span>
+        <span className="font-mono text-xs text-bone-dim">{reaction.count}</span>
       </button>
       {showWho ? (
         <span
           role="tooltip"
           className={cn(
-            'pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.95)] px-2 py-1 text-[0.65rem] text-bone/80 shadow-lg',
+            'pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.95)] px-2 py-1 text-xs text-bone/80 shadow-lg',
             mine ? 'right-0' : 'left-0',
           )}
         >
@@ -202,7 +202,7 @@ export function Bubble({
           )}
         >
           {forwarded ? (
-            <p className="mb-1 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/45">
+            <p className="mb-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
               Forwarded
             </p>
           ) : null}
@@ -217,13 +217,13 @@ export function Bubble({
                   aria-label={`Replied to ${replyTo.author}: jump to the original message`}
                   className="block w-full text-left transition-colors hover:brightness-125"
                 >
-                  <span className="block text-[0.7rem] font-medium text-[color:var(--titan-gold-300)]">
+                  <span className="block text-xs font-medium text-[color:var(--titan-gold-300)]">
                     {replyTo.author}
                   </span>
                   <span
                     className={cn(
                       'line-clamp-2 text-xs text-bone/60',
-                      replyTo.deleted && 'italic text-bone/45',
+                      replyTo.deleted && 'italic text-bone/60',
                     )}
                   >
                     {replyTo.body}
@@ -231,7 +231,7 @@ export function Bubble({
                 </button>
               ) : (
                 <>
-                  <p className="text-[0.7rem] font-medium text-[color:var(--titan-gold-300)]">
+                  <p className="text-xs font-medium text-[color:var(--titan-gold-300)]">
                     {replyTo.author}
                   </p>
                   <p className="line-clamp-2 text-xs text-bone/60">{replyTo.body}</p>
@@ -246,7 +246,7 @@ export function Bubble({
 
           <div
             className={cn(
-              'mt-1 flex items-center gap-1.5 font-mono text-[0.65rem]',
+              'mt-1 flex items-center gap-1.5 font-mono text-xs',
               mine ? 'justify-end text-bone/55' : 'text-bone-dim',
             )}
           >
@@ -270,7 +270,7 @@ export function Bubble({
               </span>
             ) : null}
             {time ? <time>{time}</time> : null}
-            {edited ? <span className="text-bone/40">(edited)</span> : null}
+            {edited ? <span className="text-bone/60">(edited)</span> : null}
             {mine ? (
               <span aria-label={statusLabel[status]} title={statusLabel[status]}>
                 <StatusGlyph status={status} />

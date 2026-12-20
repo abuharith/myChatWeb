@@ -10,6 +10,7 @@ import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/cn';
 import { formatLastSeen } from '../../lib/format';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useAuthStore } from '../../store/auth';
 import { useStoriesStore } from '../../store/stories';
 import { useEffectiveReducedMotion } from '../../store/ui';
@@ -58,6 +59,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
 
   const group = groups[authorIndex];
   const story: StoryDTO | undefined = group?.stories[storyIndex];
+  const dialogRef = useDialogFocus(Boolean(story), onClose);
   const isOwn = Boolean(group && me && group.author.id === me.id);
   const isVideo = story?.kind === 'VIDEO';
   const durationMs = story?.durationMs ?? STORY_DEFAULT_DURATION_MS;
@@ -100,7 +102,6 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowRight') advance(1);
       if (event.key === 'ArrowLeft') advance(-1);
     };
@@ -111,7 +112,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previous;
     };
-  }, [advance, onClose]);
+  }, [advance]);
 
   if (!story || !group) return null;
 
@@ -126,7 +127,14 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col bg-[#05030a]">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Story by ${group.author.displayName}`}
+      tabIndex={-1}
+      className="fixed inset-0 z-[90] flex flex-col bg-[#05030a] outline-none"
+    >
       <div className="mx-auto flex h-full w-full max-w-xl flex-col">
         {/* Progress: one bar per story in this group, the active one filling. */}
         <div className="flex gap-1 px-3 pt-3" aria-hidden>
@@ -165,7 +173,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
             <p className="truncate text-sm font-medium text-bone">
               {group.author.displayName}
             </p>
-            <p className="text-[0.65rem] text-bone/45">
+            <p className="text-xs text-bone/60">
               {formatLastSeen(story.createdAt)} ·{' '}
               {story.visibility.toLowerCase().replace('_', ' ')}
             </p>
@@ -244,9 +252,9 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
             <div className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-y-auto rounded-t-lg border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.96)] px-4 py-4 backdrop-blur">
               <p className="text-inscribed mb-3">Seen by</p>
               {views === null ? (
-                <p className="py-4 text-center text-xs text-bone/40">Reading the list…</p>
+                <p className="py-4 text-center text-xs text-bone/60">Reading the list…</p>
               ) : views.views.length === 0 ? (
-                <p className="py-4 text-center text-xs text-bone/40">No one yet</p>
+                <p className="py-4 text-center text-xs text-bone/60">No one yet</p>
               ) : (
                 <ul className="space-y-3">
                   {views.views.map((entry) => (
@@ -260,7 +268,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
                       <span className="min-w-0 flex-1 truncate text-sm text-bone/85">
                         {entry.user.displayName}
                       </span>
-                      <span className="text-[0.65rem] text-bone/40">
+                      <span className="text-xs text-bone/60">
                         {formatLastSeen(entry.viewedAt)}
                       </span>
                     </li>

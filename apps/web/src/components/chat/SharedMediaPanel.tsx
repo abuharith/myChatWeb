@@ -139,16 +139,16 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
   return (
     <Panel eyebrow="Shared" title="Media">
       {!loaded && !error ? (
-        <p className="text-[0.7rem] text-bone/40">Loading media…</p>
+        <p className="text-xs text-bone/60">Loading media…</p>
       ) : null}
 
       {error && items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 border border-dashed border-[color:var(--hairline)] px-3 py-5 text-center">
-          <p className="text-[0.7rem] text-bone/45">Could not load shared media.</p>
+          <p className="text-xs text-bone/60">Could not load shared media.</p>
           <button
             type="button"
             onClick={() => setReloadToken((value) => value + 1)}
-            className="border border-[color:var(--hairline)] px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
+            className="border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
           >
             Retry
           </button>
@@ -158,7 +158,7 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
       {loaded && items.length === 0 ? (
         <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">
           <GemIcon gem="amber" size={22} className="opacity-60" />
-          <p className="mt-2 text-[0.7rem] leading-relaxed text-bone/35">
+          <p className="mt-2 text-xs leading-relaxed text-bone/60">
             Photos, videos and voice notes from this chat appear here.
           </p>
         </div>

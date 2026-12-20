@@ -23,7 +23,7 @@ function ViewOnceShroud({
       className={cn(
         'relative flex h-[150px] w-[230px] max-w-full flex-col items-center justify-center overflow-hidden border text-center',
         opened
-          ? 'border-[color:var(--hairline)] bg-black/40 text-bone/35'
+          ? 'border-[color:var(--hairline)] bg-black/40 text-bone/60'
           : 'border-[color:rgba(201,162,39,0.45)] text-[color:var(--titan-gold-300)]',
       )}
     >
@@ -45,11 +45,11 @@ function ViewOnceShroud({
             </>
           )}
         </svg>
-        <span className="font-mono text-[0.6rem] uppercase tracking-[0.16em]">
+        <span className="font-mono text-xs uppercase tracking-[0.16em]">
           {opened ? 'opened once' : 'view once'}
         </span>
         {!opened ? (
-          <span className="text-[0.65rem] text-bone/45">tap · burns after closing</span>
+          <span className="text-xs text-bone/60">tap · burns after closing</span>
         ) : null}
       </span>
     </button>
@@ -145,7 +145,7 @@ function MediaVideo({
         </svg>
       </span>
       {attachment.durationMs ? (
-        <span className="absolute bottom-2 right-2 z-10 rounded-[2px] bg-black/65 px-1.5 py-0.5 font-mono text-[0.55rem] text-bone/75">
+        <span className="absolute bottom-2 right-2 z-10 rounded-[2px] bg-black/65 px-1.5 py-0.5 font-mono text-xs text-bone/75">
           {Math.floor(attachment.durationMs / 60000)}:
           {String(Math.round((attachment.durationMs % 60000) / 1000)).padStart(2, '0')}
         </span>
@@ -189,7 +189,7 @@ function FileRow({ attachment }: { attachment: AttachmentDTO }) {
         <span className="block truncate text-xs text-bone/85">
           {attachment.kind === 'FILE' ? 'Shared file' : attachment.mimeType}
         </span>
-        <span className="block font-mono text-[0.58rem] text-bone/40">
+        <span className="block font-mono text-xs text-bone/60">
           {formatBytes(attachment.sizeBytes)} · open
         </span>
       </span>

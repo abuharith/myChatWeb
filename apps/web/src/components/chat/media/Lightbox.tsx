@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { AttachmentUrlsDTO } from '@voidlink/shared';
 import { api } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
+import { useDialogFocus } from '../../../hooks/useDialogFocus';
 import { DustDissolve } from './DustDissolve';
 
 export interface LightboxItem {
@@ -40,6 +41,9 @@ export function Lightbox({
 
   closeRef.current = close;
 
+  // Esc closes, focus stays inside the viewer, and returns when it closes.
+  const dialogRef = useDialogFocus(Boolean(item) || burning, () => closeRef.current());
+
   // Keyed to the item only: re-running on every render would cancel the burn.
   useEffect(() => {
     if (!item) return;
@@ -49,12 +53,7 @@ export function Lightbox({
     retriedRef.current = false;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
   }, [item]);
@@ -85,15 +84,17 @@ export function Lightbox({
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Media viewer"
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(3,2,6,0.94)]"
+      tabIndex={-1}
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(3,2,6,0.94)] outline-none"
     >
       {item && !burning ? (
         <>
           <div className="absolute left-0 right-0 top-0 z-10 flex items-center justify-between px-4 py-3">
-            <p className="font-mono text-[0.6rem] uppercase tracking-[0.18em] text-bone/40">
+            <p className="font-mono text-xs uppercase tracking-[0.18em] text-bone/60">
               {item.viewOnce ? 'view once · closes for good' : item.kind === 'IMAGE' ? 'photo' : 'video'}
             </p>
             <div className="flex items-center gap-2">

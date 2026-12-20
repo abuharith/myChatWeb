@@ -261,7 +261,7 @@ export function GemDock({
 
           <span
             className={cn(
-              'max-w-full truncate text-xs leading-tight',
+              'max-w-full truncate text-xs leading-[1.4]',
               collapsed ? 'md:sr-only' : undefined,
               isActive ? 'font-medium text-bone' : undefined,
               isRinging ? 'text-[color:var(--gem-emerald)]' : undefined,
