@@ -6,6 +6,7 @@ import { formatTime } from '../../lib/format';
 import { useChatStore } from '../../store/chat';
 import { useSearchStore } from '../../store/search';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
 interface Segment {
@@ -185,7 +186,22 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           ) : null}
 
           {!error && typed && !loading && hits.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-bone/60">No messages match your search. Try different words.</p>
+            <div className="px-2 py-8 text-center">
+              <p className="text-sm text-bone/60">
+                No messages match your search. Try different words.
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-3"
+                onClick={() => {
+                  setQuery('');
+                  inputRef.current?.focus();
+                }}
+              >
+                Clear search
+              </Button>
+            </div>
           ) : null}
 
           {hits.length > 0 ? (

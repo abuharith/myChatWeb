@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { cn } from '../lib/cn';
-import { useAuthStore } from '../store/auth';
 import { useChatStore } from '../store/chat';
 import { ConversationList } from '../components/chat/ConversationList';
 import { MessageList } from '../components/chat/MessageList';
 import { Composer } from '../components/chat/Composer';
 import { PeerPanel } from '../components/chat/PeerPanel';
 import { Avatar } from '../components/ui/Avatar';
+import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
 import { useChatStore as useChat } from '../store/chat';
@@ -212,10 +212,9 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
   );
 }
 
-function EmptyChannel() {
-  const me = useAuthStore((state) => state.user);
+function EmptyChannel({ onNew }: { onNew: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center">
       <div className="relative">
         <div
           aria-hidden
@@ -227,16 +226,22 @@ function EmptyChannel() {
         <GemIcon gem="violet" size={54} socket active />
       </div>
       <h2 className="mt-6 font-display text-xl tracking-[0.1em] text-bone/85">
-        Choose a channel, {me?.displayName.split(' ')[0] ?? 'titan'}
+        Choose a conversation
       </h2>
       <p className="mt-2 max-w-sm text-sm leading-relaxed text-bone/60">
-        Every link is a thread in the dark. Select a conversation, or open a new one with
-        the <span className="text-[color:var(--titan-gold-300)]">+</span> in the channel
-        list.
+        Pick a chat from the list on the left, or start a new one.
       </p>
-      <p className="mt-6 font-mono text-xs uppercase tracking-[0.18em] text-bone/60">
-        typing · presence · read receipts are live
-      </p>
+      <Button className="mt-5" size="sm" variant="gold" onClick={onNew}>
+        New conversation
+      </Button>
+      <div className="mt-8 w-full max-w-sm border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.55)] p-4 text-left">
+        <p className="text-inscribed">Getting started</p>
+        <ol className="mt-2 space-y-2 text-sm leading-relaxed text-bone/80">
+          <li>1. Find someone in Contacts and add them.</li>
+          <li>2. Open the chat and send a message.</li>
+          <li>3. Call, or send a photo, a video or a voice note with the + button in a chat.</li>
+        </ol>
+      </div>
     </div>
   );
 }
@@ -275,7 +280,7 @@ export function ChatsScreen() {
             <Composer conversation={conversation} />
           </>
         ) : (
-          <EmptyChannel />
+          <EmptyChannel onNew={openNew} />
         )}
       </section>
 

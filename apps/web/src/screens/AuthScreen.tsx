@@ -6,6 +6,7 @@ import { GemIcon } from '../components/ui/GemIcon';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
 import { GEMS } from '../lib/gems';
+import { markWelcomePending } from '../lib/welcome';
 import { useAuthStore } from '../store/auth';
 
 type Mode = 'login' | 'register';
@@ -32,8 +33,13 @@ export function AuthScreen() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (mode === 'login') await login(identifier, password);
-    else await register({ username, displayName, email, password });
+    if (mode === 'login') {
+      await login(identifier, password);
+      return;
+    }
+    const ok = await register({ username, displayName, email, password });
+    const user = useAuthStore.getState().user;
+    if (ok && user) markWelcomePending(user.id);
   };
 
   const switchMode = (next: Mode) => {

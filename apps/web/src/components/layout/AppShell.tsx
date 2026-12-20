@@ -14,6 +14,7 @@ import {
   watchConversationLink,
 } from '../../lib/deepLink';
 import { loadScreen, saveScreen, SCREEN_LABELS, type ScreenId } from '../../lib/nav';
+import { clearWelcomePending, isWelcomePending } from '../../lib/welcome';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
 import { useAuthStore } from '../../store/auth';
@@ -21,6 +22,7 @@ import { useChatStore } from '../../store/chat';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
 import { ToastViewport } from '../ui/Toast';
+import { WelcomeDialog } from '../onboarding/WelcomeDialog';
 import { GemDock } from './GemDock';
 
 /**
@@ -29,14 +31,26 @@ import { GemDock } from './GemDock';
  * desktop it is a left rail. The last screen is remembered per device.
  */
 export function AppShell() {
-  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === 'ADMIN';
   const [screen, setScreen] = useState<ScreenId>(() => loadScreen(isAdmin));
+  const [welcome, setWelcome] = useState(() => Boolean(user && isWelcomePending(user.id)));
   // A stored Admin screen is only valid for an admin account.
   const activeScreen: ScreenId = screen === 'admin' && !isAdmin ? 'chats' : screen;
 
   const select = (next: ScreenId) => {
     setScreen(next);
     saveScreen(next);
+  };
+
+  // A new account sees the welcome once; the flag clears on dismiss or action.
+  useEffect(() => {
+    if (user && isWelcomePending(user.id)) setWelcome(true);
+  }, [user]);
+
+  const closeWelcome = () => {
+    if (user) clearWelcomePending(user.id);
+    setWelcome(false);
   };
 
   // The thread a notification linked to, kept so the list can confirm it.
@@ -134,7 +148,7 @@ export function AppShell() {
         {activeScreen === 'chats' ? (
           <ChatsScreen />
         ) : activeScreen === 'calls' ? (
-          <CallsScreen />
+          <CallsScreen onFindSomeone={() => select('chats')} />
         ) : activeScreen === 'status' ? (
           <StatusScreen />
         ) : activeScreen === 'contacts' ? (
@@ -152,6 +166,18 @@ export function AppShell() {
       </main>
 
       <ToastViewport />
+      <WelcomeDialog
+        open={welcome && Boolean(user)}
+        onDismiss={closeWelcome}
+        onFindPeople={() => {
+          closeWelcome();
+          select('contacts');
+        }}
+        onStartChat={() => {
+          closeWelcome();
+          select('chats');
+        }}
+      />
     </div>
   );
 }

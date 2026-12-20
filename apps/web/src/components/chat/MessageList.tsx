@@ -541,12 +541,22 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
             <GemIcon gem="azure" size={38} socket />
             <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
-              The channel is silent
+              No messages yet
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
-              Send the first ember. Messages travel instantly and record their delivery
-              state.
+            <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-bone/60">
+              Say hello, or send a photo, a video or a voice note.
             </p>
+            <Button
+              className="mt-4"
+              size="sm"
+              variant="gold"
+              onClick={() => {
+                const input = document.getElementById('composer-input');
+                input?.focus();
+              }}
+            >
+              Write a message
+            </Button>
           </div>
         ) : null}
 

@@ -610,6 +610,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               aria-label="Message text"
               aria-autocomplete="list"
               aria-expanded={mention !== null && mentionPeople.length > 0}
+              id="composer-input"
               className="max-h-40 w-full resize-none bg-transparent text-base leading-relaxed text-bone outline-none placeholder:text-bone/60"
             />
           </div>

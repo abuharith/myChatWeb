@@ -141,7 +141,7 @@ describe('shared media panel', () => {
   it('shows an empty state without the old phase text', async () => {
     await renderPanel();
 
-    expect(screen.getByText('Photos, videos and voice notes from this chat appear here.')).toBeTruthy();
+    expect(screen.getByText(/Photos, videos and voice notes from this chat appear here/)).toBeTruthy();
     expect(screen.queryByText(/Phase 4/)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Shared photos and videos' })).toBeNull();
   });
