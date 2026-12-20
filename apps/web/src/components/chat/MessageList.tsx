@@ -540,7 +540,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
             <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
               The channel is silent
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
               Send the first ember. Messages travel instantly and record their delivery
               state.
             </p>
@@ -577,7 +577,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 {showDay ? (
                   <div className="my-5 flex items-center gap-3">
                     <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />
-                    <span className="font-mono text-[0.6rem] uppercase tracking-[0.16em] text-bone/30">
+                    <span className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
                       {day}
                     </span>
                     <span className="h-px flex-1 bg-[linear-gradient(90deg,rgba(201,162,39,0.18),transparent)]" />
@@ -623,7 +623,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   }))}
                 >
                   {message.deletedForEveryone ? (
-                    <span className="italic text-bone/45">This message was deleted</span>
+                    <span className="italic text-bone/60">This message was deleted</span>
                   ) : message.type === 'CALL' ? (
                     <span className="flex items-center gap-2 text-bone/80">
                       <svg
@@ -668,7 +668,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
                 {forwardedId === message.id ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
-                    <span role="status" className="text-[0.65rem] text-[color:var(--titan-gold-300)]">
+                    <span role="status" className="text-xs text-[color:var(--titan-gold-300)]">
                       Forwarded
                     </span>
                   </div>
@@ -676,7 +676,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
                 {reactionError ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
-                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                    <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {reactionError}
                     </span>
                   </div>
@@ -684,7 +684,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
                 {editErrors[message.id] ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
-                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                    <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {editErrors[message.id]}
                     </span>
                   </div>
@@ -692,7 +692,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
                 {pinErrors[message.id] ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
-                    <span role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                    <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {pinErrors[message.id]}
                     </span>
                   </div>
@@ -712,10 +712,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         setPickerFor((open) => (open === message.id ? null : message.id))
                       }
                       className={cn(
-                        'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                        'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
                         pickerFor === message.id
                           ? 'text-[color:var(--titan-gold-300)]'
-                          : 'text-bone/40',
+                          : 'text-bone/60',
                       )}
                     >
                       React
@@ -726,10 +726,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         aria-pressed={editTargetId === message.id}
                         onClick={() => setEditTarget(conversation.id, message.id)}
                         className={cn(
-                          'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                          'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
                           editTargetId === message.id
                             ? 'text-[color:var(--titan-gold-300)]'
-                            : 'text-bone/40',
+                            : 'text-bone/60',
                         )}
                       >
                         Edit
@@ -740,8 +740,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       aria-pressed={replyTargetId === message.id}
                       onClick={() => setReplyTarget(conversation.id, message.id)}
                       className={cn(
-                        'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
-                        replyTargetId === message.id ? 'text-[color:var(--titan-gold-300)]' : 'text-bone/40',
+                        'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                        replyTargetId === message.id ? 'text-[color:var(--titan-gold-300)]' : 'text-bone/60',
                       )}
                     >
                       Reply
@@ -750,7 +750,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       <button
                         type="button"
                         onClick={() => setForwardFor(message)}
-                        className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--titan-gold-300)]"
+                        className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--titan-gold-300)]"
                       >
                         Forward
                       </button>
@@ -760,10 +760,10 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         type="button"
                         onClick={() => void pinMessage(message.id, !message.pinned)}
                         className={cn(
-                          'font-mono text-[0.6rem] uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
+                          'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
                           message.pinned
                             ? 'text-[color:var(--gem-amber)]'
-                            : 'text-bone/40',
+                            : 'text-bone/60',
                         )}
                       >
                         {message.pinned ? 'Unpin' : 'Pin'}
@@ -772,7 +772,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     <button
                       type="button"
                       onClick={() => void removeMessage(message.id, 'me')}
-                      className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--ember)]"
+                      className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
                     >
                       Delete for me
                     </button>
@@ -788,7 +788,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                             void removeMessage(message.id, 'everyone');
                           }
                         }}
-                        className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/40 hover:text-[color:var(--ember)]"
+                        className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
                       >
                         Delete for everyone
                       </button>
@@ -845,13 +845,13 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       mine ? 'justify-end' : 'justify-start',
                     )}
                   >
-                    <span className="text-[0.65rem] text-[color:var(--ember)]">
+                    <span className="text-xs text-[color:var(--ember)]">
                       {error}
                     </span>
                     <button
                       type="button"
                       onClick={() => retry(message.clientId)}
-                      className="text-[0.65rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+                      className="text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
                     >
                       Retry
                     </button>
@@ -866,7 +866,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           <div className="mt-4 flex flex-col items-center gap-1.5">
             {newerError ? (
               <>
-                <p role="alert" className="text-[0.65rem] text-[color:var(--ember)]">
+                <p role="alert" className="text-xs text-[color:var(--ember)]">
                   {newerError}
                 </p>
                 <Button
@@ -902,7 +902,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 />
               ))}
             </span>
-            <span className="text-[0.65rem] text-bone/40">
+            <span className="text-xs text-bone/60">
               {typing.map((entry) => entry.displayName).join(', ')}{' '}
               {typing.length === 1 ? 'is' : 'are'} typing…
             </span>
@@ -913,7 +913,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
         {mediaError ? (
           <div className="sticky bottom-2 mt-3 flex justify-center">
-            <p className="border border-[color:rgba(255,107,61,0.4)] bg-[rgba(20,8,10,0.9)] px-3 py-1.5 text-[0.65rem] text-[color:var(--ember)]">
+            <p className="border border-[color:rgba(255,107,61,0.4)] bg-[rgba(20,8,10,0.9)] px-3 py-1.5 text-xs text-[color:var(--ember)]">
               {mediaError}
             </p>
           </div>
@@ -935,7 +935,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           <button
             type="button"
             onClick={jumpToNewest}
-            className="pointer-events-auto flex items-center gap-2 border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.94)] px-3.5 py-2 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] shadow-glow-gold"
+            className="pointer-events-auto flex items-center gap-2 border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.94)] px-3.5 py-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] shadow-glow-gold"
           >
             {jumpLabel}
             <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden>

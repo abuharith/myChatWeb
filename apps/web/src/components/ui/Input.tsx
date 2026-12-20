@@ -37,7 +37,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         )}
       >
         {icon ? (
-          <span aria-hidden className="text-bone/45 group-focus-within:text-[color:var(--titan-gold-300)]">
+          <span aria-hidden className="text-bone/60 group-focus-within:text-[color:var(--titan-gold-300)]">
             {icon}
           </span>
         ) : null}
@@ -49,13 +49,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           aria-describedby={describedBy}
           className={cn(
             'h-11 w-full min-w-0 bg-transparent text-base text-bone outline-none',
-            'placeholder:text-bone/30',
+            'placeholder:text-bone/60',
             className,
           )}
           {...rest}
         />
 
-        {trailing ? <span className="text-bone/40">{trailing}</span> : null}
+        {trailing ? <span className="text-bone/60">{trailing}</span> : null}
       </div>
 
       {error ? (

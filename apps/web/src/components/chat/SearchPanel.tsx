@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn';
 import { formatTime } from '../../lib/format';
 import { useChatStore } from '../../store/chat';
 import { useSearchStore } from '../../store/search';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { Input } from '../ui/Input';
 
 interface Segment {
@@ -79,9 +80,8 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     onClose();
   };
 
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+  // Focus stays inside the dialog, Esc closes, and focus returns on close.
+  const dialogRef = useDialogFocus(open, close, { initialFocus: inputRef });
 
   // Every edit already clears the previous results, so this only debounces.
   useEffect(() => {
@@ -106,12 +106,10 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Search messages"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') close();
-      }}
       className="fixed inset-0 z-50 flex items-start justify-center bg-[color:rgba(5,3,10,0.78)] px-3 py-10 backdrop-blur-sm md:py-16"
     >
       <div className="chamfer glass-heavy relative w-full max-w-xl">
@@ -129,7 +127,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             type="button"
             onClick={close}
             aria-label="Close search"
-            className="flex h-8 w-8 items-center justify-center text-bone/40 transition-colors hover:text-[color:var(--titan-gold-300)]"
+            className="flex h-8 w-8 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -154,7 +152,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             autoComplete="off"
           />
           <div className="flex items-center justify-between gap-2">
-            <p className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/30">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
               {loading
                 ? 'searching…'
                 : hits.length > 0
@@ -167,10 +165,10 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 aria-pressed={conversationId === activeId}
                 onClick={() => setConversationId(conversationId === activeId ? null : activeId)}
                 className={cn(
-                  'border px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] transition-colors',
+                  'border px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
                   conversationId === activeId
                     ? 'border-[color:var(--titan-gold-500)] text-[color:var(--titan-gold-300)]'
-                    : 'border-[color:var(--hairline)] text-bone/40 hover:text-bone/70',
+                    : 'border-[color:var(--hairline)] text-bone/60 hover:text-bone/70',
                 )}
               >
                 Only this chat
@@ -187,7 +185,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           ) : null}
 
           {!error && typed && !loading && hits.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-bone/35">No embers answer that.</p>
+            <p className="px-2 py-8 text-center text-xs text-bone/60">No embers answer that.</p>
           ) : null}
 
           {hits.length > 0 ? (
@@ -203,11 +201,11 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                       <span className="truncate font-display text-[0.78rem] tracking-[0.04em] text-bone/85">
                         {titleOf(hit.message.conversationId)}
                       </span>
-                      <span className="shrink-0 font-mono text-[0.58rem] text-bone/30">
+                      <span className="shrink-0 font-mono text-xs text-bone/60">
                         {formatTime(hit.message.createdAt)}
                       </span>
                     </span>
-                    <span className="mt-0.5 block text-[0.7rem] text-bone/40">
+                    <span className="mt-0.5 block text-xs text-bone/60">
                       {hit.message.sender?.displayName ?? 'System'}
                     </span>
                     <span className="mt-1 block text-xs leading-relaxed text-bone/70">
@@ -225,7 +223,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 type="button"
                 onClick={() => void loadMore()}
                 disabled={loading}
-                className="border border-[color:var(--hairline)] px-3 py-1 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-bone/50 transition-colors hover:text-[color:var(--titan-gold-300)] disabled:opacity-40"
+                className="border border-[color:var(--hairline)] px-3 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)] disabled:opacity-40"
               >
                 Load more
               </button>

@@ -6,7 +6,7 @@ export type Presence = 'online' | 'away' | 'dnd' | 'offline';
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZES: Record<AvatarSize, { box: number; text: string; dot: number }> = {
-  xs: { box: 24, text: 'text-[0.6rem]', dot: 6 },
+  xs: { box: 24, text: 'text-xs', dot: 6 },
   sm: { box: 32, text: 'text-xs', dot: 8 },
   md: { box: 40, text: 'text-sm', dot: 9 },
   lg: { box: 56, text: 'text-lg', dot: 11 },

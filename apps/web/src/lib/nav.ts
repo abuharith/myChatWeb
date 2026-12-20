@@ -23,6 +23,18 @@ export const PRIMARY_TABS: readonly PrimaryTab[] = [
 /** Destinations that are not primary tabs: the More page on mobile, the rail below the line on desktop. */
 export const MORE_SCREENS: readonly ScreenId[] = ['media', 'settings', 'admin'];
 
+/** Spoken name of each screen, used by the shell's live region. */
+export const SCREEN_LABELS: Record<ScreenId, string> = {
+  chats: 'Chats',
+  calls: 'Calls',
+  status: 'Status',
+  contacts: 'Contacts',
+  more: 'More',
+  media: 'Media',
+  settings: 'Settings',
+  admin: 'Admin',
+};
+
 const SCREENS: readonly ScreenId[] = [...PRIMARY_TABS, ...MORE_SCREENS];
 
 const SCREEN_KEY = 'voidlink:nav:screen';

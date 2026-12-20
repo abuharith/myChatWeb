@@ -44,17 +44,17 @@ function GroupRow({ group, isOwn, onOpen }: GroupRowProps) {
           <p className="truncate text-sm font-medium text-bone/85">
             {isOwn ? 'Your status' : group.author.displayName}
           </p>
-          <p className="mt-0.5 text-xs text-bone/40">
+          <p className="mt-0.5 text-xs text-bone/60">
             {group.stories.length} {group.stories.length === 1 ? 'story' : 'stories'} ·{' '}
             {formatLastSeen(latest.createdAt)}
           </p>
         </div>
         <span className="shrink-0 text-right">
-          <span className="block font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/30">
+          <span className="block font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
             {expiresIn(latest.expiresAt)}
           </span>
           {isOwn && latest.viewCount > 0 ? (
-            <span className="mt-1 block text-[0.65rem] text-[color:var(--titan-gold-300)]">
+            <span className="mt-1 block text-xs text-[color:var(--titan-gold-300)]">
               {latest.viewCount} {latest.viewCount === 1 ? 'view' : 'views'}
             </span>
           ) : null}
@@ -112,7 +112,7 @@ export function StatusScreen() {
 
         {loading && groups.length === 0 ? (
           <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/35">
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
               Gathering visions…
             </p>
           </div>
@@ -124,7 +124,7 @@ export function StatusScreen() {
             <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
               Nothing fades yet
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
               Post a photo, a video or a few words. It will stay for twenty-four hours.
             </p>
             <Button
@@ -150,7 +150,7 @@ export function StatusScreen() {
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-bone/85">Your status</p>
-                <p className="mt-0.5 text-xs text-bone/40">
+                <p className="mt-0.5 text-xs text-bone/60">
                   {own
                     ? `${own.stories.length} ${own.stories.length === 1 ? 'story' : 'stories'} live`
                     : 'Tap to add a story'}
@@ -179,12 +179,12 @@ export function StatusScreen() {
             </ul>
 
             {others.length === 0 ? (
-              <p className="px-5 py-6 text-center text-xs text-bone/35">
+              <p className="px-5 py-6 text-center text-xs text-bone/60">
                 Your contacts have not posted anything yet.
               </p>
             ) : null}
 
-            <p className="px-5 py-4 text-center font-mono text-[0.55rem] uppercase tracking-[0.14em] text-bone/25">
+            <p className="px-5 py-4 text-center font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
               Stories last {Math.round(STORY_TTL_MS / 3_600_000)} hours
             </p>
           </>

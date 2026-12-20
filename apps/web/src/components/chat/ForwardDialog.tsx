@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ConversationDTO, MessageDTO } from '@voidlink/shared';
 import { useChatStore } from '../../store/chat';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 function titleOf(conversation: ConversationDTO): string {
   return conversation.title ?? conversation.peer?.displayName ?? 'Group';
@@ -26,6 +27,7 @@ export function ForwardDialog({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useDialogFocus(true, onClose);
 
   const targets = conversations.filter((entry) => entry.id !== conversation.id);
 
@@ -54,13 +56,15 @@ export function ForwardDialog({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Forward to"
-        className="w-full max-w-sm border border-[color:var(--hairline)] bg-[color:rgba(12,8,20,0.98)] p-4 shadow-glow-gold"
+        tabIndex={-1}
+        className="w-full max-w-sm border border-[color:var(--hairline)] bg-[color:rgba(12,8,20,0.98)] p-4 shadow-glow-gold outline-none"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
+        <p className="font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
           Forward to
         </p>
         {targets.length === 0 ? (
@@ -89,7 +93,7 @@ export function ForwardDialog({
         )}
 
         {error ? (
-          <p role="alert" className="mt-2 text-[0.7rem] text-[color:var(--ember)]">
+          <p role="alert" className="mt-2 text-xs text-[color:var(--ember)]">
             {error}
           </p>
         ) : null}
@@ -98,7 +102,7 @@ export function ForwardDialog({
           <button
             type="button"
             onClick={onClose}
-            className="font-mono text-[0.62rem] uppercase tracking-[0.12em] text-bone/50 hover:text-bone"
+            className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
           >
             Cancel
           </button>
@@ -106,7 +110,7 @@ export function ForwardDialog({
             type="button"
             onClick={() => void submit()}
             disabled={selected.size === 0 || busy}
-            className="border border-[color:rgba(201,162,39,0.5)] px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] disabled:opacity-40"
+            className="border border-[color:rgba(201,162,39,0.5)] px-3 py-1 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] disabled:opacity-40"
           >
             Forward
           </button>

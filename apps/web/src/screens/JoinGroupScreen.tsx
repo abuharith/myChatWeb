@@ -83,7 +83,7 @@ export function JoinGroupScreen({
           </h1>
 
           {loading ? (
-            <p className="mt-6 text-xs text-bone/40">Opening the link…</p>
+            <p className="mt-6 text-xs text-bone/60">Opening the link…</p>
           ) : null}
 
           {!loading && preview ? (
@@ -100,11 +100,11 @@ export function JoinGroupScreen({
                     {group.title ?? 'Group'}
                   </h2>
                   {group.description ? (
-                    <p className="mt-1 max-w-xs text-xs leading-relaxed text-bone/50">
+                    <p className="mt-1 max-w-xs text-xs leading-relaxed text-bone/60">
                       {group.description}
                     </p>
                   ) : null}
-                  <p className="mt-1 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/35">
+                  <p className="mt-1 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
                     {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
                   </p>
                 </div>

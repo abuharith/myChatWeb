@@ -56,7 +56,7 @@ export function AuthScreen() {
             />
             <div>
               <p className="text-inscribed">Real-time · cosmic war-room</p>
-              <p className="font-mono text-[0.65rem] text-bone/35">v0.3 · the link awakens</p>
+              <p className="font-mono text-xs text-bone/60">v0.3 · the link awakens</p>
             </div>
           </div>
 
@@ -86,14 +86,14 @@ export function AuthScreen() {
                 <Avatar name={person.name} gem={person.gem} size="sm" presence="online" />
                 <span>
                   <span className="block text-xs text-bone/80">{person.name}</span>
-                  <span className="block font-mono text-[0.6rem] text-bone/35">
+                  <span className="block font-mono text-xs text-bone/60">
                     @{person.username}
                   </span>
                 </span>
               </button>
             ))}
           </div>
-          <p className="mt-2 font-mono text-[0.6rem] text-bone/25">
+          <p className="mt-2 font-mono text-xs text-bone/60">
             demo accounts are seeded with the password voidlink-dev
           </p>
         </div>
@@ -120,7 +120,7 @@ export function AuthScreen() {
                   className={`h-8 text-xs uppercase tracking-[0.16em] transition-colors ${
                     mode === option
                       ? 'bg-[color:rgba(123,47,190,0.28)] text-bone shadow-[inset_0_0_0_1px_rgba(201,162,39,0.35)]'
-                      : 'text-bone/45 hover:text-bone/75'
+                      : 'text-bone/60 hover:text-bone/75'
                   }`}
                 >
                   {option === 'login' ? 'Sign in' : 'Register'}
@@ -217,7 +217,7 @@ export function AuthScreen() {
                 {mode === 'login' ? 'Open the gate' : 'Bind the sigil'}
               </Button>
 
-              <p className="text-center text-[0.65rem] leading-relaxed text-bone/30">
+              <p className="text-center text-xs leading-relaxed text-bone/60">
                 Sessions rotate on every refresh. Your password never leaves the server in
                 plaintext — Argon2id at rest, JWT in flight.
               </p>
@@ -228,7 +228,7 @@ export function AuthScreen() {
 
       <div className="pointer-events-none absolute bottom-4 right-4 hidden items-center gap-2 md:flex">
         <span className="h-1 w-1 rounded-full" style={{ background: GEMS.emerald.base }} />
-        <span className="font-mono text-[0.6rem] text-bone/25">api · socket.io · postgres</span>
+        <span className="font-mono text-xs text-bone/60">api · socket.io · postgres</span>
       </div>
     </div>
   );

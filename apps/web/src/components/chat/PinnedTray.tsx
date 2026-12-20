@@ -58,7 +58,7 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
               />
             </svg>
           </span>
-          <span className="shrink-0 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--gem-amber)]">
+          <span className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-amber)]">
             {pins.length} pinned
           </span>
           <span className="truncate text-xs text-bone/60">
@@ -70,13 +70,13 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
       {loadError ? (
         <div
           role="status"
-          className="flex min-w-0 items-center gap-2 text-[0.65rem] text-[color:var(--ember)]"
+          className="flex min-w-0 items-center gap-2 text-xs text-[color:var(--ember)]"
         >
           <span className="truncate">{loadError}</span>
           <button
             type="button"
             onClick={() => void loadPinned(conversation.id)}
-            className="shrink-0 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
+            className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
           >
             Reload
           </button>
@@ -99,7 +99,7 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
                   {previewOf(message)}
                 </p>
                 {pinErrors[message.id] ? (
-                  <p role="alert" className="mt-0.5 text-[0.65rem] text-[color:var(--ember)]">
+                  <p role="alert" className="mt-0.5 text-xs text-[color:var(--ember)]">
                     {pinErrors[message.id]}
                   </p>
                 ) : null}
@@ -110,14 +110,14 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
                   setOpen(false);
                   void focusMessage(conversation.id, message.id, message.seq);
                 }}
-                className="shrink-0 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/50 hover:text-[color:var(--titan-gold-300)]"
+                className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--titan-gold-300)]"
               >
                 Jump
               </button>
               <button
                 type="button"
                 onClick={() => void pinMessage(message.id, false)}
-                className="shrink-0 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-bone/50 hover:text-[color:var(--ember)]"
+                className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
               >
                 Unpin
               </button>

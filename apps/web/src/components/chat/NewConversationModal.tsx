@@ -113,11 +113,11 @@ export function NewConversationModal({
 
         <div className="min-h-[120px] space-y-1">
           {searching && results.length === 0 ? (
-            <p className="py-6 text-center text-xs text-bone/35">Searching the void…</p>
+            <p className="py-6 text-center text-xs text-bone/60">Searching the void…</p>
           ) : null}
 
           {!searching && query.trim().length >= 2 && results.length === 0 && !error ? (
-            <p className="py-6 text-center text-xs text-bone/35">No titan answers that name.</p>
+            <p className="py-6 text-center text-xs text-bone/60">No titan answers that name.</p>
           ) : null}
 
           {results.map((user) => (
@@ -137,11 +137,11 @@ export function NewConversationModal({
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-bone/85">{user.displayName}</span>
-                <span className="block truncate font-mono text-[0.65rem] text-bone/35">
+                <span className="block truncate font-mono text-xs text-bone/60">
                   @{user.username}
                 </span>
               </span>
-              <span className="text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--titan-gold-300)]/70">
+              <span className="text-xs uppercase tracking-[0.14em] text-[color:var(--titan-gold-300)]/70">
                 {creating === user.id ? 'Opening…' : 'Message'}
               </span>
             </button>

@@ -281,20 +281,20 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       />
 
       {!online ? (
-        <p className="mb-2 text-center font-mono text-[0.6rem] text-[color:var(--ember)]/80">
+        <p className="mb-2 text-center font-mono text-xs text-[color:var(--ember)]/80">
           offline · messages queue and send on reconnect
         </p>
       ) : null}
 
       {dragging ? (
-        <p className="mb-2 text-center font-mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
+        <p className="mb-2 text-center font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
           drop to forge an attachment
         </p>
       ) : null}
 
       {uploading ? (
         <div className="mb-2">
-          <div className="flex items-center justify-between font-mono text-[0.58rem] text-bone/50">
+          <div className="flex items-center justify-between font-mono text-xs text-bone/60">
             <span className="truncate">{uploading.name}</span>
             <span>{uploading.percent}%</span>
           </div>
@@ -326,10 +326,10 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                 </span>
               )}
               <span className="max-w-[120px]">
-                <span className="block truncate font-mono text-[0.58rem] uppercase tracking-[0.1em] text-bone/60">
+                <span className="block truncate font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
                   {attachment.kind.toLowerCase()}
                 </span>
-                <span className="block font-mono text-[0.55rem] text-bone/35">
+                <span className="block font-mono text-xs text-bone/60">
                   {formatBytes(attachment.sizeBytes)}
                 </span>
               </span>
@@ -337,7 +337,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                 type="button"
                 onClick={() => removeStaged(attachment.id)}
                 aria-label="Remove attachment"
-                className="ml-1 flex h-6 w-6 items-center justify-center text-bone/40 hover:text-[color:var(--ember)]"
+                className="ml-1 flex h-6 w-6 items-center justify-center text-bone/60 hover:text-[color:var(--ember)]"
               >
                 ×
               </button>
@@ -350,10 +350,10 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               aria-pressed={viewOnce}
               onClick={() => setViewOnce((current) => !current)}
               className={cn(
-                'border px-2 py-1 font-mono text-[0.55rem] uppercase tracking-[0.12em] transition-colors',
+                'border px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
                 viewOnce
                   ? 'border-[color:var(--titan-gold-500)] bg-[rgba(201,162,39,0.16)] text-[color:var(--titan-gold-300)]'
-                  : 'border-[color:var(--hairline)] text-bone/45',
+                  : 'border-[color:var(--hairline)] text-bone/60',
               )}
             >
               view once
@@ -363,7 +363,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       ) : null}
 
       {error || recorder.error ? (
-        <p className="mb-2 font-mono text-[0.6rem] text-[color:var(--ember)]">
+        <p className="mb-2 font-mono text-xs text-[color:var(--ember)]">
           {error ?? recorder.error}
         </p>
       ) : null}
@@ -374,7 +374,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
           className="mb-2 flex items-center gap-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/30 py-1 pl-2.5 pr-1.5"
         >
           <div className="min-w-0 flex-1">
-            <p className="text-[0.65rem] font-medium text-[color:var(--titan-gold-300)]">
+            <p className="text-xs font-medium text-[color:var(--titan-gold-300)]">
               Editing message
             </p>
             <p className="truncate text-xs text-bone/55">
@@ -386,7 +386,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             onClick={cancelEdit}
             aria-label="Cancel edit"
             title="Cancel edit"
-            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/40 hover:text-[color:var(--ember)]"
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/60 hover:text-[color:var(--ember)]"
           >
             ×
           </button>
@@ -399,7 +399,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
           className="mb-2 flex items-center gap-2 border-l-2 border-[color:var(--titan-gold-500)]/70 bg-black/30 py-1 pl-2.5 pr-1.5"
         >
           <div className="min-w-0 flex-1">
-            <p className="text-[0.65rem] font-medium text-[color:var(--titan-gold-300)]">
+            <p className="text-xs font-medium text-[color:var(--titan-gold-300)]">
               Replying to{' '}
               {replyTargetMessage?.sender?.displayName ?? 'a message'}
             </p>
@@ -418,7 +418,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             onClick={clearReplyTarget}
             aria-label="Cancel reply"
             title="Cancel reply"
-            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/40 hover:text-[color:var(--ember)]"
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-bone/60 hover:text-[color:var(--ember)]"
           >
             ×
           </button>
@@ -428,7 +428,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       {recorder.recording ? (
         <div className="flex items-center gap-3 border border-[color:rgba(255,107,61,0.4)] bg-[rgba(30,8,10,0.5)] px-3 py-2">
           <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[color:var(--ember)]" />
-          <span className="shrink-0 font-mono text-[0.65rem] text-bone/70">
+          <span className="shrink-0 font-mono text-xs text-bone/70">
             {clock(recorder.elapsedMs)}
           </span>
           <span className="flex h-8 min-w-0 flex-1 items-center gap-[2px]">
@@ -447,7 +447,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             type="button"
             onClick={recorder.cancel}
             aria-label="Cancel recording"
-            className="shrink-0 px-2 py-1 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-bone/50"
+            className="shrink-0 px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60"
           >
             cancel
           </button>
@@ -456,7 +456,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             onClick={() => void finishRecording()}
             aria-label="Send voice message"
             disabled={sendingVoice}
-            className="shrink-0 border border-[color:rgba(201,162,39,0.5)] px-3 py-1 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] disabled:opacity-50"
+            className="shrink-0 border border-[color:rgba(201,162,39,0.5)] px-3 py-1 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] disabled:opacity-50"
           >
             send
           </button>
@@ -469,7 +469,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               onClick={() => fileRef.current?.click()}
               title="Attach photo, video or file"
               aria-label="Attach media"
-              className="flex h-8 w-8 items-center justify-center text-bone/50 transition-colors hover:text-[color:var(--titan-gold-300)]"
+              className="flex h-8 w-8 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
             >
               <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
                 <path
@@ -486,7 +486,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               onClick={() => void recorder.start()}
               title="Record a voice message"
               aria-label="Record a voice message"
-              className="flex h-8 w-8 items-center justify-center text-bone/50 transition-colors hover:text-[color:var(--gem-cyan)]"
+              className="flex h-8 w-8 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--gem-cyan)]"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
                 <rect
@@ -545,7 +545,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                       <span className="block truncate text-xs text-bone/85">
                         {person.displayName}
                       </span>
-                      <span className="block truncate font-mono text-[0.55rem] text-bone/40">
+                      <span className="block truncate font-mono text-xs text-bone/60">
                         @{person.username}
                       </span>
                     </span>
@@ -607,7 +607,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               aria-label="Message text"
               aria-autocomplete="list"
               aria-expanded={mention !== null && mentionPeople.length > 0}
-              className="max-h-40 w-full resize-none bg-transparent text-sm leading-relaxed text-bone outline-none placeholder:text-bone/25"
+              className="max-h-40 w-full resize-none bg-transparent text-base leading-relaxed text-bone outline-none placeholder:text-bone/60"
             />
           </div>
 
@@ -620,7 +620,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             className={
               canSend
                 ? 'mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:rgba(201,162,39,0.5)] bg-titan text-bone shadow-[var(--glow-violet)] transition-transform duration-200 hover:scale-[1.04]'
-                : 'mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/30'
+                : 'mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60'
             }
           >
             <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
@@ -636,7 +636,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         </div>
       )}
 
-      <p className="mt-1.5 hidden px-1 font-mono text-[0.55rem] text-bone/20 md:block">
+      <p className="mt-1.5 hidden px-1 font-mono text-xs text-bone/60 md:block">
         Enter to send · Shift+Enter for a new line · @ to mention · drag, paste or attach
         media
       </p>

@@ -67,7 +67,7 @@ function Tile({ tile }: { tile: GroupTile }) {
         <Avatar name={tile.name} size="lg" gem={tile.isLocal ? 'violet' : 'amber'} />
       )}
       {!tile.isLocal && tile.audio ? <TrackMedia tile={tile} audio /> : null}
-      <p className="absolute bottom-2 left-2 flex items-center gap-2 bg-black/55 px-2 py-1 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-bone/80">
+      <p className="absolute bottom-2 left-2 flex items-center gap-2 bg-black/55 px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/80">
         <span className="truncate">{tile.name}</span>
         {!tile.micEnabled ? <span className="text-[color:var(--ember)]">muted</span> : null}
         {tile.screenSharing ? (
@@ -145,7 +145,7 @@ export function GroupCallOverlay() {
       <div className="flex items-center justify-between border-b border-[color:var(--hairline)] px-4 py-3">
         <div>
           <h2 className="font-display text-base tracking-[0.06em] text-bone">Group call</h2>
-          <p className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-bone/45">
+          <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
             {connected ? (
               <span data-testid="group-timer">{formatElapsed(elapsed)}</span>
             ) : (
@@ -218,7 +218,7 @@ export function GroupCallOverlay() {
           data-testid="group-hangup"
           className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] text-[color:var(--gem-crimson)] hover:brightness-110"
         >
-          <span aria-hidden className="font-mono text-[0.6rem] uppercase tracking-[0.1em]">
+          <span aria-hidden className="font-mono text-xs uppercase tracking-[0.1em]">
             Leave
           </span>
         </button>

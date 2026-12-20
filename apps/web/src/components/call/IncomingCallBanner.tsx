@@ -53,13 +53,13 @@ export function IncomingCallBanner({
           />
 
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-[0.58rem] uppercase tracking-[0.18em] text-[color:var(--gem-emerald)]">
+            <p className="font-mono text-xs uppercase tracking-[0.18em] text-[color:var(--gem-emerald)]">
               Incoming {kind} call
             </p>
             <p className="truncate font-display text-base tracking-[0.05em] text-bone">
               {incoming.from.displayName}
             </p>
-            <p className="truncate font-mono text-[0.6rem] text-bone/40">
+            <p className="truncate font-mono text-xs text-bone/60">
               @{incoming.from.username}
             </p>
           </div>

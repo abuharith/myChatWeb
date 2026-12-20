@@ -141,7 +141,7 @@ export function CallsScreen() {
 
         {!error && loading && calls.length === 0 ? (
           <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-bone/35">
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
               Reading the ledger…
             </p>
           </div>
@@ -153,7 +153,7 @@ export function CallsScreen() {
             <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
               No calls yet
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/35">
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
               Start a voice or video call from a channel and it will be recorded here.
             </p>
           </div>
@@ -216,7 +216,7 @@ export function CallsScreen() {
 
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-bone/85">{name}</p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-bone/40">
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-bone/60">
                         <span className={cn(missed && 'text-[color:var(--ember)]')}>
                           {outcome}
                         </span>
@@ -230,10 +230,10 @@ export function CallsScreen() {
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="font-mono text-[0.6rem] text-bone/30">
+                      <p className="font-mono text-xs text-bone/60">
                         {formatTime(call.startedAt)}
                       </p>
-                      <p className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-bone/25">
+                      <p className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
                         {formatDay(call.startedAt)}
                       </p>
                     </div>

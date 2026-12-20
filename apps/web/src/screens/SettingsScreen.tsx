@@ -34,7 +34,7 @@ function Switch({
     <label className="flex items-start justify-between gap-4 py-2.5">
       <span className="min-w-0">
         <span className="block text-sm text-bone">{label}</span>
-        {hint ? <span className="mt-0.5 block text-xs text-bone/45">{hint}</span> : null}
+        {hint ? <span className="mt-0.5 block text-xs text-bone/60">{hint}</span> : null}
       </span>
       <input
         type="checkbox"
@@ -64,7 +64,7 @@ function Select<T extends string>({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-9 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-sm text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+        className="h-11 min-w-0 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -130,7 +130,7 @@ function ProfileSection() {
           <Button variant="gold" onClick={() => void save()}>
             Save profile
           </Button>
-          {saved ? <span className="text-xs text-bone/50">Saved</span> : null}
+          {saved ? <span className="text-xs text-bone/60">Saved</span> : null}
         </div>
       </div>
     </Panel>
@@ -209,7 +209,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
 
       {on ? (
         <div className="flex flex-wrap items-center gap-3 pb-2 pl-1">
-          <label className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-bone/45">
+          <label className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
             From
             <input
               type="time"
@@ -219,7 +219,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
               className="border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
             />
           </label>
-          <label className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-bone/45">
+          <label className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
             To
             <input
               type="time"
@@ -252,26 +252,26 @@ function PushOnThisDevice() {
 
   return (
     <div className="mt-4 border-t border-[color:var(--hairline)] pt-4">
-      <p className="text-xs uppercase tracking-[0.12em] text-bone/45">
+      <p className="text-xs uppercase tracking-[0.12em] text-bone/60">
         Push on this device
       </p>
-      <p className="mt-1 text-xs text-bone/45">
+      <p className="mt-1 text-xs text-bone/60">
         Get a notification here when the tab is closed.
       </p>
 
-      {status === 'unknown' ? <p className="mt-3 text-xs text-bone/40">Checking…</p> : null}
+      {status === 'unknown' ? <p className="mt-3 text-xs text-bone/60">Checking…</p> : null}
       {status === 'unsupported' ? (
-        <p className="mt-3 text-xs text-bone/45">
+        <p className="mt-3 text-xs text-bone/60">
           This browser cannot show push notifications.
         </p>
       ) : null}
       {status === 'unconfigured' ? (
-        <p className="mt-3 text-xs text-bone/45">
+        <p className="mt-3 text-xs text-bone/60">
           The server has no push keys yet, so push is off.
         </p>
       ) : null}
       {status === 'denied' ? (
-        <p className="mt-3 text-xs text-bone/45">
+        <p className="mt-3 text-xs text-bone/60">
           The browser blocks notifications for this site. Allow them in the site settings,
           then try again.
         </p>
@@ -299,7 +299,7 @@ function PushOnThisDevice() {
         </div>
       ) : null}
 
-      {message ? <p className="mt-2 text-xs text-bone/50">{message}</p> : null}
+      {message ? <p className="mt-2 text-xs text-bone/60">{message}</p> : null}
       {error ? <p className="mt-2 text-xs text-[color:var(--ember)]">{error}</p> : null}
     </div>
   );
@@ -402,7 +402,7 @@ function SessionsSection() {
   return (
     <Panel eyebrow="Bound devices" title="Devices and sessions">
       {sessions.length === 0 ? (
-        <p className="text-sm text-bone/45">No other sessions.</p>
+        <p className="text-sm text-bone/60">No other sessions.</p>
       ) : (
         <ul className="divide-y divide-[color:var(--hairline)]">
           {sessions.map((session) => (
@@ -411,12 +411,12 @@ function SessionsSection() {
                 <p className="truncate text-sm text-bone">
                   {session.userAgent ?? 'Unknown device'}
                   {session.current ? (
-                    <span className="ml-2 text-[0.6rem] uppercase tracking-[0.12em] text-bone/40">
+                    <span className="ml-2 text-xs uppercase tracking-[0.12em] text-bone/60">
                       this one
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 text-xs text-bone/40">
+                <p className="mt-0.5 text-xs text-bone/60">
                   Last used {new Date(session.lastUsedAt).toLocaleString()}
                 </p>
               </div>
@@ -469,7 +469,7 @@ export function SettingsScreen() {
 
         {error ? <p className="mt-4 text-sm text-[color:var(--ember)]">{error}</p> : null}
         {status === 'loading' && !settings ? (
-          <p className="mt-6 text-sm text-bone/45">Loading settings…</p>
+          <p className="mt-6 text-sm text-bone/60">Loading settings…</p>
         ) : null}
 
         <div className="mt-6">

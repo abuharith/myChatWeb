@@ -19,7 +19,7 @@ export function PlaceholderScreen({ id }: { id: string }) {
         <GemIcon gem="amber" size={46} socket active />
         <p className="text-inscribed mt-4">Reliquary</p>
         <h1 className="mt-1.5 font-display text-2xl tracking-[0.1em] text-bone">Media</h1>
-        <p className="mt-3 text-balance text-sm leading-relaxed text-bone/45">
+        <p className="mt-3 text-balance text-sm leading-relaxed text-bone/60">
           Photos, videos and voice notes live in each chat. Open a chat and look in the Shared
           media panel.
         </p>

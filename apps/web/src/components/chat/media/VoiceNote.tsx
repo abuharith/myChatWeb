@@ -102,7 +102,7 @@ export function VoiceNote({ attachment }: { attachment: AttachmentDTO }) {
         })}
       </div>
 
-      <span className="shrink-0 font-mono text-[0.6rem] text-bone/45">
+      <span className="shrink-0 font-mono text-xs text-bone/60">
         {clock(durationMs)}
       </span>
 
@@ -110,7 +110,7 @@ export function VoiceNote({ attachment }: { attachment: AttachmentDTO }) {
         type="button"
         onClick={cycleSpeed}
         aria-label={`Playback speed ${speed}x`}
-        className="shrink-0 rounded-[2px] border border-[color:var(--hairline)] px-1 py-0.5 font-mono text-[0.55rem] text-bone/55"
+        className="shrink-0 rounded-[2px] border border-[color:var(--hairline)] px-1 py-0.5 font-mono text-xs text-bone/55"
       >
         {speed}x
       </button>

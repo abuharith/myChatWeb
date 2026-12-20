@@ -52,7 +52,7 @@ const config: Config = {
         mono: ['var(--font-mono)'],
       },
       fontSize: {
-        xs: ['var(--text-xs)', { lineHeight: '1.35' }],
+        xs: ['var(--text-xs)', { lineHeight: '1.4' }],
         sm: ['var(--text-sm)', { lineHeight: '1.45' }],
         base: ['var(--text-base)', { lineHeight: '1.55' }],
         lg: ['var(--text-lg)', { lineHeight: '1.4' }],
