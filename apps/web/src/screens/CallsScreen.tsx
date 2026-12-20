@@ -55,7 +55,7 @@ function KindIcon({ kind, size = 11 }: { kind: CallDTO['kind']; size?: number })
   );
 }
 
-export function CallsScreen() {
+export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = {}) {
   const me = useAuthStore((state) => state.user);
   const phase = useCallStore((state) => state.phase);
   const endedReason = useCallStore((state) => state.endedReason);
@@ -153,9 +153,14 @@ export function CallsScreen() {
             <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
               No calls yet
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
-              Start a voice or video call from a channel and it will be recorded here.
+            <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-bone/60">
+              Start a voice or video call from a chat. It will show up here.
             </p>
+            {onFindSomeone ? (
+              <Button className="mt-5" size="sm" variant="gold" onClick={onFindSomeone}>
+                Go to chats
+              </Button>
+            ) : null}
           </div>
         ) : null}
 

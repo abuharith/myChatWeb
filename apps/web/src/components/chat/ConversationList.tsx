@@ -7,6 +7,7 @@ import { useCallStore } from '../../store/call';
 import { useChatStore } from '../../store/chat';
 import { useScrollMemory } from '../../hooks/useScrollMemory';
 import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
 
 function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useChatStore.getState>['presence']) {
@@ -151,11 +152,14 @@ export function ConversationList({
             <div className="mx-2 mt-4 border border-dashed border-[color:var(--hairline)] px-4 py-8 text-center">
               <GemIcon gem="azure" size={30} socket className="mx-auto" />
               <p className="mt-3 font-display text-sm tracking-[0.08em] text-bone/80">
-                No links yet
+                No conversations yet
               </p>
               <p className="mt-1 text-xs leading-relaxed text-bone/60">
-                Seek a titan by sigil and open the first channel.
+                Start a chat with someone by name or username.
               </p>
+              <Button className="mt-4" size="sm" variant="gold" onClick={onNew}>
+                Start a chat
+              </Button>
             </div>
           ) : null}
 

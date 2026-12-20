@@ -159,7 +159,8 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
         <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">
           <GemIcon gem="amber" size={22} className="opacity-60" />
           <p className="mt-2 text-xs leading-relaxed text-bone/60">
-            Photos, videos and voice notes from this chat appear here.
+            Photos, videos and voice notes from this chat appear here. Send one with the
+            + button in the message box.
           </p>
         </div>
       ) : null}

@@ -75,7 +75,7 @@ describe('message list cold load', () => {
       });
     }
 
-    expect(getByText('The channel is silent')).toBeTruthy();
+    expect(getByText('No messages yet')).toBeTruthy();
     const looped = errors.mock.calls
       .map((call) => String(call[0]))
       .filter((text) => text.includes('Maximum update depth'));

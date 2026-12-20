@@ -179,9 +179,14 @@ export function StatusScreen() {
             </ul>
 
             {others.length === 0 ? (
-              <p className="px-5 py-6 text-center text-xs text-bone/60">
-                Your contacts have not posted anything yet.
-              </p>
+              <div className="flex flex-col items-center gap-3 px-5 py-6 text-center">
+                <p className="text-sm text-bone/60">
+                  Your contacts have not posted a story yet.
+                </p>
+                <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
+                  Post a story
+                </Button>
+              </div>
             ) : null}
 
             <p className="px-5 py-4 text-center font-mono text-xs uppercase tracking-[0.14em] text-bone/60">

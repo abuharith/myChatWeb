@@ -1301,3 +1301,15 @@ themselves after 8 seconds and sit above the mobile tab bar. Hanging up your own
 call shows the "Call ended" note with a plain reason ("You ended the call"), and
 the admin screen uses word labels instead of raw enums. `npm run verify` passed all
 checks.
+
+**First run and empty states (WP2).** The `feat/wp2-first-run` branch adds a one-time
+Welcome dialog after registration with three steps (find people, start a chat, call or
+share) and actions to open Contacts or Chats; the flag is per account in
+`lib/welcome.ts`. The empty home now has a "Start a chat" button, and the desktop
+empty screen is plain ("Choose a conversation") with a "New conversation" button and
+a getting-started list. Every empty state has one action or plain next step: Calls
+("Go to chats"), Status ("Post a story"), Contacts ("Find people" focuses the search
+box), Search ("Clear search"), the empty thread ("Write a message" focuses the
+composer) and Shared media (says how to send one). Copy uses plain words; tests in
+`lib/welcome.test.ts`, `components/onboarding/welcome.dom.test.ts` and
+`components/chat/conversationList.dom.test.ts`. `npm run verify` passed all checks.

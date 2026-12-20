@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ContactDTO, ReportCategory } from '@voidlink/shared';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
@@ -252,6 +252,12 @@ export function ContactsScreen() {
 
   const [query, setQuery] = useState('');
   const scrollRef = useScrollMemory<HTMLDivElement>('contacts');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const focusSearch = () => {
+    searchRef.current?.scrollIntoView?.({ block: 'center' });
+    searchRef.current?.focus();
+  };
 
   // A successful add removes the row from the results, so clear the term too;
   // otherwise the panel claims that no account matches the name still in the box.
@@ -291,6 +297,7 @@ export function ContactsScreen() {
         <div className="mt-6">
           <Panel eyebrow="Find a sigil" title="Add people">
             <Input
+              ref={searchRef}
               label="Search by name or username"
               placeholder="At least two letters"
               value={query}
@@ -343,9 +350,14 @@ export function ContactsScreen() {
               <p className="px-5 py-4 text-sm text-bone/60">Loading contacts…</p>
             ) : null}
             {!loading && contacts.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/60">
-                No contacts yet. Search above to add someone.
-              </p>
+              <div className="flex flex-col items-center gap-3 px-5 py-6 text-center">
+                <p className="text-sm text-bone/60">
+                  No contacts yet. Find someone by name or username.
+                </p>
+                <Button size="sm" variant="gold" onClick={focusSearch}>
+                  Find people
+                </Button>
+              </div>
             ) : null}
             <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Contacts">
               {contacts.map((contact) => (
