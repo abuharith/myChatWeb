@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import type { ContactDTO, ReportCategory } from '@voidlink/shared';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useContactsStore } from '../store/contacts';
+import { notify } from '../store/toast';
 
 const REPORT_CATEGORIES: Array<{ value: ReportCategory; label: string }> = [
   { value: 'SPAM', label: 'Spam' },
@@ -38,7 +40,36 @@ function ContactRow({
   const setFavorite = useContactsStore((state) => state.setFavorite);
   const remove = useContactsStore((state) => state.remove);
   const block = useContactsStore((state) => state.block);
+  const unblock = useContactsStore((state) => state.unblock);
   const [reporting, setReporting] = useState(false);
+  const [pending, setPending] = useState<'block' | 'remove' | null>(null);
+  const [acting, setActing] = useState(false);
+
+  const confirm = async () => {
+    if (!pending) return;
+    const name = contact.user.displayName;
+    const userId = contact.user.id;
+    setActing(true);
+    const ok = pending === 'block' ? await block(userId) : await remove(userId);
+    setActing(false);
+    setPending(null);
+    if (!ok) return;
+    if (pending === 'block') {
+      onBlocked();
+      notify(`Blocked ${name}.`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void unblock(userId).then((done) => {
+              if (done) notify(`Unblocked ${name}.`);
+            });
+          },
+        },
+      });
+    } else {
+      notify(`Removed ${name} from contacts.`);
+    }
+  };
 
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
@@ -64,27 +95,51 @@ function ContactRow({
           variant={contact.favorite ? 'gold' : 'ghost'}
           aria-pressed={contact.favorite}
           title="Close circle"
-          onClick={() => void setFavorite(contact.user.id, !contact.favorite)}
+          onClick={() => {
+            const next = !contact.favorite;
+            void setFavorite(contact.user.id, next).then((ok) => {
+              if (!ok) return;
+              notify(
+                next
+                  ? `${contact.user.displayName} is in your close circle.`
+                  : `${contact.user.displayName} is no longer in your close circle.`,
+              );
+            });
+          }}
         >
           {contact.favorite ? 'Close circle' : 'Add to circle'}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setReporting(true)}>
           Report
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={async () => {
-            await block(contact.user.id);
-            onBlocked();
-          }}
-        >
+        <Button size="sm" variant="ghost" onClick={() => setPending('block')}>
           Block
         </Button>
-        <Button size="sm" variant="danger" onClick={() => void remove(contact.user.id)}>
+        <Button size="sm" variant="danger" onClick={() => setPending('remove')}>
           Remove
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={
+          pending === 'block'
+            ? `Block ${contact.user.displayName}?`
+            : `Remove ${contact.user.displayName} from contacts?`
+        }
+        description={
+          pending === 'block'
+            ? 'You will not see their stories, they cannot message or call you, and the block hides both ways. You can unblock them later.'
+            : 'They are removed from your contacts and will no longer see your contacts-only stories. You can add them again by name.'
+        }
+        confirmLabel={pending === 'block' ? 'Block' : 'Remove'}
+        danger
+        loading={acting}
+        onClose={() => {
+          if (!acting) setPending(null);
+        }}
+        onConfirm={() => void confirm()}
+      />
 
       {reporting ? (
         <ReportModal
@@ -122,6 +177,7 @@ function ReportModal({
     if (ok) {
       setSent(true);
       setDetails('');
+      notify('Report sent. A moderator will review it.');
     }
   };
 
@@ -336,7 +392,11 @@ export function ContactsScreen() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => void unblock(entry.user.id)}
+                      onClick={() => {
+                        void unblock(entry.user.id).then((ok) => {
+                          if (ok) notify(`Unblocked ${entry.user.displayName}.`);
+                        });
+                      }}
                     >
                       Unblock
                     </Button>

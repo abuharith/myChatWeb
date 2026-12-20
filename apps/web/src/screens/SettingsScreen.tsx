@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { CallPermission, SoundPack, UserSettingsDTO } from '@voidlink/shared';
+import type { CallPermission, SessionDTO, SoundPack, UserSettingsDTO } from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { deviceTimeZone } from '../lib/deviceZone';
 import { Input } from '../components/ui/Input';
@@ -8,6 +9,7 @@ import { Panel } from '../components/ui/Panel';
 import { useAuthStore } from '../store/auth';
 import { usePushStore } from '../store/push';
 import { useSettingsStore } from '../store/settings';
+import { notify } from '../store/toast';
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
@@ -94,15 +96,20 @@ function ProfileSection() {
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? '');
-  const [saved, setSaved] = useState(false);
-
   const save = async () => {
-    await saveProfile({
-      displayName: displayName.trim() || undefined,
-      avatarUrl: avatarUrl.trim() || null,
-    });
-    await refreshUser();
-    setSaved(true);
+    try {
+      await saveProfile({
+        displayName: displayName.trim() || undefined,
+        avatarUrl: avatarUrl.trim() || null,
+      });
+      await refreshUser();
+      notify('Profile saved.');
+    } catch (error) {
+      notify(
+        error instanceof Error && error.message ? error.message : 'Could not save the profile.',
+        { tone: 'error' },
+      );
+    }
   };
 
   return (
@@ -111,26 +118,19 @@ function ProfileSection() {
         <Input
           label="Display name"
           value={displayName}
-          onChange={(event) => {
-            setDisplayName(event.target.value);
-            setSaved(false);
-          }}
+          onChange={(event) => setDisplayName(event.target.value)}
           maxLength={64}
         />
         <Input
           label="Avatar URL"
           hint="Paste an image link. The upload picker lands in a later pass."
           value={avatarUrl}
-          onChange={(event) => {
-            setAvatarUrl(event.target.value);
-            setSaved(false);
-          }}
+          onChange={(event) => setAvatarUrl(event.target.value)}
         />
         <div className="flex items-center gap-3">
           <Button variant="gold" onClick={() => void save()}>
             Save profile
           </Button>
-          {saved ? <span className="text-xs text-bone/60">Saved</span> : null}
         </div>
       </div>
     </Panel>
@@ -394,6 +394,27 @@ function SessionsSection() {
   const sessions = useSettingsStore((state) => state.sessions);
   const loadSessions = useSettingsStore((state) => state.loadSessions);
   const revokeSession = useSettingsStore((state) => state.revokeSession);
+  const [revoking, setRevoking] = useState<SessionDTO | null>(null);
+  const [revokingBusy, setRevokingBusy] = useState(false);
+
+  const confirmRevoke = async () => {
+    if (!revoking) return;
+    setRevokingBusy(true);
+    try {
+      await revokeSession(revoking.id);
+      notify('Device signed out.');
+    } catch (error) {
+      notify(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Could not sign out that device.',
+        { tone: 'error' },
+      );
+    } finally {
+      setRevokingBusy(false);
+      setRevoking(null);
+    }
+  };
 
   useEffect(() => {
     void loadSessions();
@@ -423,7 +444,7 @@ function SessionsSection() {
               <Button
                 size="sm"
                 variant="danger"
-                onClick={() => void revokeSession(session.id)}
+                onClick={() => setRevoking(session)}
                 disabled={session.current}
               >
                 Sign out
@@ -432,6 +453,19 @@ function SessionsSection() {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={revoking !== null}
+        title="Sign out this device?"
+        description="That device is signed out at once and must sign in again. Messages on it stay on the server."
+        confirmLabel="Sign out"
+        danger
+        loading={revokingBusy}
+        onClose={() => {
+          if (!revokingBusy) setRevoking(null);
+        }}
+        onConfirm={() => void confirmRevoke()}
+      />
     </Panel>
   );
 }

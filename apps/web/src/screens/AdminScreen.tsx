@@ -7,6 +7,23 @@ import { Panel } from '../components/ui/Panel';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAdminStore, type ModerationChoice } from '../store/admin';
 
+const STATUS_LABELS: Record<ReportStatus, string> = {
+  OPEN: 'Open',
+  REVIEWING: 'Reviewing',
+  RESOLVED: 'Resolved',
+  DISMISSED: 'Dismissed',
+};
+
+const REPORT_CATEGORY_LABELS: Record<string, string> = {
+  SPAM: 'Spam',
+  HARASSMENT: 'Harassment',
+  NUDITY: 'Nudity',
+  VIOLENCE: 'Violence',
+  IMPERSONATION: 'Impersonation',
+  SCAM: 'Scam',
+  OTHER: 'Other',
+};
+
 const STATUSES: ReportStatus[] = ['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'];
 
 const ACTION_COPY: Record<ModerationChoice, { title: string; blurb: string; confirm: string }> = {
@@ -60,7 +77,9 @@ function ReportRow({
   return (
     <li className="space-y-2 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center gap-2 text-xs text-bone/60">
-        <span className="text-[color:var(--titan-gold-300)]">{report.category}</span>
+        <span className="text-[color:var(--titan-gold-300)]">
+          {REPORT_CATEGORY_LABELS[report.category] ?? report.category}
+        </span>
         <span>reported by @{report.reporter.username}</span>
         <span>{new Date(report.createdAt).toLocaleString()}</span>
       </div>
@@ -210,7 +229,7 @@ export function AdminScreen() {
                   aria-pressed={status === option}
                   onClick={() => void load(option)}
                 >
-                  {option}
+                  {STATUS_LABELS[option]}
                 </Button>
               ))}
             </div>
@@ -218,7 +237,9 @@ export function AdminScreen() {
               <p className="px-5 py-4 text-sm text-bone/60">Loading reports…</p>
             ) : null}
             {!loading && reports.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/60">No {status.toLowerCase()} reports.</p>
+              <p className="px-5 py-4 text-sm text-bone/60">
+                No {STATUS_LABELS[status].toLowerCase()} reports.
+              </p>
             ) : null}
             <ul className="divide-y divide-[color:var(--hairline)]" aria-label="Reports">
               {reports.map((report) => (
@@ -287,7 +308,8 @@ export function AdminScreen() {
                     <ul className="mt-1 space-y-1 text-sm text-bone/70">
                       {lookup.reports.map((report) => (
                         <li key={report.id}>
-                          {report.category} · {report.status} ·{' '}
+                          {REPORT_CATEGORY_LABELS[report.category] ?? report.category} ·{' '}
+                          {STATUS_LABELS[report.status]} ·{' '}
                           {new Date(report.createdAt).toLocaleDateString()}
                         </li>
                       ))}

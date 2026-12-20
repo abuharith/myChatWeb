@@ -287,11 +287,26 @@ describe('incoming call banner and Calls badge', () => {
     expect(useCallStore.getState().phase).toBe('idle');
     expect(screen.queryByRole('button', { name: 'Hang up' })).toBeNull();
     expect(screen.getByText('Call ended')).toBeTruthy();
+    // The reason is a sentence, not the raw server enum "HANGUP".
+    expect(screen.getByText('The other person ended the call')).toBeTruthy();
+    expect(screen.queryByText('hangup')).toBeNull();
 
     send(handlers, 'call:incoming', incoming('call-9'));
     expect(screen.getByRole('alertdialog').textContent).toContain('Incoming voice call');
     expect(emitted.map((entry) => entry.event)).not.toContain('call:busy');
     expect(screen.queryByText('Call ended')).toBeNull();
+  });
+
+  it('shows a plain note when I hang up my own call', () => {
+    setupSocket();
+    useCallStore.setState({ phase: 'active', call: activeCall });
+    renderFlow();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+
+    expect(useCallStore.getState().phase).toBe('idle');
+    expect(screen.getByText('Call ended')).toBeTruthy();
+    expect(screen.getByText('You ended the call')).toBeTruthy();
   });
 
   it('accepts from the banner and opens the active call', async () => {

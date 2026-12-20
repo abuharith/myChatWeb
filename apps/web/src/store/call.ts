@@ -95,6 +95,30 @@ function clearEndedNote(): void {
   endedNoteTimer = null;
 }
 
+/** Show the corner note for four seconds; a new call or a dismiss clears it early. */
+function showEndedNote(reason: string): void {
+  clearEndedNote();
+  useCallStore.setState({ ...initialState, endedReason: reason });
+  endedNoteTimer = setTimeout(() => {
+    endedNoteTimer = null;
+    if (useCallStore.getState().phase === 'idle') {
+      useCallStore.setState({ endedReason: null });
+    }
+  }, 4000);
+}
+
+/** Replace developer wording with a sentence a person can act on. */
+function plainCallError(message: string | undefined, fallback: string): string {
+  if (!message) return fallback;
+  if (/not configured|livekit|sfu/i.test(message)) {
+    return 'Group calls are not available right now.';
+  }
+  if (/realtime is offline/i.test(message)) {
+    return 'You are offline. Connect to the internet and try again.';
+  }
+  return message;
+}
+
 function releaseRoomLease(): void {
   roomLease?.();
   roomLease = null;
@@ -457,16 +481,9 @@ function onEnded(event: CallEndedEvent): void {
   }
   closePeer();
   stopLocalStream();
-  clearEndedNote();
   // Back to idle at once so the next call is answered, not refused as busy.
   // The "Call ended" note lives beside the call phase and expires on its own.
-  useCallStore.setState({ ...initialState, endedReason: event.reason });
-  endedNoteTimer = setTimeout(() => {
-    endedNoteTimer = null;
-    if (useCallStore.getState().phase === 'idle') {
-      useCallStore.setState({ endedReason: null });
-    }
-  }, 4000);
+  showEndedNote(event.reason);
 }
 
 /**
@@ -517,9 +534,9 @@ function onQuality(event: CallQualityEvent): void {
 
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof DOMException && error.name === 'NotAllowedError') {
-    return 'Camera or microphone permission was denied';
+    return 'Camera or microphone permission was denied. Allow it in the browser and try again.';
   }
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error && error.message) return plainCallError(error.message, fallback);
   return fallback;
 }
 
@@ -595,7 +612,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     if (state.phase !== 'idle') return;
     clearEndedNote();
     if (!socket?.connected) {
-      set({ error: 'Realtime is offline; try again when reconnected' });
+      set({ error: 'You are offline. Connect to the internet and try again.' });
       return;
     }
 
@@ -618,7 +635,10 @@ export const useCallStore = create<CallState>((set, get) => ({
           return;
         }
         if (!ack.ok || !ack.call) {
-          set({ ...initialState, error: ack.error ?? 'The call could not be started' });
+          set({
+            ...initialState,
+            error: plainCallError(ack.error, 'The call could not be started. Try again.'),
+          });
           return;
         }
 
@@ -830,7 +850,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     if (call.scope !== 'GROUP' || call.status !== 'ACTIVE') return;
     clearEndedNote();
     if (!socket?.connected) {
-      set({ error: 'Realtime is offline; try again when reconnected' });
+      set({ error: 'You are offline. Connect to the internet and try again.' });
       return;
     }
 
@@ -902,18 +922,24 @@ export const useCallStore = create<CallState>((set, get) => ({
     attempt += 1;
     clearEndedNote();
     const call = get().call;
+    let note: string | null = null;
     if (call?.scope === 'GROUP') {
       // Leaving a group is not ending it: the server closes the call only when
       // its last participant is gone.
       emit('call:leave', { callId: call.id });
       useGroupCallStore.getState().leave();
       releaseRoomLease();
+      note = 'LEFT_GROUP';
     } else if (call) {
       emit('call:end', { callId: call.id });
+      // The late call:ended broadcast is ignored because the call is already
+      // gone, so the note for our own hangup is set here.
+      note = 'SELF_HANGUP';
     }
     closePeer();
     stopLocalStream();
-    set({ ...initialState });
+    if (note) showEndedNote(note);
+    else set({ ...initialState });
   },
 
   dismiss: () => {

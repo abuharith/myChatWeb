@@ -19,10 +19,10 @@ interface ContactsState {
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
   add: (userId: string) => Promise<boolean>;
-  setFavorite: (userId: string, favorite: boolean) => Promise<void>;
-  remove: (userId: string) => Promise<void>;
-  block: (userId: string) => Promise<void>;
-  unblock: (userId: string) => Promise<void>;
+  setFavorite: (userId: string, favorite: boolean) => Promise<boolean>;
+  remove: (userId: string) => Promise<boolean>;
+  block: (userId: string) => Promise<boolean>;
+  unblock: (userId: string) => Promise<boolean>;
   report: (userId: string, category: ReportCategory, details?: string) => Promise<boolean>;
   reset: () => void;
 }
@@ -115,8 +115,10 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
           contact.user.id === userId ? data.contact : contact,
         ),
       }));
+      return true;
     } catch (error) {
       set({ contacts: previous, error: messageOf(error, 'Could not change that contact') });
+      return false;
     }
   },
 
@@ -125,8 +127,10 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
     set({ contacts: previous.filter((contact) => contact.user.id !== userId) });
     try {
       await api.delete(`/v1/contacts/${userId}`);
+      return true;
     } catch (error) {
       set({ contacts: previous, error: messageOf(error, 'Could not remove that contact') });
+      return false;
     }
   },
 
@@ -140,8 +144,10 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
         blocked: [data.blocked, ...state.blocked.filter((b) => b.user.id !== userId)],
         error: null,
       }));
+      return true;
     } catch (error) {
       set({ error: messageOf(error, 'Could not block that account') });
+      return false;
     }
   },
 
@@ -152,8 +158,10 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
       // A block only hides the contact row. Read both lists again so the
       // restored account shows up now, without a page reload.
       await get().load();
+      return true;
     } catch (error) {
       set({ error: messageOf(error, 'Could not unblock that account') });
+      return false;
     }
   },
 

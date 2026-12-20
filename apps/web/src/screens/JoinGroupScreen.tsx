@@ -41,8 +41,12 @@ export function JoinGroupScreen({
       })
       .catch((requestError) => {
         if (alive) {
+          const message =
+            requestError instanceof Error ? requestError.message : 'Could not open this link';
           setError(
-            requestError instanceof Error ? requestError.message : 'Could not open this link',
+            /not found|invalid/i.test(message)
+              ? 'This invite link does not exist. Check the link or ask for a new one.'
+              : message,
           );
         }
       })

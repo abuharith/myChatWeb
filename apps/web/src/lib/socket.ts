@@ -43,6 +43,7 @@ let chatSocket: ChatSocket | null = null;
 let presenceSocket: PresenceSocket | null = null;
 let signalingSocket: SignalingSocket | null = null;
 let recovering = false;
+let removeBrowserListeners: (() => void) | null = null;
 
 export function getChatSocket(): ChatSocket | null {
   return chatSocket;
@@ -106,9 +107,26 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   presenceSocket.on('presence:update', handlers.onPresence);
   presenceSocket.on('presence:snapshot', handlers.onPresenceSnapshot);
   presenceSocket.on('connect', () => handlers.onConnectionChange(true));
+
+  // The browser knows about a dropped network before the socket ping timeout
+  // does. Show the offline state at once, and reconnect when the network returns.
+  const onOffline = () => handlers.onConnectionChange(false);
+  const onOnline = () => {
+    for (const socket of [chatSocket, presenceSocket, signalingSocket]) {
+      if (socket && !socket.connected) socket.connect();
+    }
+  };
+  window.addEventListener('offline', onOffline);
+  window.addEventListener('online', onOnline);
+  removeBrowserListeners = () => {
+    window.removeEventListener('offline', onOffline);
+    window.removeEventListener('online', onOnline);
+  };
 }
 
 export function disconnectRealtime(): void {
+  removeBrowserListeners?.();
+  removeBrowserListeners = null;
   chatSocket?.removeAllListeners();
   presenceSocket?.removeAllListeners();
   signalingSocket?.removeAllListeners();

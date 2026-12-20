@@ -213,8 +213,12 @@ describe('group admin panel', () => {
     expect(rows).toHaveLength(3);
     // The owner row has no actions; the admin row can be demoted/removed by the owner.
     expect(within(rows[0]!).queryByRole('button', { name: 'Remove' })).toBeNull();
+    fireEvent.click(within(rows[2]!).getByRole('button', { name: 'Remove' }));
+    // Removal asks first; nothing is sent until the dialog is confirmed.
+    expect(api.delete).not.toHaveBeenCalled();
+    const confirmDialog = screen.getByRole('dialog');
     await act(async () => {
-      fireEvent.click(within(rows[2]!).getByRole('button', { name: 'Remove' }));
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Remove' }));
     });
     expect(api.delete).toHaveBeenCalledWith('/v1/conversations/g1/members/ashka');
     expect(

@@ -182,7 +182,7 @@ describe('shared media panel', () => {
     vi.mocked(api.get).mockRejectedValue(new Error('offline'));
     await renderPanel();
 
-    expect(screen.getByText('Could not load shared media.')).toBeTruthy();
+    expect(screen.getByText(/Shared media could not load/)).toBeTruthy();
     mockMedia([mediaItem('photo1', 'IMAGE')]);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

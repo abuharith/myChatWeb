@@ -122,7 +122,7 @@ describe('admin screen', () => {
 
     await waitFor(() => expect(screen.getByText(/reported by @ashka/)).toBeTruthy());
     expect(screen.getByText('12')).toBeTruthy();
-    expect(screen.getByText('SPAM')).toBeTruthy();
+    expect(screen.getByText('Spam')).toBeTruthy();
     expect(screen.getByText('“Sent repeated ads”')).toBeTruthy();
     expect(screen.getByText(/Buy my token/)).toBeTruthy();
 

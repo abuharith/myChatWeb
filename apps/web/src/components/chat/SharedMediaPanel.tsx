@@ -144,7 +144,7 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
 
       {error && items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 border border-dashed border-[color:var(--hairline)] px-3 py-5 text-center">
-          <p className="text-xs text-bone/60">Could not load shared media.</p>
+          <p className="text-xs text-bone/60">Shared media could not load. Check your connection and try again.</p>
           <button
             type="button"
             onClick={() => setReloadToken((value) => value + 1)}

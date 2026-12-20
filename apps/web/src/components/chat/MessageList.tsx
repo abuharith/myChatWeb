@@ -14,7 +14,9 @@ import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 import { Bubble, type DeliveryState } from '../ui/Bubble';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { GemIcon } from '../ui/GemIcon';
+import { notify } from '../../store/toast';
 import { ForwardDialog } from './ForwardDialog';
 import { PinnedTray } from './PinnedTray';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
@@ -121,8 +123,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   /** The message shown in the "Forward to" dialog; null when it is closed. */
   const [forwardFor, setForwardFor] = useState<MessageDTO | null>(null);
-  /** The message just forwarded; shows a short note under it. */
-  const [forwardedId, setForwardedId] = useState<string | null>(null);
+  /** The own message asking to be deleted for everyone; null when no dialog is open. */
+  const [deleteForEveryone, setDeleteForEveryone] = useState<MessageDTO | null>(null);
+  const [deletingForEveryone, setDeletingForEveryone] = useState(false);
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
   const focusMessage = useChatStore((state) => state.focusMessage);
@@ -641,7 +644,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                           strokeLinejoin="round"
                         />
                       </svg>
-                      {message.call ? callLabel(message.call) : 'Call'}
+                      {message.call ? callLabel(message.call) : 'Call record'}
                     </span>
                   ) : (
                     <>
@@ -665,14 +668,6 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     </>
                   )}
                 </Bubble>
-
-                {forwardedId === message.id ? (
-                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
-                    <span role="status" className="text-xs text-[color:var(--titan-gold-300)]">
-                      Forwarded
-                    </span>
-                  </div>
-                ) : null}
 
                 {reactionError ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
@@ -758,7 +753,18 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     {pinnable ? (
                       <button
                         type="button"
-                        onClick={() => void pinMessage(message.id, !message.pinned)}
+                        onClick={() => {
+                          const next = !message.pinned;
+                          void pinMessage(message.id, next).then((ok) => {
+                            if (!ok) return;
+                            notify(next ? 'Message pinned.' : 'Message unpinned.', {
+                              action: {
+                                label: 'Undo',
+                                onClick: () => void pinMessage(message.id, !next),
+                              },
+                            });
+                          });
+                        }}
                         className={cn(
                           'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
                           message.pinned
@@ -771,7 +777,11 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     ) : null}
                     <button
                       type="button"
-                      onClick={() => void removeMessage(message.id, 'me')}
+                      onClick={() => {
+                        void removeMessage(message.id, 'me').then((ok) => {
+                          if (ok) notify('Message deleted for you.');
+                        });
+                      }}
                       className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
                     >
                       Delete for me
@@ -779,15 +789,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     {mine ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              'Delete this message for everyone? This cannot be undone.',
-                            )
-                          ) {
-                            void removeMessage(message.id, 'everyone');
-                          }
-                        }}
+                        onClick={() => setDeleteForEveryone(message)}
                         className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
                       >
                         Delete for everyone
@@ -803,14 +805,30 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     onClose={() => setForwardFor(null)}
                     onForwarded={() => {
                       setForwardFor(null);
-                      setForwardedId(message.id);
-                      window.setTimeout(
-                        () =>
-                          setForwardedId((current) =>
-                            current === message.id ? null : current,
-                          ),
-                        2500,
-                      );
+                      notify('Message forwarded.');
+                    }}
+                  />
+                ) : null}
+
+                {deleteForEveryone?.id === message.id ? (
+                  <ConfirmDialog
+                    open
+                    title="Delete this message for everyone?"
+                    description="It is replaced with a short note for every person in this chat. This cannot be undone."
+                    confirmLabel="Delete for everyone"
+                    danger
+                    loading={deletingForEveryone}
+                    onClose={() => {
+                      if (!deletingForEveryone) setDeleteForEveryone(null);
+                    }}
+                    onConfirm={() => {
+                      const target = deleteForEveryone;
+                      setDeletingForEveryone(true);
+                      void removeMessage(target.id, 'everyone').then((ok) => {
+                        setDeletingForEveryone(false);
+                        setDeleteForEveryone(null);
+                        if (ok) notify('Message deleted for everyone.');
+                      });
                     }}
                   />
                 ) : null}
