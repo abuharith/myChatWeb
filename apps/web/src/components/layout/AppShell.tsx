@@ -4,6 +4,7 @@ import { CallsScreen } from '../../screens/CallsScreen';
 import { AdminScreen } from '../../screens/AdminScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
 import { ContactsScreen } from '../../screens/ContactsScreen';
+import { MoreScreen } from '../../screens/MoreScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { StatusScreen } from '../../screens/StatusScreen';
@@ -12,6 +13,7 @@ import {
   searchWithoutConversation,
   watchConversationLink,
 } from '../../lib/deepLink';
+import { loadScreen, saveScreen, type ScreenId } from '../../lib/nav';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
 import { useAuthStore } from '../../store/auth';
@@ -21,11 +23,21 @@ import { useSettingsStore } from '../../store/settings';
 import { GemDock } from './GemDock';
 
 /**
- * The shell keeps the gem dock and gives it a gutter on desktop so it never
- * overlaps the conversation info panel.
+ * The shell holds the navigation and the active screen. On a phone the dock
+ * is a bottom tab bar in normal flow (so it never covers the composer); on
+ * desktop it is a left rail. The last screen is remembered per device.
  */
 export function AppShell() {
-  const [tab, setTab] = useState('chats');
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
+  const [screen, setScreen] = useState<ScreenId>(() => loadScreen(isAdmin));
+  // A stored Admin screen is only valid for an admin account.
+  const activeScreen: ScreenId = screen === 'admin' && !isAdmin ? 'chats' : screen;
+
+  const select = (next: ScreenId) => {
+    setScreen(next);
+    saveScreen(next);
+  };
+
   // The thread a notification linked to, kept so the list can confirm it.
   const [linkedId] = useState<string | null>(() =>
     conversationFromSearch(window.location.search),
@@ -35,14 +47,14 @@ export function AppShell() {
   const phase = useCallStore((state) => state.phase);
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
-  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
 
   // A notification click lands on `/?conversation=<id>`. Open that thread at
   // once, then take the parameter out of the address so a reload keeps the app
   // where the reader left it.
   useEffect(() => {
     if (!linkedId) return;
-    setTab('chats');
+    setScreen('chats');
+    saveScreen('chats');
     useChatStore.getState().select(linkedId);
     const { pathname, search, hash } = window.location;
     window.history.replaceState(null, '', `${pathname}${searchWithoutConversation(search)}${hash}`);
@@ -97,30 +109,35 @@ export function AppShell() {
   }, [syncTimeZone]);
 
   return (
-    <div className="relative z-10 h-[100dvh] w-full overflow-hidden md:pr-[76px]">
-      {tab === 'chats' ? (
-        <ChatsScreen />
-      ) : tab === 'calls' ? (
-        <CallsScreen />
-      ) : tab === 'status' ? (
-        <StatusScreen />
-      ) : tab === 'contacts' ? (
-        <ContactsScreen />
-      ) : tab === 'settings' ? (
-        <SettingsScreen />
-      ) : tab === 'admin' && isAdmin ? (
-        <AdminScreen />
-      ) : (
-        <PlaceholderScreen id={tab} />
-      )}
-      <CallOverlay />
+    <div className="relative z-10 flex h-[100dvh] w-full flex-col-reverse overflow-hidden md:flex-row">
       <GemDock
-        activeId={tab}
-        onSelect={setTab}
+        activeId={activeScreen}
+        onSelect={select}
         badges={{ calls: unreadCalls }}
         ringing={phase === 'incoming'}
         showAdmin={isAdmin}
       />
+
+      <main className="relative min-h-0 min-w-0 flex-1">
+        {activeScreen === 'chats' ? (
+          <ChatsScreen />
+        ) : activeScreen === 'calls' ? (
+          <CallsScreen />
+        ) : activeScreen === 'status' ? (
+          <StatusScreen />
+        ) : activeScreen === 'contacts' ? (
+          <ContactsScreen />
+        ) : activeScreen === 'more' ? (
+          <MoreScreen isAdmin={isAdmin} onSelect={select} />
+        ) : activeScreen === 'settings' ? (
+          <SettingsScreen />
+        ) : activeScreen === 'admin' ? (
+          <AdminScreen />
+        ) : (
+          <PlaceholderScreen id={activeScreen} />
+        )}
+        <CallOverlay />
+      </main>
     </div>
   );
 }

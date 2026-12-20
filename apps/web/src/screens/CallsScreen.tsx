@@ -6,6 +6,7 @@ import { GemIcon } from '../components/ui/GemIcon';
 import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDay, formatTime } from '../lib/format';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAuthStore } from '../store/auth';
 import { useCallStore } from '../store/call';
 import { useNotificationStore } from '../store/notifications';
@@ -67,6 +68,7 @@ export function CallsScreen() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useScrollMemory<HTMLDivElement>('calls');
 
   const load = useCallback(async (before?: string) => {
     if (before) setLoadingMore(true);
@@ -121,7 +123,7 @@ export function CallsScreen() {
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} data-testid="calls-scroller" className="min-h-0 flex-1 overflow-y-auto">
         {error && calls.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
             <p className="text-sm text-[color:var(--ember)]">{error}</p>

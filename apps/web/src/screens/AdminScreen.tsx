@@ -4,6 +4,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAdminStore, type ModerationChoice } from '../store/admin';
 
 const STATUSES: ReportStatus[] = ['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'];
@@ -162,13 +163,14 @@ export function AdminScreen() {
     null,
   );
   const [username, setUsername] = useState('');
+  const scrollRef = useScrollMemory<HTMLDivElement>('admin');
 
   useEffect(() => {
     void load('OPEN');
   }, [load]);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-5 pb-28 pt-10 md:px-10">
+    <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-4xl">
         <p className="text-inscribed">The watch</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Admin</h1>

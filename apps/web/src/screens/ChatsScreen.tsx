@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { useAuthStore } from '../store/auth';
 import { useChatStore } from '../store/chat';
@@ -10,8 +11,10 @@ import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
 import { useChatStore as useChat } from '../store/chat';
 import { useCallStore } from '../store/call';
+import { NewConversationModal } from '../components/chat/NewConversationModal';
+import { SearchPanel } from '../components/chat/SearchPanel';
 
-function ChatHeader() {
+function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => void }) {
   const conversation = useChat((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
@@ -50,9 +53,9 @@ function ChatHeader() {
         type="button"
         onClick={closeActive}
         aria-label="Back to conversations"
-        className="flex h-8 w-8 items-center justify-center text-bone/50 transition-colors hover:text-bone md:hidden"
+        className="flex h-10 shrink-0 items-center gap-0.5 pr-1 text-bone/70 transition-colors hover:text-bone md:hidden"
       >
-        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
           <path
             d="M14 5l-7 7 7 7"
             fill="none"
@@ -62,25 +65,28 @@ function ChatHeader() {
             strokeLinejoin="round"
           />
         </svg>
+        <span className="text-xs">Chats</span>
       </button>
 
-      <Avatar
-        name={title}
-        src={conversation.avatarUrl ?? peer?.avatarUrl ?? undefined}
-        size="md"
-        gem={isGroup ? 'amber' : 'violet'}
-        presence={
-          !isGroup && status === 'ONLINE'
-            ? 'online'
-            : !isGroup && status === 'AWAY'
-              ? 'away'
-              : !isGroup && status === 'DND'
-                ? 'dnd'
-                : !isGroup
-                  ? 'offline'
-                  : undefined
-        }
-      />
+      <span className="hidden shrink-0 sm:block">
+        <Avatar
+          name={title}
+          src={conversation.avatarUrl ?? peer?.avatarUrl ?? undefined}
+          size="md"
+          gem={isGroup ? 'amber' : 'violet'}
+          presence={
+            !isGroup && status === 'ONLINE'
+              ? 'online'
+              : !isGroup && status === 'AWAY'
+                ? 'away'
+                : !isGroup && status === 'DND'
+                  ? 'dnd'
+                  : !isGroup
+                    ? 'offline'
+                    : undefined
+          }
+        />
+      </span>
 
       <div className="min-w-0 flex-1">
         <h1 className="truncate font-display text-base tracking-[0.05em] text-bone">
@@ -98,7 +104,30 @@ function ChatHeader() {
         </p>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5 sm:gap-1">
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-label="Search messages"
+          title="Search messages"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/70 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] md:hidden"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+            <circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M15 15l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={onNew}
+          aria-label="New conversation"
+          title="New conversation"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/70 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] md:hidden"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
         {callNotice && callNotice.conversationId === conversation.id ? (
           <p
             role="status"
@@ -217,6 +246,10 @@ export function ChatsScreen() {
   const conversation = useChatStore((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const openSearch = () => setSearchOpen(true);
+  const openNew = () => setNewOpen(true);
 
   return (
     <div className="flex h-full min-h-0 w-full">
@@ -226,7 +259,7 @@ export function ChatsScreen() {
           activeId && 'hidden md:block',
         )}
       >
-        <ConversationList />
+        <ConversationList onSearch={openSearch} onNew={openNew} />
       </aside>
 
       <section
@@ -237,7 +270,7 @@ export function ChatsScreen() {
       >
         {conversation ? (
           <>
-            <ChatHeader />
+            <ChatHeader onSearch={openSearch} onNew={openNew} />
             <MessageList key={conversation.id} conversation={conversation} />
             <Composer conversation={conversation} />
           </>
@@ -247,6 +280,9 @@ export function ChatsScreen() {
       </section>
 
       {conversation ? <PeerPanel conversation={conversation} /> : null}
+
+      <NewConversationModal open={newOpen} onClose={() => setNewOpen(false)} />
+      <SearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

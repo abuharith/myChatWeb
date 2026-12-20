@@ -6,6 +6,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAuthStore } from '../store/auth';
 import { useStoriesStore } from '../store/stories';
 
@@ -71,6 +72,7 @@ export function StatusScreen() {
   const load = useStoriesStore((state) => state.load);
   const [composerOpen, setComposerOpen] = useState(false);
   const [viewingAuthor, setViewingAuthor] = useState<string | null>(null);
+  const scrollRef = useScrollMemory<HTMLDivElement>('status');
 
   useEffect(() => {
     void load();
@@ -101,7 +103,7 @@ export function StatusScreen() {
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} data-testid="status-scroller" className="min-h-0 flex-1 overflow-y-auto">
         {error ? (
           <p className="border-b border-[color:var(--hairline)] px-5 py-2 text-xs text-[color:var(--ember)]">
             {error}
