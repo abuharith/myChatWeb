@@ -111,17 +111,17 @@ export function AuthScreen() {
   );
 
   return (
-    <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-6xl items-start px-4 py-6 md:px-8 md:py-12 lg:items-center">
-      <div className="grid w-full gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-10">
+    <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-6xl items-start px-4 py-4 md:px-8 md:py-12 lg:items-center">
+      <div className="grid w-full gap-4 md:gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-10">
         {/* ── masthead ─────────────────────────────────────── */}
         <div className="max-w-xl">
-          <div className="mb-4 flex items-center gap-3 md:mb-6 md:gap-4">
+          <div className="mb-3 flex items-center gap-3 md:mb-6 md:gap-4">
             <img
               src="/logo.svg"
               alt="VoidLink crest"
               width={48}
               height={48}
-              className="h-12 w-12 drop-shadow-[0_0_24px_rgba(155,92,255,0.35)] md:h-[66px] md:w-[66px]"
+              className="h-10 w-10 drop-shadow-[0_0_24px_rgba(155,92,255,0.35)] md:h-[66px] md:w-[66px]"
             />
             <div>
               <p className="text-inscribed">Private chat, calls and stories</p>
@@ -129,7 +129,7 @@ export function AuthScreen() {
             </div>
           </div>
 
-          <h1 className="gold-text font-display text-[2rem] font-semibold uppercase leading-[1.05] tracking-[0.08em] md:text-display">
+          <h1 className="gold-text font-display text-[1.625rem] font-semibold uppercase leading-[1.05] tracking-[0.08em] md:text-display">
             Speak across
             <br />
             the void
@@ -173,20 +173,20 @@ export function AuthScreen() {
 
         {/* ── form ─────────────────────────────────────────── */}
         <Panel variant="heavy" className="w-full">
-          <div className="p-5 md:p-8">
-            <div className="mb-5 flex items-center justify-between md:mb-6">
+          <div className="p-4 md:p-8">
+            <div className="mb-3 flex items-center justify-between md:mb-6">
               <div>
                 <p className="text-inscribed">
                   {mode === 'login' ? 'Welcome back' : 'New account'}
                 </p>
-                <h2 className="mt-1 font-display text-xl tracking-[0.08em] text-bone">
+                <h2 className="mt-1 font-display text-lg tracking-[0.08em] text-bone md:text-xl">
                   {mode === 'login' ? 'Sign in' : 'Create your account'}
                 </h2>
               </div>
               <GemIcon gem={mode === 'login' ? 'violet' : 'gold'} size={34} active socket />
             </div>
 
-            <div className="mb-5 grid grid-cols-2 gap-1 border border-[color:var(--hairline)] p-1">
+            <div className="mb-4 grid grid-cols-2 gap-1 border border-[color:var(--hairline)] p-1 md:mb-5">
               {(['login', 'register'] as const).map((option) => (
                 <button
                   key={option}
@@ -204,7 +204,7 @@ export function AuthScreen() {
               ))}
             </div>
 
-            <form onSubmit={onSubmit} noValidate className="space-y-4">
+            <form onSubmit={onSubmit} noValidate className="space-y-3 sm:space-y-4">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={mode}
@@ -212,7 +212,7 @@ export function AuthScreen() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-4"
+                  className="space-y-3 sm:space-y-4"
                 >
                   {mode === 'login' ? (
                     <>
@@ -257,7 +257,7 @@ export function AuthScreen() {
                     </>
                   ) : (
                     <>
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                         <Input
                           id="register-username"
                           name="username"

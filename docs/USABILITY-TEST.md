@@ -19,7 +19,7 @@ window, not on a phone, and did not use a screen reader.
 | Task | Result |
 | --- | --- |
 | Sign in at 360×800 | Two labeled fields; "Sign in" button ends at y≈577, above the fold; no sideways scroll. |
-| Create account | Empty and short inputs show plain field errors; one invalid field gets focus (covered by the auth unit test). A valid form goes to the Welcome dialog. The "Create account" button is below the first screen at 360×800; the form scrolls. |
+| Create account | Empty and short inputs show plain field errors; one invalid field gets focus (covered by the auth unit test). A valid form goes to the Welcome dialog. At 360×800 the "Create account" button now ends at y≈766, fully on the first screen. |
 | Welcome dialog | Opens once after sign-up: "Start here", three numbered steps, "Later" and "Start a chat". |
 | Empty home | Says "No conversations yet" with a "Start a chat" button. The button opens the "Seek a Titan" search dialog. |
 | Chats list | Five bottom tabs with icon and text: Chats, Calls, Status, Contacts, More. Live region says "Chats screen". Call previews read "Video call · 4s" and "Missed call". |
