@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AuthResponse, AuthUserDTO } from '@voidlink/shared';
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api';
 import { disconnectRealtime } from '../lib/socket';
+import { markWelcomePending } from '../lib/welcome';
 import { useChatStore } from './chat';
 import { useSearchStore } from './search';
 import { useSettingsStore } from './settings';
@@ -78,6 +79,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ pending: true, error: null });
     try {
       const session = await api.post<AuthResponse>('/v1/auth/register', input);
+      // Set the flag before the shell mounts, so the welcome dialog opens.
+      markWelcomePending(session.user.id);
       applySession(session);
       set({ status: 'authenticated', user: session.user, pending: false });
       return true;

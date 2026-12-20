@@ -1334,3 +1334,12 @@ ready local`). `admin:first` now runs `node scripts/first-admin.mjs` instead of
 `docs/DEPLOYMENT.md` says so. `scripts/smoke.sh` gives the first HTTPS health check
 up to 60 seconds so Tailscale can fetch the certificate. `npm run verify` passed all
 checks.
+
+**Usability self-test and two fixes.** `docs/USABILITY-TEST.md` records a self-run
+pass in headless Chromium at 360×800, 640×400, 800×360 and 1280×800, with
+screenshots in `docs/usability-test/`. It found two bugs, fixed on
+`fix/usability-findings`: the Welcome dialog did not open after sign-up because
+the pending flag was set after the shell mounted (`store/auth.ts`), and call
+rows in the chat list said only "Call"; `ConversationDTO.lastMessage` now
+carries call kind, status and length, so previews read "Video call · 35s" or
+"Missed call". `npm run verify` passed all checks.

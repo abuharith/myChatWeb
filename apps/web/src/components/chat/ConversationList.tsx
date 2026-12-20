@@ -212,7 +212,9 @@ export function ConversationList({
                   </span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
                     <span className="truncate text-xs text-bone/60">
-                      {last ? previewOf(last.body, last.type, last.senderId === me?.id) : 'No messages yet'}
+                      {last
+                        ? previewOf(last.body, last.type, last.senderId === me?.id, last.call)
+                        : 'No messages yet'}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {liveCall ? (

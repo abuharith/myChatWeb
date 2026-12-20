@@ -185,6 +185,8 @@ export interface ConversationDTO {
     type: MessageType;
     senderId: string | null;
     createdAt: string;
+    /** For a CALL message: enough to say "Video call · 35s" in the list preview. */
+    call?: Pick<CallMessageSummary, 'kind' | 'status' | 'durationSeconds'> | null;
   } | null;
 }
 

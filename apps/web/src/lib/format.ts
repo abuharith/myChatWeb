@@ -40,12 +40,36 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function previewOf(body: string | null, type: string, senderIsMe: boolean): string {
+export interface CallPreview {
+  kind?: string | null;
+  status?: string | null;
+  durationSeconds?: number | null;
+}
+
+export function previewOf(
+  body: string | null,
+  type: string,
+  senderIsMe: boolean,
+  call?: CallPreview | null,
+): string {
   if (type === 'VOICE') return 'Voice message';
   if (type === 'IMAGE') return 'Photo';
   if (type === 'VIDEO') return 'Video';
   if (type === 'FILE') return 'File';
-  if (type === 'CALL') return 'Call';
+  if (type === 'CALL') {
+    const noun = call?.kind === 'VIDEO' ? 'Video call' : 'Audio call';
+    if (call?.status === 'MISSED') return 'Missed call';
+    if (call?.status === 'DECLINED') return 'Call declined';
+    if (call?.status === 'BUSY') return 'Call busy';
+    if (call?.status === 'FAILED') return 'Call failed';
+    if (call?.status === 'RINGING' || call?.status === 'ACTIVE') return `${noun} in progress`;
+    const seconds = call?.durationSeconds;
+    if (seconds && seconds > 0) {
+      const minutes = Math.floor(seconds / 60);
+      return `${noun} · ${minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`}`;
+    }
+    return noun;
+  }
   if (!body) return 'Message';
   return senderIsMe ? `You: ${body}` : body;
 }

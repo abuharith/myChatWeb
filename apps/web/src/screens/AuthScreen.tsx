@@ -14,7 +14,6 @@ import {
   type FieldName,
 } from '../lib/authValidation';
 import { GEMS } from '../lib/gems';
-import { markWelcomePending } from '../lib/welcome';
 import { useAuthStore } from '../store/auth';
 
 type Mode = 'login' | 'register';
@@ -83,14 +82,12 @@ export function AuthScreen() {
       await login(identifier.trim(), password);
       return;
     }
-    const ok = await register({
+    await register({
       username: username.trim(),
       displayName: displayName.trim(),
       email: email.trim(),
       password,
     });
-    const user = useAuthStore.getState().user;
-    if (ok && user) markWelcomePending(user.id);
   };
 
   const switchMode = (next: Mode) => {
