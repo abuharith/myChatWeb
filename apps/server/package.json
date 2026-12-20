@@ -10,7 +10,7 @@
     "db:local": "node scripts/dev-db.mjs",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "admin:first": "tsx scripts/first-admin.ts",
+    "admin:first": "node scripts/first-admin.mjs",
     "db:verify": "node scripts/verify-search.mjs",
     "db:gen-folds": "node scripts/gen-unaccent-folds.mjs",
     "db:check-folds": "node scripts/check-unaccent-folds.mjs",

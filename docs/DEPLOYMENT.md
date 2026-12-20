@@ -5,8 +5,8 @@ your tailnet over HTTPS with `tailscale serve`. Funnel is **not** used, so only
 devices signed in to your tailnet can reach it. Shared links to people outside
 the tailnet do not work.
 
-The stack has: nginx (`web`), the API (`api`), PostgreSQL, Redis, MinIO, coturn
-and LiveKit.
+The stack has: nginx (`web`), the API (`api`), PostgreSQL, Redis, an S3-compatible
+media store (pgsty/silo, a MinIO fork), coturn and LiveKit.
 
 ## 1. Prerequisites
 
@@ -91,7 +91,8 @@ scripts/smoke.sh
 Run after the stack is up. It checks:
 
 - all seven containers are running and healthy,
-- `https://<host>/v1/health` answers ok,
+- `https://<host>/v1/health` answers ok (the first request can wait up to 60 s
+  while Tailscale fetches the certificate),
 - the Socket.IO WebSocket upgrade works through nginx,
 - a presigned upload, completion and download round-trip works (it creates a
   throwaway `smoke_*` account; remove it in Admin when done),
@@ -107,8 +108,10 @@ then promote it:
 scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <username-or-email>
 ```
 
-Sign in again afterwards. The command clears that account's sessions so the new
-role reaches the next access token.
+The command runs with plain Node (`scripts/first-admin.mjs`), so it works in the
+production image, which has no `tsx` dev tool. Sign in again afterwards. The
+command clears that account's sessions so the new role reaches the next access
+token.
 
 ## 7. Backup and restore
 

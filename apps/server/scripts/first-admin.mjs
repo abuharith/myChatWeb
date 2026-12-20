@@ -3,6 +3,9 @@
  * account in a fresh production database (the demo seed is refused in prod):
  *
  *   npm run admin:first -w @voidlink/server -- <username-or-email>
+ *
+ * Plain Node, not TypeScript: the production image installs only runtime
+ * dependencies, so tsx is not available there.
  */
 import { PrismaClient } from '@prisma/client';
 
@@ -36,7 +39,7 @@ async function main() {
     // Existing sessions carry the role in the access token; a refresh picks it up.
     await prisma.session.deleteMany({ where: { userId: user.id } });
   }
-  console.log(`@${user.username} is now an admin. Sign in again to see the Admin gem.`);
+  console.log(`@${user.username} is now an admin. Sign in again to see the Admin entry.`);
 }
 
 main()

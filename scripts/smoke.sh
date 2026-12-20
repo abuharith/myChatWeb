@@ -71,11 +71,13 @@ fi
 
 # 2. Health over HTTPS.
 if command -v curl >/dev/null 2>&1; then
-  health="$(curl -fsS --max-time 10 "${base}/v1/health" 2>/dev/null || true)"
+  # The first HTTPS request can take a while while Tailscale fetches the
+  # certificate for the host, so allow up to 60 seconds.
+  health="$(curl -fsS --max-time 60 "${base}/v1/health" 2>/dev/null || true)"
   if printf '%s' "$health" | grep -q '"status":"ok"'; then
     pass "${base}/v1/health answered ok over HTTPS"
   else
-    fail "${base}/v1/health did not answer ok" "Check 'scripts/prod-compose.sh logs web api' and 'tailscale serve status'. HTTPS certificates must be enabled in Tailscale."
+    fail "${base}/v1/health did not answer ok after 60s" "Check 'scripts/prod-compose.sh logs web api' and 'tailscale serve status'. HTTPS certificates must be enabled in Tailscale."
   fi
 else
   fail "curl is not installed" "Install curl for the health and LiveKit checks."
