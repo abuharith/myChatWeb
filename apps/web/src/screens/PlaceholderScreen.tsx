@@ -1,4 +1,5 @@
 import { GemIcon } from '../components/ui/GemIcon';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 
 /**
  * The Media dock tab has no separate vault. Photos, videos and voice notes
@@ -6,10 +7,14 @@ import { GemIcon } from '../components/ui/GemIcon';
  * of showing a phase teaser.
  */
 export function PlaceholderScreen({ id }: { id: string }) {
+  const scrollRef = useScrollMemory<HTMLDivElement>('media', id === 'media');
   if (id !== 'media') return null;
 
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto px-5 py-16">
+    <div
+      ref={scrollRef}
+      className="flex h-full items-center justify-center overflow-y-auto px-5 py-16"
+    >
       <div className="w-full max-w-lg text-center">
         <GemIcon gem="amber" size={46} socket active />
         <p className="text-inscribed mt-4">Reliquary</p>

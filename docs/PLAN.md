@@ -1263,3 +1263,16 @@ short error under the bubble when the server refuses. Server tests cover
 toggle on/off, invalid emoji, two-user counts, fetched page, outsider, tombstone,
 block and socket broadcast; web tests cover chips, names, palette, optimistic
 add/remove, error revert and push. `npm run verify` passed all checks.
+
+**Navigation you can read (WP1).** The `feat/wp1-navigation` branch replaces the
+floating icon dock with a bottom tab bar on phones (Chats, Calls, Status, Contacts,
+More; each tab has an icon and a visible text label) and a left rail on desktop with
+labels and a collapse toggle. Media, Settings and Admin live under More on phones
+and below a divider in the rail. The active tab keeps the lit gem socket and adds a
+gold bar and heavier label so colour is not the only cue. Missed calls show a count
+badge with an accessible label, and an incoming call changes the Calls label to
+"Ringing". The last screen, rail width and scroll position per tab persist in
+localStorage. Inside a chat on a phone, a labelled "Chats" back button sits next to
+Search and New chat buttons. Tests in `lib/nav.dom.test.ts`,
+`components/layout/GemDock.dom.test.ts`, `screens/moreScreen.dom.test.ts` and
+`hooks/useScrollMemory.dom.test.ts`. `npm run verify` passed all checks.

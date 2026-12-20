@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CallPermission, SoundPack, UserSettingsDTO } from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { deviceTimeZone } from '../lib/deviceZone';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
@@ -440,9 +441,10 @@ export function SettingsScreen() {
   const status = useSettingsStore((state) => state.status);
   const error = useSettingsStore((state) => state.error);
   const [section, setSection] = useState<SectionId>('profile');
+  const scrollRef = useScrollMemory<HTMLDivElement>('settings');
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-5 pb-28 pt-10 md:px-10">
+    <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-3xl">
         <p className="text-inscribed">The creed</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Settings</h1>

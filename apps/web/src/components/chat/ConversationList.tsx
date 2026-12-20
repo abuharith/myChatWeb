@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { ConversationDTO } from '@voidlink/shared';
 import { cn } from '../../lib/cn';
 import { formatTime, previewOf } from '../../lib/format';
@@ -6,10 +5,9 @@ import { badgeLabel } from '../../lib/unread';
 import { useAuthStore } from '../../store/auth';
 import { useCallStore } from '../../store/call';
 import { useChatStore } from '../../store/chat';
+import { useScrollMemory } from '../../hooks/useScrollMemory';
 import { Avatar } from '../ui/Avatar';
 import { GemIcon } from '../ui/GemIcon';
-import { NewConversationModal } from './NewConversationModal';
-import { SearchPanel } from './SearchPanel';
 
 function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useChatStore.getState>['presence']) {
   const peerId = conversation.peer?.id;
@@ -19,9 +17,14 @@ function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useCha
   return value === 'ONLINE' ? 'online' : value === 'AWAY' ? 'away' : value === 'DND' ? 'dnd' : 'offline';
 }
 
-export function ConversationList() {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+export function ConversationList({
+  onSearch,
+  onNew,
+}: {
+  onSearch: () => void;
+  onNew: () => void;
+}) {
+  const scrollRef = useScrollMemory<HTMLDivElement>('chats');
   const conversations = useChatStore((state) => state.conversations);
   const presence = useChatStore((state) => state.presence);
   const activeId = useChatStore((state) => state.activeId);
@@ -81,7 +84,7 @@ export function ConversationList() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
+              onClick={onSearch}
               aria-label="Search messages"
               title="Search messages"
               className="flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60 transition-colors hover:border-[color:var(--titan-gold-500)] hover:text-[color:var(--titan-gold-300)]"
@@ -106,7 +109,7 @@ export function ConversationList() {
             </button>
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onNew}
               aria-label="New conversation"
               title="New conversation"
               className="flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60 transition-colors hover:border-[color:var(--titan-gold-500)] hover:text-[color:var(--titan-gold-300)]"
@@ -125,7 +128,11 @@ export function ConversationList() {
         </div>
 
         {/* list */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-24 md:pb-3">
+        <div
+          ref={scrollRef}
+          data-testid="conversation-scroller"
+          className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 md:pb-3"
+        >
           {loading && conversations.length === 0 ? (
             <div className="space-y-2 px-2 pt-2">
               {[0, 1, 2, 3].map((row) => (
@@ -242,8 +249,6 @@ export function ConversationList() {
         </div>
       </div>
 
-      <NewConversationModal open={modalOpen} onClose={() => setModalOpen(false)} />
-      <SearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useContactsStore } from '../store/contacts';
 
 const REPORT_CATEGORIES: Array<{ value: ReportCategory; label: string }> = [
@@ -194,6 +195,7 @@ export function ContactsScreen() {
   const unblock = useContactsStore((state) => state.unblock);
 
   const [query, setQuery] = useState('');
+  const scrollRef = useScrollMemory<HTMLDivElement>('contacts');
 
   // A successful add removes the row from the results, so clear the term too;
   // otherwise the panel claims that no account matches the name still in the box.
@@ -219,7 +221,7 @@ export function ContactsScreen() {
   const blockedIds = new Set(blocked.map((entry) => entry.user.id));
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-5 pb-28 pt-10 md:px-10">
+    <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-3xl">
         <p className="text-inscribed">The bound</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Contacts</h1>
