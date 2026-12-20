@@ -20,6 +20,7 @@ import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
+import { ToastViewport } from '../ui/Toast';
 import { GemDock } from './GemDock';
 
 /**
@@ -149,6 +150,8 @@ export function AppShell() {
         )}
         <CallOverlay />
       </main>
+
+      <ToastViewport />
     </div>
   );
 }

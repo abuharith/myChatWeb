@@ -185,7 +185,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           ) : null}
 
           {!error && typed && !loading && hits.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-bone/60">No embers answer that.</p>
+            <p className="px-2 py-8 text-center text-xs text-bone/60">No messages match your search. Try different words.</p>
           ) : null}
 
           {hits.length > 0 ? (

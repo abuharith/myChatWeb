@@ -52,7 +52,7 @@ export function ConversationList({
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ background: online ? 'var(--gem-emerald)' : 'var(--ember)' }}
               />
-              {online ? 'linked' : 'reconnecting'}
+              {online ? 'online' : 'offline'}
             </p>
           </div>
           <button

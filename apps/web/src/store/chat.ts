@@ -120,7 +120,7 @@ interface ChatState {
     options?: { viewOnce?: boolean; replyToId?: string },
   ) => Promise<void>;
   retry: (clientId: string) => void;
-  deleteMessage: (messageId: string, scope: 'me' | 'everyone') => Promise<void>;
+  deleteMessage: (messageId: string, scope: 'me' | 'everyone') => Promise<boolean>;
   applyMessageDeleted: (update: MessageDeletedUpdate) => void;
   burnAttachment: (messageId: string, attachmentId: string) => void;
   markRead: (conversationId: string) => void;
@@ -990,10 +990,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ...result,
         deletedBy: get().userId ?? '',
       });
+      return true;
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : 'Could not delete this message',
       });
+      return false;
     }
   },
 

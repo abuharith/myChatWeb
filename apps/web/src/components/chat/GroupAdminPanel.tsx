@@ -10,7 +10,9 @@ import { api } from '../../lib/api';
 import { uploadMedia } from '../../lib/media';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
+import { notify } from '../../store/toast';
 import { Avatar } from '../ui/Avatar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Panel } from '../ui/Panel';
 
 const ROLE_LABEL: Record<ParticipantRole, string> = {
@@ -54,6 +56,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
   const [inviteMax, setInviteMax] = useState('');
   const [muteDuration, setMuteDuration] = useState<'1h' | '8h' | '1d' | '1w'>('1h');
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [removing, setRemoving] = useState<ConversationParticipantDTO | null>(null);
 
   useEffect(() => {
     setTitle(conversation.title ?? '');
@@ -114,6 +117,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
         },
       );
       acceptConversation(data.conversation);
+      notify('Group info saved.');
     }, 'Could not save the group info');
   }
 
@@ -130,6 +134,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
           { avatarAttachmentId: attachment.id },
         );
         acceptConversation(data.conversation);
+        notify('Group photo updated.');
       } finally {
         setPhotoBusy(false);
       }
@@ -162,6 +167,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
       acceptConversation(data.conversation);
       setAddResults((current) => current.filter((item) => item.id !== user.id));
       setAddQuery('');
+      notify(`Added ${user.displayName} to the group.`);
     }, 'Could not add that member');
   }
 
@@ -171,6 +177,8 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
         `/v1/conversations/${conversation.id}/members/${member.id}`,
       );
       acceptConversation(data.conversation);
+      setRemoving(null);
+      notify(`Removed ${member.displayName} from the group.`);
     }, 'Could not remove that member');
   }
 
@@ -195,6 +203,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
       );
       setInvites((current) => [data.invite, ...current]);
       setInviteMax('');
+      notify('Invite link created.');
     }, 'Could not create an invite link');
   }
 
@@ -206,12 +215,19 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
       setInvites((current) =>
         current.map((item) => (item.code === invite.code ? data.invite : item)),
       );
+      notify('Invite link revoked.');
     }, 'Could not revoke that invite link');
   }
 
   function copyInvite(invite: InviteDTO) {
     const link = `${window.location.origin}/join/${invite.code}`;
-    void Promise.resolve(navigator.clipboard?.writeText(link)).catch(() => {});
+    void Promise.resolve(navigator.clipboard?.writeText(link)).then(
+      () => notify('Invite link copied.'),
+      () =>
+        notify('Could not copy the link. Select it and copy it by hand.', {
+          tone: 'error',
+        }),
+    );
   }
 
   function toggleMute() {
@@ -222,6 +238,11 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
         { duration },
       );
       acceptConversation(data.conversation);
+      notify(
+        data.conversation.mutedUntil
+          ? 'Notifications for this group are muted.'
+          : 'Notifications for this group are on again.',
+      );
     }, 'Could not change the mute setting');
   }
 
@@ -229,6 +250,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
     void run(async () => {
       await api.post<{ left: true }>(`/v1/conversations/${conversation.id}/leave`, {});
       applyRemoved(conversation.id);
+      notify('You left the group.');
     }, 'Could not leave the group');
   }
 
@@ -359,7 +381,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                     {canRemove ? (
                       <button
                         type="button"
-                        onClick={() => removeMember(member)}
+                        onClick={() => setRemoving(member)}
                         className="font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--ember)]/70 hover:text-[color:var(--ember)]"
                       >
                         Remove
@@ -573,6 +595,22 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
           </button>
         )}
       </Panel>
+
+      <ConfirmDialog
+        open={removing !== null}
+        title={
+          removing
+            ? `Remove ${removing.displayName} from the group?`
+            : 'Remove this member?'
+        }
+        description="They stop receiving new messages from this group and leave the member list. You can add them again later."
+        confirmLabel="Remove"
+        danger
+        onClose={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) removeMember(removing);
+        }}
+      />
     </>
   );
 }

@@ -1287,3 +1287,17 @@ The shell adds a skip link, a polite live region that names the active screen, a
 the search, forward, lightbox and story overlays now share `useDialogFocus` (Esc,
 focus trap, focus return) with `role="dialog"`. Inputs use 16px text and the admin
 lookup field can shrink. `npm run verify` passed all checks.
+
+**Feedback, errors and undo (WP3).** The `feat/wp3-feedback` branch adds a toast
+viewport (`store/toast.ts`, `components/ui/Toast.tsx`) for short confirmations,
+errors and Undo, and a themed `ConfirmDialog` built on `Modal`. Delete for everyone,
+contact Block and Remove, group member Remove, session Sign out and the admin
+actions ask first; Unpin, Delete for me, forward, pin, profile save, mute, invite
+copy/create/revoke, block/remove and leave group give a toast, with Undo on unpin
+and block. `window.confirm` is gone. The socket layer listens to browser offline and
+online events, so the list, chat header and composer show the offline state at once
+and reconnect when the network returns. Call errors use plain sentences, clear
+themselves after 8 seconds and sit above the mobile tab bar. Hanging up your own
+call shows the "Call ended" note with a plain reason ("You ended the call"), and
+the admin screen uses word labels instead of raw enums. `npm run verify` passed all
+checks.

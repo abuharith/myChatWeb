@@ -117,7 +117,7 @@ export function NewConversationModal({
           ) : null}
 
           {!searching && query.trim().length >= 2 && results.length === 0 && !error ? (
-            <p className="py-6 text-center text-xs text-bone/60">No titan answers that name.</p>
+            <p className="py-6 text-center text-xs text-bone/60">No account matches that name. Check the spelling and try again.</p>
           ) : null}
 
           {results.map((user) => (

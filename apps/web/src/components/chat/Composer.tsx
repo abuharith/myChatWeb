@@ -281,8 +281,11 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       />
 
       {!online ? (
-        <p className="mb-2 text-center font-mono text-xs text-[color:var(--ember)]/80">
-          offline · messages queue and send on reconnect
+        <p
+          role="status"
+          className="mb-2 text-center text-xs text-[color:var(--ember)]"
+        >
+          You are offline. Messages are saved and sent when you reconnect.
         </p>
       ) : null}
 

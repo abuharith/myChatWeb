@@ -10,6 +10,25 @@ import { GemIcon } from '../ui/GemIcon';
 import { IncomingCallBanner } from './IncomingCallBanner';
 import { GroupCallOverlay } from './GroupCallOverlay';
 
+/** Plain words for the end reason shown under "Call ended". */
+const ENDED_LABELS: Record<string, string> = {
+  SELF_HANGUP: 'You ended the call',
+  HANGUP: 'The other person ended the call',
+  DECLINED: 'The call was declined',
+  MISSED: 'No answer',
+  TIMEOUT: 'No answer',
+  BUSY: 'The other person is busy',
+  CANCELED: 'The call was canceled',
+  NETWORK: 'The connection was lost',
+  KICKED: 'You were removed from the call',
+  LEFT_GROUP: 'You left the group call',
+  ERROR: 'Something went wrong',
+};
+
+function endedReasonLabel(reason: string): string {
+  return ENDED_LABELS[reason] ?? 'The call ended';
+}
+
 function Video({
   stream,
   muted,
@@ -213,6 +232,14 @@ export function CallOverlay() {
     };
   }, [phase, incoming]);
 
+  // An idle error card clears itself after a few seconds so it cannot sit over
+  // the tab bar or follow the reader to another screen.
+  useEffect(() => {
+    if (phase !== 'idle' || !error) return;
+    const timer = window.setTimeout(() => dismiss(), 8000);
+    return () => window.clearTimeout(timer);
+  }, [phase, error, dismiss]);
+
   if (phase === 'incoming' && incoming) {
     return (
       <IncomingCallBanner
@@ -226,13 +253,16 @@ export function CallOverlay() {
   if (phase === 'idle') {
     if (error) {
       return (
-        <div className="fixed bottom-5 right-5 z-[75] w-[min(22rem,calc(100vw-2.5rem))]">
-          <div className="glass-heavy chamfer border border-[color:rgba(255,90,31,0.35)] p-3.5">
-            <p className="text-xs text-[color:var(--ember)]">{error}</p>
+        <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-3 z-[75] w-[min(22rem,calc(100vw-1.5rem))] md:bottom-5 md:right-5">
+          <div
+            role="alert"
+            className="glass-heavy chamfer border border-[color:rgba(255,90,31,0.35)] p-3.5"
+          >
+            <p className="text-sm text-[color:var(--ember)]">{error}</p>
             <button
               type="button"
               onClick={dismiss}
-              className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/60 hover:text-bone"
+              className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/65 hover:text-bone"
             >
               Dismiss
             </button>
@@ -244,7 +274,7 @@ export function CallOverlay() {
     // A corner note, not a screen: the call phase is already idle, so a new
     // call can ring and start while this is still visible.
     return (
-      <div className="pointer-events-none fixed bottom-5 right-5 z-[75] w-[min(22rem,calc(100vw-2.5rem))]">
+      <div className="pointer-events-none fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-3 z-[75] w-[min(22rem,calc(100vw-1.5rem))] md:bottom-5 md:right-5">
         <div
           role="status"
           className="glass-heavy chamfer pointer-events-auto flex items-center gap-3 border border-[color:var(--hairline)] p-3.5"
@@ -253,7 +283,7 @@ export function CallOverlay() {
           <div className="min-w-0 flex-1">
             <p className="text-sm text-bone">Call ended</p>
             <p className="mt-0.5 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
-              {endedReason.toLowerCase()}
+              {endedReasonLabel(endedReason)}
             </p>
           </div>
           <Button variant="metal" size="sm" onClick={dismiss}>

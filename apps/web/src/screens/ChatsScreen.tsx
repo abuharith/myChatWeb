@@ -100,7 +100,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
               : lastSeen
                 ? `seen ${formatLastSeen(lastSeen)}`
                 : 'offline'}
-          {!online ? ' · reconnecting…' : ''}
+          {!online ? ' · offline' : ''}
         </p>
       </div>
 

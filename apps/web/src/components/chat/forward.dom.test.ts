@@ -7,6 +7,7 @@ import type { ConversationDTO, MessageDTO } from '@voidlink/shared';
 import { MessageList } from './MessageList';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
+import { useToastStore } from '../../store/toast';
 import { api } from '../../lib/api';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -143,6 +144,7 @@ describe('message forward UI', () => {
   beforeEach(() => {
     chatSocket.emit.mockReset();
     vi.mocked(api.post).mockReset();
+    useToastStore.getState().clear();
     (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView =
       vi.fn();
     useAuthStore.setState({
@@ -234,7 +236,9 @@ describe('message forward UI', () => {
       conversationIds: ['c2'],
     });
     expect(screen.queryByRole('dialog', { name: 'Forward to' })).toBeNull();
-    expect(screen.getByText('Forwarded')).toBeTruthy();
+    expect(
+      useToastStore.getState().toasts.some((item) => item.message === 'Message forwarded.'),
+    ).toBe(true);
     expect(useChatStore.getState().messages.c2!.map((row) => row.id)).toEqual(['m9', 'm10']);
   });
 
