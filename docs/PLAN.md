@@ -1313,3 +1313,15 @@ box), Search ("Clear search"), the empty thread ("Write a message" focuses the
 composer) and Shared media (says how to send one). Copy uses plain words; tests in
 `lib/welcome.test.ts`, `components/onboarding/welcome.dom.test.ts` and
 `components/chat/conversationList.dom.test.ts`. `npm run verify` passed all checks.
+
+**Sign-in and registration, first half (WP4a).** The `feat/wp4a-auth` branch makes the
+auth screen plain and safe: labels are "Username or email", "Password", "Username",
+"Display name", "Email", buttons say "Sign in" / "Create account", and placeholders
+are neutral. Demo accounts, the demo password, version and service lines appear only
+in a dev build (`import.meta.env.DEV`); production shows no developer copy. The
+masthead is compact at 360 px so the form fits sooner, and the page scrolls. Both
+forms validate live after blur or submit with field-level messages, focus the first
+invalid field, and show a show/hide password button. Server errors become plain
+sentences in a focused alert, and fields carry names, autocomplete and keyboard
+hints. Tests in `lib/authValidation.test.ts` and `screens/authScreen.dom.test.ts`.
+`npm run verify` passed all checks.
