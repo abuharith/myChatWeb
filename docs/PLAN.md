@@ -1325,3 +1325,12 @@ invalid field, and show a show/hide password button. Server errors become plain
 sentences in a focused alert, and fields carry names, autocomplete and keyboard
 hints. Tests in `lib/authValidation.test.ts` and `screens/authScreen.dom.test.ts`.
 `npm run verify` passed all checks.
+
+**Hosting fixes.** The `fix/hosting-images` branch replaces the removed `minio/minio`
+image in `docker-compose.prod.yml` with `pgsty/silo:RELEASE.2026-09-16T00-00-00Z`
+(command `silo server /data`, health check `curl -fsS .../minio/health/live || mc
+ready local`). `admin:first` now runs `node scripts/first-admin.mjs` instead of
+`tsx`, so it works in the production image that installs no dev tools;
+`docs/DEPLOYMENT.md` says so. `scripts/smoke.sh` gives the first HTTPS health check
+up to 60 seconds so Tailscale can fetch the certificate. `npm run verify` passed all
+checks.
