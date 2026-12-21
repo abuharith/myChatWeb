@@ -50,3 +50,25 @@ window, not on a phone, and did not use a screen reader.
 - Landscape on a real device, and the app over HTTPS on Tailscale.
 - Docker production image rebuild and the smoke script on a live host.
 - Long content, slow networks, and more than one person at the same time.
+
+## Account recovery flow (WP4b)
+
+Run in headless Chromium at 360×800 against the local dev stack (Vite, API,
+embedded PostgreSQL and S3), with a new account and the seeded admin `rune`.
+
+| Step | Result |
+| --- | --- |
+| Sign up | The "Save your recovery code" dialog opens with a 16-character code on one line. "Copy code" copies it to the clipboard and changes to "Copied". |
+| Dismiss the code | The dialog closes and the Welcome dialog "Start here" opens next. "Later" closes it. |
+| Sign out, then reset | "Forgot password?" accepts the code in lower case without dashes and the new password. The app opens with "Your new recovery code" (a different code) and no Welcome dialog. |
+| Passwords | Sign in with the old password shows the plain refused sentence. The new password signs in. |
+| Admin | As `rune`: More → Admin → look up the account → "New recovery code" asks first, then shows the new code once with a copy button. |
+| Admin-issued code | Signing out and resetting with the admin-issued code works and returns another new code. |
+
+Screenshots: `15-recovery-code-360.jpg`, `16-welcome-after-code-360.jpg`,
+`17-new-code-after-reset-360.jpg`, `18-admin-confirm-code-360.jpg`,
+`19-admin-new-code-360.jpg`.
+
+Issue found and fixed here: at 360 px the code wrapped to a second line after
+the third group (`ABCD-EFGH-JKLM-` / `NPQR`). The dialog now uses a smaller
+text size and letter spacing below 640 px, so all four groups stay on one line.

@@ -63,7 +63,7 @@ export function RecoveryCodeDialog({
       }
     >
       <div className="border border-[color:var(--titan-gold-500)]/50 bg-[color:rgba(5,3,10,0.65)] px-4 py-4 text-center">
-        <code className="select-all font-mono text-xl tracking-[0.12em] text-[color:var(--titan-gold-300)]">
+        <code className="select-all whitespace-nowrap font-mono text-base tracking-[0.06em] text-[color:var(--titan-gold-300)] sm:text-xl sm:tracking-[0.12em]">
           {code}
         </code>
       </div>
