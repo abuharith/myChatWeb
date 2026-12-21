@@ -162,7 +162,10 @@ Push delivery through FCM was accepted once, but no notification appeared in
 Chrome. Treat push as **unproven** until this list passes on two devices.
 
 Setup is already done by the secret script (`VAPID_*` keys in `.env.production`);
-open the HTTPS origin in Chrome and allow notifications when asked.
+open the HTTPS origin in Chrome and allow notifications when asked. On iPhone
+and iPad, web push needs the app added to the Home Screen first (iOS 16.4 or
+later): open the HTTPS origin in Safari, Share -> Add to Home Screen, then open
+the home-screen icon and allow notifications there.
 
 - [ ] Settings → Notifications shows the switch on and the browser reports a
       subscription.
@@ -223,8 +226,14 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
   port 9443 is not served, the browser shows a network error. Check
   `S3_PUBLIC_ENDPOINT=https://<host>:9443` and `WEB_ORIGIN=https://<host>` in
   `.env.production`, run `scripts/tailscale-serve.sh`, then `scripts/smoke.sh`.
+- **No "Install app" or Home Screen option, or a plain browser icon is added.**
+  The app must be opened over HTTPS on the tailnet host, not by IP address.
+  Load the page once, then reload and try again; check that
+  `https://<host>/manifest.webmanifest` opens as text and
+  `https://<host>/icons/icon-192.png` shows the crest.
 - **Push does not arrive.** Check, in order: the site is opened over HTTPS and
-  notification permission is allowed; the OS does not have Do Not Disturb on;
+  notification permission is allowed; on iPhone, the app was opened from its
+  Home Screen icon; the OS does not have Do Not Disturb on;
   Settings -> Notifications does not have quiet hours covering now; push is on
   for that device. Run Settings -> Send test and follow section 9.
 
