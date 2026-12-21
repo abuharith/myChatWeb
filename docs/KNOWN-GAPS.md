@@ -197,13 +197,35 @@ profiles, and a new account for the ban check. Not two browser products.
 
 ## Push notifications (6c, in progress)
 
-- The web client is in and was tried in one real Chrome: subscribe, test and
-  unsubscribe worked. The push service accepted the test (`sent: 1`), but no
-  notification appeared in that browser, so end-to-end delivery through FCM is
-  still unproven. The notification click was not tried. Use the manual
-  checklist in `docs/DEPLOYMENT.md` over HTTPS to prove it in Phase 7.
+- Real arrival is still unproven. Twice in a cloud Chromium at 360×800:
+  "Turn on push" got a real FCM subscription and stored the row; "Send test"
+  answered "Sent to 1 device." and FCM accepted it, but in 30–45 s nothing
+  reached the service worker. `getNotifications()` stayed empty, and a
+  quiet-hours device-zone report (which the worker sends on every push) never
+  moved the row. Delivery stops between FCM and that browser, which looks like
+  a limit of the cloud browser network, not of the app. Prove it on real phones
+  over HTTPS with the checklist in `docs/DEPLOYMENT.md`.
+- A push delivered straight to the worker through the DevTools protocol
+  (`ServiceWorker.deliverPushMessage`) did show a notification: title, body,
+  PNG icon `/icons/icon-192.png`, badge `/icons/badge-96.png`, the chat `tag`
+  and `data.url` `/?conversation=<id>`. Opening that URL opened the thread and
+  removed the query from the address bar. A click on a real OS notification was
+  not tried; the worker's click handler is covered by `pushWorker.test.ts`.
+- Notification `icon` and `badge` were `/logo.svg`. Chromium decodes
+  notification images outside the page and cannot render an SVG, so the crest
+  did not appear and Android would show its own badge. They are now PNGs:
+  `icons/icon-192.png` and a 96 px white silhouette `icons/badge-96.png`.
+- A notice that replaces an older one with the same tag is silent in Chrome
+  unless `renotify` is set. Every chat message shares its chat tag, so a second
+  message in the same chat replaced the first with no sound or vibration. The
+  worker now sets `renotify: true` whenever a tag is present.
+- No `pushsubscriptionchange` handler: when the browser replaces a device's
+  subscription, the worker does not report the new endpoint. The server keeps
+  the old one until it answers 404/410, the app still shows "On for this
+  device" (the browser holds a subscription), and pushes stop until push is
+  turned off and on again.
 - The suite runs without VAPID keys and covers the stored rows and the disabled
-  path only.
+  path only; `pushWorker.test.ts` runs `public/sw.js` in a sandbox.
 - New messages push to offline recipients. Mentions push to the named account
   even when its tab is open, so an open app can show both the message and the
   notification.

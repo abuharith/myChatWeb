@@ -158,8 +158,9 @@ network calls or file changes.
 
 ## 9. Push notification checklist (prove it over HTTPS)
 
-Push delivery through FCM was accepted once, but no notification appeared in
-Chrome. Treat push as **unproven** until this list passes on two devices.
+Push delivery through FCM was accepted twice in a cloud Chromium, but no
+notification reached the service worker there. Treat push as **unproven** until
+this list passes on two devices.
 
 Setup is already done by the secret script (`VAPID_*` keys in `.env.production`);
 open the HTTPS origin in Chrome and allow notifications when asked. On iPhone
@@ -176,7 +177,9 @@ the home-screen icon and allow notifications there.
 - [ ] DevTools → Application → Push Messaging → "Test push" reaches the worker
       and logs the payload.
 - [ ] With the tab closed, a second account sends a message. The notification
-      shows the sender and preview text, and the OS plays sound if allowed.
+      shows the VoidLink crest icon, the sender and preview text, and the OS
+      plays sound if allowed.
+- [ ] A second message in the same chat rings or vibrates again.
 - [ ] Click the notification. The app opens at `/?conversation=<id>`, shows that
       thread, and drops the query from the address bar.
 - [ ] A mention of the account pushes even with the tab open.
