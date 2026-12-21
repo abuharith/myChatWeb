@@ -1375,3 +1375,15 @@ from the account lookup (logged as `RESET_RECOVERY`). Shared validation lives in
 `packages/shared/src/recovery.ts` and `schemas.ts`; server tests in
 `tests/recovery.test.ts` (7), web tests for validation, screen, dialog, store
 and admin lookup. `npm run verify` passed all checks.
+
+**Recovery flow in the browser.** The `fix/recovery-flow-check` branch walks
+the whole recovery flow in headless Chromium at 360×800 against the local dev
+stack: sign up, the recovery code dialog (copy works), the Welcome dialog after
+it closes, sign out, reset with the code in lower case and without dashes, the
+new code dialog with no Welcome, the old password refused and the new one
+accepted, the admin lookup -> "New recovery code" confirm and code dialog, and
+a reset with that admin-issued code. One issue was found and fixed: at 360 px
+the code wrapped in the middle of a group, so `RecoveryCodeDialog` now uses
+`text-base` and `tracking-[0.06em]` below 640 px and all four groups stay on
+one line. Screenshots `15`–`19` are in `docs/usability-test/` and the results
+are in `docs/USABILITY-TEST.md`. `npm run verify` passed all checks.

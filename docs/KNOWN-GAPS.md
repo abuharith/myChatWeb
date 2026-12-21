@@ -43,8 +43,9 @@ automatic and checklist results.
   working until it expires (15 minutes), the same as a ban.
 - The reset route shares the auth limit of 10 tries a minute per IP; the admin
   route has no limit of its own.
-- Covered by server tests and jsdom tests. The dialogs and the reset form were
-  not checked in a real browser or on a phone.
+- The whole flow was checked in headless Chromium at 360×800 (sign-up code,
+  Welcome order, reset, admin-issued code; screenshots 15–19 in
+  `docs/usability-test/`). It was not tried on a real phone.
 
 ## Home-screen install
 
