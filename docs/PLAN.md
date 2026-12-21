@@ -1350,3 +1350,14 @@ tabs and field gaps; hints and fields stay the same). At 360×800 the
 "Create account" button now ends at y≈766 and is fully visible; "Sign in" ends at
 y≈509. Screenshots `01-signin-360.jpg` and `02-register-360.jpg` are updated.
 `npm run verify` passed all checks.
+
+**Home-screen install.** The `feat/pwa-manifest` branch adds
+`apps/web/public/manifest.webmanifest` (name VoidLink, standalone window, start
+at `/`, dark theme colours) and PNG icons made from `logo.svg`: 192 and 512 px,
+a 192 and 512 px maskable pair with the crest inside the safe zone, and an opaque
+180 px `apple-touch-icon.png`. `index.html` links the manifest, the icons and the
+phone web-app meta tags. `src/lib/installability.test.ts` checks the manifest
+fields, each icon's PNG size and the `index.html` links; `docs/DEPLOYMENT.md`
+notes the iPhone step (Add to Home Screen before push). In headless Chromium
+over the built preview, the manifest loaded with no errors and the browser
+reported no installability errors. `npm run verify` passed all checks.

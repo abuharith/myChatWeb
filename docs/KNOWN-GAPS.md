@@ -31,6 +31,16 @@ automatic and checklist results.
 - The Media dock tab has no cross-chat gallery; it points to the chat side panel.
 - Covered by jsdom tests only; not viewed in a real browser.
 
+## Home-screen install
+
+- The manifest and PNG icons exist (192 and 512 px, plus a safe-zone maskable
+  pair and a 180 px apple-touch-icon), so a phone can install VoidLink to its
+  home screen. They were rendered from `apps/web/public/logo.svg` and checked in
+  a desktop browser and by `src/lib/installability.test.ts`.
+- No install prompt or install button is shown inside the app yet (WP10).
+- Not yet installed to a real phone home screen, and iPhone push from the
+  installed icon is not yet tried.
+
 ## Hosting (Phase 7 / item 2)
 
 - Docker, Compose and Tailscale are not installed in the build VM. The
