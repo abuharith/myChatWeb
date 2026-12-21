@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthScreen } from './AuthScreen';
@@ -8,9 +8,11 @@ import { useAuthStore } from '../store/auth';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
+const realResetPassword = useAuthStore.getState().resetPassword;
+
 describe('auth screen', () => {
   beforeEach(() => {
-    useAuthStore.setState({ pending: false, error: null });
+    useAuthStore.setState({ pending: false, error: null, resetPassword: realResetPassword });
   });
 
   afterEach(() => {
@@ -54,6 +56,80 @@ describe('auth screen', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('That username or password is not correct.');
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('opens the reset form from Forgot password and checks its fields', async () => {
+    render(React.createElement(AuthScreen));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+    await waitFor(() => expect(screen.getByLabelText('Recovery code')).toBeTruthy());
+    expect(screen.getByLabelText('Username or email')).toBeTruthy();
+    expect(screen.getByLabelText('New password')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    expect(screen.getByText('Enter your recovery code.')).toBeTruthy();
+    expect(screen.getByText('Choose a new password.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('Username or email'));
+
+    fireEvent.change(screen.getByLabelText('Recovery code'), { target: { value: 'nope' } });
+    fireEvent.blur(screen.getByLabelText('Recovery code'));
+    expect(
+      screen.getByText('A recovery code has 16 letters and numbers. Check the code and try again.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy());
+    await waitFor(() => expect(screen.queryByLabelText('Recovery code')).toBeNull());
+  });
+
+  it('sends the username, code and new password to the store', async () => {
+    const resetPassword = vi.fn().mockResolvedValue(true);
+    useAuthStore.setState({ resetPassword });
+    render(React.createElement(AuthScreen));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+    await waitFor(() => expect(screen.getByLabelText('Recovery code')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: ' ashka ' } });
+    fireEvent.change(screen.getByLabelText('Recovery code'), {
+      target: { value: ' ABCD-EFGH-JKLM-NPQR ' },
+    });
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'a-long-enough-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+
+    await waitFor(() =>
+      expect(resetPassword).toHaveBeenCalledWith(
+        'ashka',
+        'ABCD-EFGH-JKLM-NPQR',
+        'a-long-enough-password',
+      ),
+    );
+  });
+
+  it('shows a plain sentence when the recovery code is refused', async () => {
+    const resetPassword = vi.fn().mockImplementation(async () => {
+      useAuthStore.setState({ error: 'That username or recovery code is not correct' });
+      return false;
+    });
+    useAuthStore.setState({ resetPassword });
+    render(React.createElement(AuthScreen));
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+    await waitFor(() => expect(screen.getByLabelText('Recovery code')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'ashka' } });
+    fireEvent.change(screen.getByLabelText('Recovery code'), {
+      target: { value: 'AAAA-BBBB-CCCC-DDDD' },
+    });
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'a-long-enough-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      'That username or recovery code is not correct. Check both and try again.',
+    );
     expect(document.activeElement).toBe(alert);
   });
 });

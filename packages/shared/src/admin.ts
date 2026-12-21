@@ -3,7 +3,13 @@ import type { ReportCategory, ReportStatus } from './contacts';
 import type { UserSummaryDTO } from './events';
 
 export type UserRole = 'USER' | 'MODERATOR' | 'ADMIN';
-export type ModerationActionKind = 'BAN' | 'UNBAN' | 'WARN' | 'DELETE_MESSAGE' | 'DISMISS_REPORT';
+export type ModerationActionKind =
+  | 'BAN'
+  | 'UNBAN'
+  | 'WARN'
+  | 'DELETE_MESSAGE'
+  | 'DISMISS_REPORT'
+  | 'RESET_RECOVERY';
 
 export const reportStatusSchema = z.enum(['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED']);
 

@@ -170,5 +170,44 @@ describe('admin screen', () => {
     expect(screen.getByText('@sable')).toBeTruthy();
     expect(screen.getByText(/Banned 12\/14\/2026/)).toBeTruthy();
     expect(screen.getByText(/BAN/)).toBeTruthy();
+    // A banned account gets no new recovery code.
+    expect(screen.queryByRole('button', { name: 'New recovery code' })).toBeNull();
+  });
+
+  it('makes a new recovery code after a confirm and shows it once', async () => {
+    routes({
+      reports: [],
+    });
+    apiGet.mockImplementation((path: string) => {
+      if (path === '/v1/admin/stats') return Promise.resolve({ stats: stats() });
+      if (path.startsWith('/v1/admin/reports')) return Promise.resolve({ reports: [] });
+      if (path.startsWith('/v1/admin/users/')) {
+        const active = lookup();
+        active.user = { ...active.user, bannedAt: null, banReason: null };
+        return Promise.resolve({ lookup: active });
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    apiPost.mockResolvedValue({ recoveryCode: 'WXYZ-2345-6789-ABCD' });
+
+    render(React.createElement(AdminScreen));
+    await waitFor(() => expect(apiGet).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'sable' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Look up' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New recovery code' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'New recovery code' }));
+    const confirm = screen.getByRole('dialog', { name: 'Make a new recovery code?' });
+    expect(confirm.textContent).toContain('@sable');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'New code' }));
+
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/v1/admin/users/sable/recovery-code'));
+    const shown = await screen.findByRole('dialog', { name: 'New recovery code' });
+    expect(shown.textContent).toContain('WXYZ-2345-6789-ABCD');
+    expect(shown.textContent).toContain('@sable');
+
+    fireEvent.click(within(shown).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New recovery code' })).toBeNull());
   });
 });

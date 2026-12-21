@@ -20,6 +20,7 @@ export async function createUser(data: {
   displayName: string;
   email: string;
   passwordHash: string;
+  recoveryCodeHash: string;
 }) {
   return prisma.user.create({
     data: {

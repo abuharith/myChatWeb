@@ -51,6 +51,11 @@ export interface AuthResponse {
   accessToken: string;
 }
 
+/** Register and password reset also hand back a fresh one-time recovery code. */
+export interface AuthRecoveryResponse extends AuthResponse {
+  recoveryCode: string;
+}
+
 export interface ReceiptDTO {
   userId: string;
   state: ReceiptState;

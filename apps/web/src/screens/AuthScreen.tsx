@@ -10,13 +10,14 @@ import {
   friendlyAuthError,
   validateLogin,
   validateRegister,
+  validateReset,
   type FieldErrors,
   type FieldName,
 } from '../lib/authValidation';
 import { GEMS } from '../lib/gems';
 import { useAuthStore } from '../store/auth';
 
-type Mode = 'login' | 'register';
+type Mode = 'login' | 'register' | 'reset';
 
 const LOGIN_ORDER: readonly FieldName[] = ['identifier', 'password'];
 const REGISTER_ORDER: readonly FieldName[] = [
@@ -25,6 +26,7 @@ const REGISTER_ORDER: readonly FieldName[] = [
   'email',
   'password',
 ];
+const RESET_ORDER: readonly FieldName[] = ['identifier', 'recoveryCode', 'newPassword'];
 
 /** Seed accounts; only a development build shows the shortcuts and password. */
 const DEMO = [
@@ -42,6 +44,8 @@ export function AuthScreen() {
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -49,6 +53,7 @@ export function AuthScreen() {
 
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
+  const resetPassword = useAuthStore((state) => state.resetPassword);
   const pending = useAuthStore((state) => state.pending);
   const error = useAuthStore((state) => state.error);
   const clearError = useAuthStore((state) => state.clearError);
@@ -56,8 +61,11 @@ export function AuthScreen() {
   const errors: FieldErrors =
     mode === 'login'
       ? validateLogin({ identifier, password })
-      : validateRegister({ username, displayName, email, password });
-  const order = mode === 'login' ? LOGIN_ORDER : REGISTER_ORDER;
+      : mode === 'register'
+        ? validateRegister({ username, displayName, email, password })
+        : validateReset({ identifier, recoveryCode, newPassword });
+  const order =
+    mode === 'login' ? LOGIN_ORDER : mode === 'register' ? REGISTER_ORDER : RESET_ORDER;
 
   const shown = (field: FieldName) =>
     submitted || touched[field] ? errors[field] : undefined;
@@ -82,6 +90,10 @@ export function AuthScreen() {
       await login(identifier.trim(), password);
       return;
     }
+    if (mode === 'reset') {
+      await resetPassword(identifier.trim(), recoveryCode.trim(), newPassword);
+      return;
+    }
     await register({
       username: username.trim(),
       displayName: displayName.trim(),
@@ -92,11 +104,22 @@ export function AuthScreen() {
 
   const switchMode = (next: Mode) => {
     clearError();
+    if (mode === 'reset' && next !== 'reset') {
+      setRecoveryCode('');
+      setNewPassword('');
+    }
     setMode(next);
     setSubmitted(false);
     setTouched({});
     setShowPassword(false);
   };
+
+  const heading =
+    mode === 'login'
+      ? { eyebrow: 'Welcome back', title: 'Sign in' }
+      : mode === 'register'
+        ? { eyebrow: 'New account', title: 'Create your account' }
+        : { eyebrow: 'Account recovery', title: 'Reset your password' };
 
   const passwordToggle = (
     <button
@@ -176,11 +199,9 @@ export function AuthScreen() {
           <div className="p-4 md:p-8">
             <div className="mb-3 flex items-center justify-between md:mb-6">
               <div>
-                <p className="text-inscribed">
-                  {mode === 'login' ? 'Welcome back' : 'New account'}
-                </p>
+                <p className="text-inscribed">{heading.eyebrow}</p>
                 <h2 className="mt-1 font-display text-lg tracking-[0.08em] text-bone md:text-xl">
-                  {mode === 'login' ? 'Sign in' : 'Create your account'}
+                  {heading.title}
                 </h2>
               </div>
               <GemIcon gem={mode === 'login' ? 'violet' : 'gold'} size={34} active socket />
@@ -254,8 +275,17 @@ export function AuthScreen() {
                         icon={<GemIcon gem="violet" size={15} />}
                         required
                       />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => switchMode('reset')}
+                          className="px-1 py-2 text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] hover:text-bone"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
                     </>
-                  ) : (
+                  ) : mode === 'register' ? (
                     <>
                       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                         <Input
@@ -335,6 +365,75 @@ export function AuthScreen() {
                         required
                       />
                     </>
+                  ) : (
+                    <>
+                      <Input
+                        id="reset-identifier"
+                        name="identifier"
+                        label="Username or email"
+                        placeholder="your username"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        value={identifier}
+                        onChange={(event) => {
+                          setIdentifier(event.target.value);
+                          clearError();
+                        }}
+                        onBlur={() => touch('identifier')}
+                        error={shown('identifier')}
+                        icon={<GemIcon gem="azure" size={15} />}
+                        required
+                      />
+                      <Input
+                        id="reset-recoveryCode"
+                        name="recoveryCode"
+                        label="Recovery code"
+                        placeholder="XXXX-XXXX-XXXX-XXXX"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        value={recoveryCode}
+                        onChange={(event) => {
+                          setRecoveryCode(event.target.value);
+                          clearError();
+                        }}
+                        onBlur={() => touch('recoveryCode')}
+                        error={shown('recoveryCode')}
+                        hint="16 letters and numbers, with or without dashes"
+                        required
+                      />
+                      <Input
+                        id="reset-newPassword"
+                        name="newPassword"
+                        label="New password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="At least 10 characters"
+                        autoComplete="new-password"
+                        enterKeyHint="go"
+                        value={newPassword}
+                        onChange={(event) => {
+                          setNewPassword(event.target.value);
+                          clearError();
+                        }}
+                        onBlur={() => touch('newPassword')}
+                        error={shown('newPassword')}
+                        hint="10–128 characters"
+                        trailing={passwordToggle}
+                        required
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => switchMode('login')}
+                          className="px-1 py-2 text-xs uppercase tracking-[0.12em] text-bone/65 hover:text-bone"
+                        >
+                          Back to sign in
+                        </button>
+                      </div>
+                    </>
                   )}
                 </motion.div>
               </AnimatePresence>
@@ -351,7 +450,7 @@ export function AuthScreen() {
               ) : null}
 
               <Button type="submit" variant="primary" size="lg" block loading={pending}>
-                {mode === 'login' ? 'Sign in' : 'Create account'}
+                {mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Reset password'}
               </Button>
             </form>
           </div>

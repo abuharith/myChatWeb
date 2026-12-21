@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import type { LoginInput, RegisterInput } from '@voidlink/shared';
+import type { LoginInput, RegisterInput, ResetPasswordInput } from '@voidlink/shared';
+import { normalizeRecoveryCode } from '@voidlink/shared';
 import { env } from '../config/env';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { prisma } from '../lib/prisma';
 import { conflict, forbidden, unauthorized } from '../lib/errors';
+import { generateRecoveryCode } from '../lib/recovery';
 import {
   hashToken,
   signAccessToken,
@@ -32,6 +34,15 @@ export interface IssuedSession {
   accessToken: string;
   refreshToken: string;
 }
+
+/** Register and password reset also return the new recovery code, once. */
+export interface IssuedRecoverySession extends IssuedSession {
+  recoveryCode: string;
+}
+
+// Checked when an account has no recovery code, so a missing row and a wrong
+// code take the same time and do not reveal which accounts exist.
+const dummyRecoveryHash = hashPassword('voidlink-dummy-recovery-code');
 
 export const toPublicUser = (user: User): PublicUser => ({
   id: user.id,
@@ -75,7 +86,10 @@ async function issueSession(user: User, meta: SessionMeta): Promise<IssuedSessio
   };
 }
 
-export async function register(input: RegisterInput, meta: SessionMeta): Promise<IssuedSession> {
+export async function register(
+  input: RegisterInput,
+  meta: SessionMeta,
+): Promise<IssuedRecoverySession> {
   const email = input.email.toLowerCase();
   const existing = await prisma.user.findFirst({
     where: { OR: [{ email }, { username: input.username }] },
@@ -87,6 +101,7 @@ export async function register(input: RegisterInput, meta: SessionMeta): Promise
     );
   }
 
+  const recoveryCode = generateRecoveryCode();
   let user: User;
   try {
     user = await createUser({
@@ -94,6 +109,7 @@ export async function register(input: RegisterInput, meta: SessionMeta): Promise
       displayName: input.displayName,
       email,
       passwordHash: await hashPassword(input.password),
+      recoveryCodeHash: await hashPassword(normalizeRecoveryCode(recoveryCode)),
     });
   } catch (error) {
     if (
@@ -106,7 +122,44 @@ export async function register(input: RegisterInput, meta: SessionMeta): Promise
     throw error;
   }
 
-  return issueSession(user, meta);
+  return { ...(await issueSession(user, meta)), recoveryCode };
+}
+
+/**
+ * A forgotten password bought with the recovery code from sign-up. The old
+ * code is spent, every session ends, and a fresh code is returned once.
+ */
+export async function resetPassword(
+  input: ResetPasswordInput,
+  meta: SessionMeta,
+): Promise<IssuedRecoverySession> {
+  const user = await findByIdentifier(input.identifier);
+  const invalid = () => unauthorized('That username or recovery code is not correct');
+  if (user?.bannedAt) throw forbidden('This account is suspended');
+
+  const code = normalizeRecoveryCode(input.recoveryCode);
+  const storedHash = user?.recoveryCodeHash ?? (await dummyRecoveryHash);
+  const valid = await verifyPassword(storedHash, code);
+  if (!user || !user.recoveryCodeHash || !user.passwordHash || !valid) throw invalid();
+
+  const recoveryCode = generateRecoveryCode();
+  const [passwordHash, recoveryCodeHash] = await Promise.all([
+    hashPassword(input.newPassword),
+    hashPassword(normalizeRecoveryCode(recoveryCode)),
+  ]);
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, recoveryCodeHash },
+    }),
+    prisma.session.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+
+  return { ...(await issueSession(user, meta)), recoveryCode };
 }
 
 export async function login(input: LoginInput, meta: SessionMeta): Promise<IssuedSession> {

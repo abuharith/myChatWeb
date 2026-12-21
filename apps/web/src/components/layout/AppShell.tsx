@@ -22,6 +22,7 @@ import { useChatStore } from '../../store/chat';
 import { useNotificationStore } from '../../store/notifications';
 import { useSettingsStore } from '../../store/settings';
 import { ToastViewport } from '../ui/Toast';
+import { RecoveryCodeDialog } from '../onboarding/RecoveryCodeDialog';
 import { WelcomeDialog } from '../onboarding/WelcomeDialog';
 import { GemDock } from './GemDock';
 
@@ -32,9 +33,14 @@ import { GemDock } from './GemDock';
  */
 export function AppShell() {
   const user = useAuthStore((state) => state.user);
+  const recoveryCode = useAuthStore((state) => state.recoveryCode);
+  const recoveryCodeAfterSignUp = useAuthStore((state) => state.recoveryCodeAfterSignUp);
+  const dismissRecoveryCode = useAuthStore((state) => state.dismissRecoveryCode);
   const isAdmin = user?.role === 'ADMIN';
   const [screen, setScreen] = useState<ScreenId>(() => loadScreen(isAdmin));
-  const [welcome, setWelcome] = useState(() => Boolean(user && isWelcomePending(user.id)));
+  const [welcome, setWelcome] = useState(() =>
+    Boolean(user && !recoveryCode && isWelcomePending(user.id)),
+  );
   // A stored Admin screen is only valid for an admin account.
   const activeScreen: ScreenId = screen === 'admin' && !isAdmin ? 'chats' : screen;
 
@@ -44,9 +50,10 @@ export function AppShell() {
   };
 
   // A new account sees the welcome once; the flag clears on dismiss or action.
+  // The recovery code dialog comes first, so the welcome waits for it to close.
   useEffect(() => {
-    if (user && isWelcomePending(user.id)) setWelcome(true);
-  }, [user]);
+    if (user && !recoveryCode && isWelcomePending(user.id)) setWelcome(true);
+  }, [user, recoveryCode]);
 
   const closeWelcome = () => {
     if (user) clearWelcomePending(user.id);
@@ -166,6 +173,18 @@ export function AppShell() {
       </main>
 
       <ToastViewport />
+      <RecoveryCodeDialog
+        open={Boolean(recoveryCode)}
+        code={recoveryCode ?? ''}
+        title={recoveryCodeAfterSignUp ? 'Save your recovery code' : 'Your new recovery code'}
+        description={
+          recoveryCodeAfterSignUp
+            ? 'If you forget your password, this code is the only way back in. We cannot show it again.'
+            : 'Your password changed and your old code no longer works. Save this new one; we cannot show it again.'
+        }
+        note="Anyone with this code can reset your password. Keep it somewhere safe and offline."
+        onDone={dismissRecoveryCode}
+      />
       <WelcomeDialog
         open={welcome && Boolean(user)}
         onDismiss={closeWelcome}

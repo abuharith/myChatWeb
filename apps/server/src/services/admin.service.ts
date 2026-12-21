@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeRecoveryCode } from '@voidlink/shared';
 import type {
   AdminDayCount,
   AdminReportDTO,
@@ -10,7 +11,9 @@ import type {
   UserRole,
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { hashPassword } from '../lib/password';
 import { prisma } from '../lib/prisma';
+import { generateRecoveryCode } from '../lib/recovery';
 import * as repo from '../repositories/admin.repo';
 import * as notificationsRepo from '../repositories/notifications.repo';
 import { toUserSummary } from './dto';
@@ -172,6 +175,35 @@ export async function ban(
   });
   if (!resolved) throw notFound('Report not found');
   return toReport(resolved);
+}
+
+/**
+ * Admin-assisted recovery: gives an account one new code (for example a
+ * friend who lost theirs, or an account made before codes existed). The old
+ * code stops working at once and the action goes in the log.
+ */
+export async function issueRecoveryCode(
+  actorId: string,
+  username: string,
+): Promise<{ recoveryCode: string }> {
+  const trimmed = username.trim();
+  if (!trimmed) throw badRequest('Type a username');
+  const user = await repo.findUserByUsername(trimmed);
+  if (!user) throw notFound('No account has that username');
+  if (user.bannedAt) throw badRequest('That account is banned');
+
+  const recoveryCode = generateRecoveryCode();
+  const recoveryCodeHash = await hashPassword(normalizeRecoveryCode(recoveryCode));
+  await prisma.$transaction(async () => {
+    await repo.setRecoveryCodeHash(user.id, recoveryCodeHash);
+    await repo.createAction({
+      actorId,
+      targetUserId: user.id,
+      action: 'RESET_RECOVERY',
+      reason: 'Issued a new recovery code',
+    });
+  });
+  return { recoveryCode };
 }
 
 export async function lookup(username: string): Promise<AdminUserDTO> {

@@ -1,15 +1,26 @@
+import { isRecoveryCode } from '@voidlink/shared';
+
 export interface FieldErrors {
   identifier?: string;
   username?: string;
   displayName?: string;
   email?: string;
   password?: string;
+  recoveryCode?: string;
+  newPassword?: string;
 }
 
 export type FieldName = keyof FieldErrors;
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,32}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function passwordProblem(value: string, empty: string): string | undefined {
+  if (!value) return empty;
+  if (value.length < 10) return 'Use at least 10 characters.';
+  if (value.length > 128) return 'Use at most 128 characters.';
+  return undefined;
+}
 
 export function validateLogin(input: { identifier: string; password: string }): FieldErrors {
   const errors: FieldErrors = {};
@@ -43,13 +54,32 @@ export function validateRegister(input: {
     errors.email = 'Enter a valid email address, such as name@example.com.';
   }
 
-  if (!input.password) {
-    errors.password = 'Choose a password.';
-  } else if (input.password.length < 10) {
-    errors.password = 'Use at least 10 characters.';
-  } else if (input.password.length > 128) {
-    errors.password = 'Use at most 128 characters.';
+  const password = passwordProblem(input.password, 'Choose a password.');
+  if (password) errors.password = password;
+
+  return errors;
+}
+
+/** Forgot password: a saved code and a new password, with the username or email. */
+export function validateReset(input: {
+  identifier: string;
+  recoveryCode: string;
+  newPassword: string;
+}): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!input.identifier.trim()) {
+    errors.identifier = 'Enter your username or email.';
   }
+
+  const code = input.recoveryCode.trim();
+  if (!code) {
+    errors.recoveryCode = 'Enter your recovery code.';
+  } else if (!isRecoveryCode(code)) {
+    errors.recoveryCode = 'A recovery code has 16 letters and numbers. Check the code and try again.';
+  }
+
+  const password = passwordProblem(input.newPassword, 'Choose a new password.');
+  if (password) errors.newPassword = password;
 
   return errors;
 }
@@ -70,6 +100,9 @@ export function friendlyAuthError(message: string | null): string | null {
   if (!message) return null;
   if (/invalid credentials/i.test(message)) {
     return 'That username or password is not correct. Check both and try again.';
+  }
+  if (/recovery code/i.test(message)) {
+    return 'That username or recovery code is not correct. Check both and try again.';
   }
   if (/already registered/i.test(message)) {
     return 'That username or email is already in use. Try another, or sign in.';

@@ -301,3 +301,34 @@ malformed pair means no quiet hours. An unknown zone or a time that is not
 sends a `timeZone`-only settings patch on its own when the device zone differs
 from the saved one, and then the same zone for this device's subscription, so a
 trip moves this device and leaves the two times as they were.
+
+---
+
+## Account recovery
+
+Sign-up (`POST /v1/auth/register`) answers `{ user, accessToken, recoveryCode }`.
+The code is 16 letters and numbers in four groups of four, e.g.
+`ABCD-EFGH-JKLM-NPQR`. It is shown once; the server stores only an Argon2id
+hash (`User.recoveryCodeHash`).
+
+```
+POST /v1/auth/reset-password
+{ "identifier": "ashka", "recoveryCode": "ABCD-EFGH-JKLM-NPQR", "newPassword": "…" }
+```
+
+`identifier` is a username or email; the code ignores case, spaces and missing
+dashes. On success the password changes, the code is spent, every existing
+session of the account is revoked, a new session is issued and the answer is
+`{ user, accessToken, recoveryCode }` with a fresh code. A wrong code and an
+unknown account both answer `401` with `That username or recovery code is not
+correct`; a banned account is `403`; a malformed code or a short password is
+`400`. The route shares the auth rate limit (10 per minute per IP).
+
+```
+POST /v1/admin/users/:username/recovery-code   (admin only)
+```
+
+Replaces that account's recovery code with a new one and returns
+`{ recoveryCode }` once. The old code stops working at once. The action is
+written to the moderation log as `RESET_RECOVERY`. An unknown username is `404`
+and a banned account is `400`. Anyone who is not an admin gets `403`.

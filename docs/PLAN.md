@@ -1361,3 +1361,17 @@ fields, each icon's PNG size and the `index.html` links; `docs/DEPLOYMENT.md`
 notes the iPhone step (Add to Home Screen before push). In headless Chromium
 over the built preview, the manifest loaded with no errors and the browser
 reported no installability errors. `npm run verify` passed all checks.
+
+**Account recovery (WP4b).** The `feat/wp4b-account-recovery` branch adds a
+one-time recovery code: 16 letters and numbers in four groups
+(`ABCD-EFGH-JKLM-NPQR`), stored only as an Argon2id hash in the new
+`User.recoveryCodeHash` column. Sign-up returns it once and the shell shows a
+"Save your recovery code" dialog (copy button) before the welcome dialog. The
+login form's "Forgot password?" opens a reset form: username or email, code
+(dashes, spaces and case are forgiven) and a new password. A reset changes the
+password, spends the code, revokes every session and returns a fresh code.
+`POST /v1/admin/users/:username/recovery-code` lets an admin issue a new code
+from the account lookup (logged as `RESET_RECOVERY`). Shared validation lives in
+`packages/shared/src/recovery.ts` and `schemas.ts`; server tests in
+`tests/recovery.test.ts` (7), web tests for validation, screen, dialog, store
+and admin lookup. `npm run verify` passed all checks.

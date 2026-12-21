@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AuthResponse, AuthUserDTO } from '@voidlink/shared';
+import type { AuthRecoveryResponse, AuthResponse, AuthUserDTO } from '@voidlink/shared';
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api';
 import { disconnectRealtime } from '../lib/socket';
 import { markWelcomePending } from '../lib/welcome';
@@ -15,6 +15,10 @@ interface AuthState {
   user: AuthUserDTO | null;
   pending: boolean;
   error: string | null;
+  /** A fresh recovery code to show once, after sign-up or a password reset. */
+  recoveryCode: string | null;
+  /** True when the code comes from sign-up, so the welcome follows it. */
+  recoveryCodeAfterSignUp: boolean;
   bootstrap: () => Promise<void>;
   login: (identifier: string, password: string) => Promise<boolean>;
   register: (input: {
@@ -23,6 +27,13 @@ interface AuthState {
     email: string;
     password: string;
   }) => Promise<boolean>;
+  resetPassword: (
+    identifier: string,
+    recoveryCode: string,
+    newPassword: string,
+  ) => Promise<boolean>;
+  /** Closes the code dialog; after sign-up the welcome dialog opens next. */
+  dismissRecoveryCode: () => void;
   logout: () => Promise<void>;
   /** After a profile change, so the shell shows the new name and avatar. */
   refreshUser: () => Promise<void>;
@@ -34,11 +45,13 @@ function applySession(session: AuthResponse) {
   useChatStore.getState().startSession(session.user.id, session.accessToken);
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'booting',
   user: null,
   pending: false,
   error: null,
+  recoveryCode: null,
+  recoveryCodeAfterSignUp: false,
 
   clearError: () => set({ error: null }),
 
@@ -78,11 +91,16 @@ export const useAuthStore = create<AuthState>((set) => ({
   register: async (input) => {
     set({ pending: true, error: null });
     try {
-      const session = await api.post<AuthResponse>('/v1/auth/register', input);
-      // Set the flag before the shell mounts, so the welcome dialog opens.
-      markWelcomePending(session.user.id);
+      const session = await api.post<AuthRecoveryResponse>('/v1/auth/register', input);
       applySession(session);
-      set({ status: 'authenticated', user: session.user, pending: false });
+      // The recovery code shows first; closing it sets the welcome flag.
+      set({
+        status: 'authenticated',
+        user: session.user,
+        pending: false,
+        recoveryCode: session.recoveryCode,
+        recoveryCodeAfterSignUp: true,
+      });
       return true;
     } catch (error) {
       set({
@@ -91,6 +109,39 @@ export const useAuthStore = create<AuthState>((set) => ({
       });
       return false;
     }
+  },
+
+  resetPassword: async (identifier, recoveryCode, newPassword) => {
+    set({ pending: true, error: null });
+    try {
+      const session = await api.post<AuthRecoveryResponse>('/v1/auth/reset-password', {
+        identifier,
+        recoveryCode,
+        newPassword,
+      });
+      applySession(session);
+      set({
+        status: 'authenticated',
+        user: session.user,
+        pending: false,
+        recoveryCode: session.recoveryCode,
+        recoveryCodeAfterSignUp: false,
+      });
+      return true;
+    } catch (error) {
+      set({
+        pending: false,
+        error: error instanceof ApiError ? error.message : 'Could not reach the gate',
+      });
+      return false;
+    }
+  },
+
+  dismissRecoveryCode: () => {
+    const { recoveryCodeAfterSignUp, user } = get();
+    // A new account sees the welcome once; the flag clears on dismiss or action.
+    if (recoveryCodeAfterSignUp && user) markWelcomePending(user.id);
+    set({ recoveryCode: null, recoveryCodeAfterSignUp: false });
   },
 
   logout: async () => {
@@ -104,7 +155,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     useSettingsStore.getState().reset();
     usePushStore.getState().reset();
     setAccessToken(null);
-    set({ status: 'anonymous', user: null });
+    set({ status: 'anonymous', user: null, recoveryCode: null, recoveryCodeAfterSignUp: false });
   },
 
   refreshUser: async () => {

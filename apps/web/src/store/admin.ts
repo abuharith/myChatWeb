@@ -20,10 +20,15 @@ interface AdminState {
   lookupName: string;
   lookup: AdminUserDTO | null;
   looking: boolean;
+  /** A new recovery code just made for an account; shown once. */
+  issuedRecovery: { username: string; code: string } | null;
+  issuingRecovery: boolean;
   load: (status?: ReportStatus) => Promise<void>;
   act: (reportId: string, action: ModerationChoice, note?: string) => Promise<boolean>;
   lookupUser: (username: string) => Promise<void>;
   clearLookup: () => void;
+  issueRecovery: (username: string) => Promise<boolean>;
+  clearIssuedRecovery: () => void;
   reset: () => void;
 }
 
@@ -41,6 +46,8 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   lookupName: '',
   lookup: null,
   looking: false,
+  issuedRecovery: null,
+  issuingRecovery: false,
 
   load: async (status = get().status) => {
     set({ loading: true, status, error: null });
@@ -111,6 +118,25 @@ export const useAdminStore = create<AdminState>((set, get) => ({
 
   clearLookup: () => set({ lookupName: '', lookup: null, looking: false }),
 
+  issueRecovery: async (username) => {
+    set({ issuingRecovery: true, error: null });
+    try {
+      const data = await api.post<{ recoveryCode: string }>(
+        `/v1/admin/users/${encodeURIComponent(username)}/recovery-code`,
+      );
+      set({
+        issuingRecovery: false,
+        issuedRecovery: { username, code: data.recoveryCode },
+      });
+      return true;
+    } catch (error) {
+      set({ issuingRecovery: false, error: messageOf(error, 'Could not make a new recovery code') });
+      return false;
+    }
+  },
+
+  clearIssuedRecovery: () => set({ issuedRecovery: null }),
+
   reset: () =>
     set({
       stats: null,
@@ -122,5 +148,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       lookupName: '',
       lookup: null,
       looking: false,
+      issuedRecovery: null,
+      issuingRecovery: false,
     }),
 }));

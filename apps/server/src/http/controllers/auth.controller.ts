@@ -1,5 +1,5 @@
 import type { CookieOptions, Request, Response } from 'express';
-import { loginSchema, registerSchema } from '@voidlink/shared';
+import { loginSchema, registerSchema, resetPasswordSchema } from '@voidlink/shared';
 import { env } from '../../config/env';
 import { unauthorized } from '../../lib/errors';
 import * as authService from '../../services/auth.service';
@@ -18,12 +18,18 @@ function meta(req: Request) {
   return { ip: req.ip, userAgent: req.headers['user-agent'] };
 }
 
-function respondWithSession(res: Response, session: authService.IssuedSession, status = 200) {
+function respondWithSession(
+  res: Response,
+  session: authService.IssuedSession,
+  status = 200,
+  extra: Record<string, unknown> = {},
+) {
   res.cookie(COOKIE_NAME, session.refreshToken, cookieOptions());
   res.status(status).json({
     data: {
       user: session.user,
       accessToken: session.accessToken,
+      ...extra,
     },
   });
 }
@@ -31,7 +37,13 @@ function respondWithSession(res: Response, session: authService.IssuedSession, s
 export async function register(req: Request, res: Response) {
   const input = registerSchema.parse(req.body);
   const session = await authService.register(input, meta(req));
-  respondWithSession(res, session, 201);
+  respondWithSession(res, session, 201, { recoveryCode: session.recoveryCode });
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  const input = resetPasswordSchema.parse(req.body);
+  const session = await authService.resetPassword(input, meta(req));
+  respondWithSession(res, session, 200, { recoveryCode: session.recoveryCode });
 }
 
 export async function login(req: Request, res: Response) {
