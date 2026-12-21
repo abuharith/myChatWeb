@@ -1387,3 +1387,23 @@ the code wrapped in the middle of a group, so `RecoveryCodeDialog` now uses
 `text-base` and `tracking-[0.06em]` below 640 px and all four groups stay on
 one line. Screenshots `15`–`19` are in `docs/usability-test/` and the results
 are in `docs/USABILITY-TEST.md`. `npm run verify` passed all checks.
+
+**Push notification fixes after the browser check.** The `fix/push-arrives`
+branch follows up Phase 6c. In a cloud Chromium at 360×800 with VAPID keys in
+the dev API, "Turn on push" got a real FCM subscription and stored the row, and
+"Send test" answered "Sent to 1 device." with FCM accepting the send, but in
+30–45 s nothing reached the service worker: `getNotifications()` stayed empty
+and the quiet-hours zone report that the worker sends on every push never moved
+the subscription row. Real delivery is still unproven and stays on the
+`docs/DEPLOYMENT.md` checklist. A push handed straight to the worker with
+`ServiceWorker.deliverPushMessage` showed a notification with the sender, text,
+`/icons/icon-192.png`, `/icons/badge-96.png`, the chat tag and
+`/?conversation=<id>`; that URL opened the thread and cleared the query. Two
+real bugs were fixed in `apps/web/public/sw.js`: the notification `icon` and
+`badge` were `/logo.svg`, which Chromium cannot decode for notifications (now
+PNG, with a new 96 px white silhouette `icons/badge-96.png`), and a notice
+replacing an older one with the same chat tag was silent because `renotify` was
+not set (now true when a tag is present). `src/lib/pushWorker.test.ts` runs the
+worker in a sandbox and covers push display, plain-text and empty payloads, the
+zone report, click focus/navigate and new-window paths (8 tests). `npm run
+verify` passed all checks.

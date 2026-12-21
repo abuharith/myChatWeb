@@ -4,7 +4,14 @@
  * It is shipped as plain JavaScript on purpose: the browser loads this file as
  * it is, so no build step touches it. Its only job is to show a notification
  * for a push message and to open the app when that notification is clicked.
+ *
+ * Notification images must be PNG: Chromium decodes them outside the page and
+ * cannot render an SVG for a notification, so the crest would not appear.
  */
+
+/** The app crest shown on the notification and in the status bar on Android. */
+const NOTIFICATION_ICON = '/icons/icon-192.png';
+const NOTIFICATION_BADGE = '/icons/badge-96.png';
 
 self.addEventListener('install', () => {
   void self.skipWaiting();
@@ -50,13 +57,17 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  // A chat tag replaces the older notice for the same thread. Without
+  // renotify that swap is silent: no sound and no vibration on the phone.
+  const tag = payload.tag;
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(payload.title, {
         body: payload.body,
-        icon: '/logo.svg',
-        badge: '/logo.svg',
-        tag: payload.tag,
+        icon: NOTIFICATION_ICON,
+        badge: NOTIFICATION_BADGE,
+        tag,
+        renotify: Boolean(tag),
         data: { url: payload.url || '/' },
       }),
       reportZone(payload.report),
