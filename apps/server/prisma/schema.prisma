@@ -196,6 +196,7 @@ enum ModerationActionType {
   WARN
   DELETE_MESSAGE
   DISMISS_REPORT
+  RESET_RECOVERY
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -209,6 +210,8 @@ model User {
   email           String    @unique @db.VarChar(254)
   emailVerifiedAt DateTime?
   passwordHash    String?
+  /// Argon2id hash of the one-time recovery code; the plain code is shown once.
+  recoveryCodeHash String?
   googleId        String?   @unique
 
   avatarUrl       String?

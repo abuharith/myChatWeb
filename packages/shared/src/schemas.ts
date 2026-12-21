@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from './constants';
+import { isRecoveryCode, normalizeRecoveryCode } from './recovery';
 
 export const usernameSchema = z
   .string()
@@ -23,6 +24,22 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(LIMITS.passwordMax),
+});
+
+/** The code a person saved at sign-up; dashes and case are forgiven. */
+export const recoveryCodeSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter your recovery code')
+  .max(64)
+  .transform(normalizeRecoveryCode)
+  .refine(isRecoveryCode, 'A recovery code has 16 letters and numbers');
+
+/** `POST /v1/auth/reset-password` — a new password bought with the saved code. */
+export const resetPasswordSchema = z.object({
+  identifier: z.string().trim().min(3).max(254),
+  recoveryCode: recoveryCodeSchema,
+  newPassword: passwordSchema,
 });
 
 export const sendMessageSchema = z
@@ -210,4 +227,5 @@ export const presenceSetSchema = z.object({
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;

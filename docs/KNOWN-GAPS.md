@@ -31,6 +31,21 @@ automatic and checklist results.
 - The Media dock tab has no cross-chat gallery; it points to the chat side panel.
 - Covered by jsdom tests only; not viewed in a real browser.
 
+## Account recovery (WP4b)
+
+- There is no email sender, so a forgotten password is reset with the one-time
+  recovery code shown at sign-up. A lost code needs an admin: Admin -> look up
+  the account -> New recovery code.
+- Accounts made before this change have no code until an admin issues one.
+- The new code lives in memory only: a reload before it is saved loses it, and
+  an admin must issue another.
+- A reset ends every refresh session, but an access token already issued keeps
+  working until it expires (15 minutes), the same as a ban.
+- The reset route shares the auth limit of 10 tries a minute per IP; the admin
+  route has no limit of its own.
+- Covered by server tests and jsdom tests. The dialogs and the reset form were
+  not checked in a real browser or on a phone.
+
 ## Home-screen install
 
 - The manifest and PNG icons exist (192 and 512 px, plus a safe-zone maskable

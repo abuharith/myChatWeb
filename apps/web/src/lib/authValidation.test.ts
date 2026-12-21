@@ -4,6 +4,7 @@ import {
   friendlyAuthError,
   validateLogin,
   validateRegister,
+  validateReset,
 } from './authValidation';
 
 describe('auth validation', () => {
@@ -50,12 +51,33 @@ describe('auth validation', () => {
     expect(firstErrorField({}, ['username', 'password'])).toBeNull();
   });
 
+  it('checks the username, the recovery code and the new password on a reset', () => {
+    expect(validateReset({ identifier: ' ', recoveryCode: '', newPassword: '' })).toEqual({
+      identifier: 'Enter your username or email.',
+      recoveryCode: 'Enter your recovery code.',
+      newPassword: 'Choose a new password.',
+    });
+    expect(
+      validateReset({ identifier: 'ashka', recoveryCode: 'nope', newPassword: 'short' }).recoveryCode,
+    ).toBe('A recovery code has 16 letters and numbers. Check the code and try again.');
+    expect(
+      validateReset({
+        identifier: 'ashka',
+        recoveryCode: 'abcd-efgh-jklm-npqr',
+        newPassword: 'a-long-enough-password',
+      }),
+    ).toEqual({});
+  });
+
   it('turns server wording into plain sentences', () => {
     expect(friendlyAuthError('Invalid credentials')).toBe(
       'That username or password is not correct. Check both and try again.',
     );
     expect(friendlyAuthError('That email or username is already registered')).toBe(
       'That username or email is already in use. Try another, or sign in.',
+    );
+    expect(friendlyAuthError('That username or recovery code is not correct')).toBe(
+      'That username or recovery code is not correct. Check both and try again.',
     );
     expect(friendlyAuthError('Too many requests')).toBe(
       'Too many attempts. Wait a minute and try again.',

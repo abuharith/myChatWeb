@@ -34,6 +34,12 @@ export async function ban(req: Request, res: Response) {
   res.json({ data: { report } });
 }
 
+export async function newRecoveryCode(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const data = await adminService.issueRecoveryCode(req.auth.userId, req.params.username ?? '');
+  res.json({ data });
+}
+
 export async function user(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   res.json({ data: { lookup: await adminService.lookup(req.params.username ?? '') } });

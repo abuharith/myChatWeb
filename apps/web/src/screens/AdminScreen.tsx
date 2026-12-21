@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { AdminDayCount, AdminReportDTO, ReportStatus } from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
+import { RecoveryCodeDialog } from '../components/onboarding/RecoveryCodeDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAdminStore, type ModerationChoice } from '../store/admin';
 
@@ -177,10 +179,15 @@ export function AdminScreen() {
   const looking = useAdminStore((state) => state.looking);
   const lookupUser = useAdminStore((state) => state.lookupUser);
   const clearLookup = useAdminStore((state) => state.clearLookup);
+  const issuedRecovery = useAdminStore((state) => state.issuedRecovery);
+  const issuingRecovery = useAdminStore((state) => state.issuingRecovery);
+  const issueRecovery = useAdminStore((state) => state.issueRecovery);
+  const clearIssuedRecovery = useAdminStore((state) => state.clearIssuedRecovery);
 
   const [choice, setChoice] = useState<{ report: AdminReportDTO; action: ModerationChoice } | null>(
     null,
   );
+  const [confirmRecovery, setConfirmRecovery] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const scrollRef = useScrollMemory<HTMLDivElement>('admin');
 
@@ -331,6 +338,22 @@ export function AdminScreen() {
                     </ul>
                   )}
                 </div>
+                {!lookup.user.bannedAt ? (
+                  <div className="border-t border-[color:var(--hairline)] pt-3">
+                    <p className="text-inscribed">Account recovery</p>
+                    <p className="mt-1 text-sm text-bone/65">
+                      Give this account one new recovery code. The old code stops working.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="mt-2"
+                      onClick={() => setConfirmRecovery(lookup.user.username)}
+                    >
+                      New recovery code
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </Panel>
@@ -344,6 +367,31 @@ export function AdminScreen() {
           onClose={() => setChoice(null)}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={confirmRecovery !== null}
+        title="Make a new recovery code?"
+        description={`The current code for @${confirmRecovery ?? ''} stops working at once. Give the new code to the account owner in person.`}
+        confirmLabel="New code"
+        loading={issuingRecovery}
+        onClose={() => setConfirmRecovery(null)}
+        onConfirm={() => {
+          if (!confirmRecovery) return;
+          void issueRecovery(confirmRecovery).then((ok) => {
+            if (ok) setConfirmRecovery(null);
+          });
+        }}
+      />
+
+      <RecoveryCodeDialog
+        open={issuedRecovery !== null}
+        code={issuedRecovery?.code ?? ''}
+        title="New recovery code"
+        description={`Give this code to @${issuedRecovery?.username ?? ''}. It is shown once and cannot be looked up again.`}
+        note="The account's old recovery code no longer works. This action is written to the log."
+        doneLabel="Done"
+        onDone={clearIssuedRecovery}
+      />
     </div>
   );
 }

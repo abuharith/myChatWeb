@@ -19,6 +19,7 @@ import {
   reportUserSchema,
   updateContactSchema,
   registerSchema,
+  resetPasswordSchema,
   updateProfileSchema,
   updateSettingsSchema,
 } from '@voidlink/shared';
@@ -112,6 +113,12 @@ export function buildRouter(): Router {
     asyncHandler(authController.register),
   );
   router.post('/auth/login', authLimiter, validateBody(loginSchema), asyncHandler(authController.login));
+  router.post(
+    '/auth/reset-password',
+    authLimiter,
+    validateBody(resetPasswordSchema),
+    asyncHandler(authController.resetPassword),
+  );
   router.post('/auth/refresh', asyncHandler(authController.refresh));
   router.post('/auth/logout', asyncHandler(authController.logout));
   router.get('/auth/me', authGuard, asyncHandler(authController.me));
@@ -316,6 +323,12 @@ export function buildRouter(): Router {
     authGuard,
     requireRole('ADMIN'),
     asyncHandler(adminController.ban),
+  );
+  router.post(
+    '/admin/users/:username/recovery-code',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.newRecoveryCode),
   );
   router.get(
     '/admin/users/:username',

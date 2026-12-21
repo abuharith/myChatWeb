@@ -113,6 +113,10 @@ export async function banUser(userId: string, reason: string) {
   });
 }
 
+export async function setRecoveryCodeHash(userId: string, recoveryCodeHash: string) {
+  await prisma.user.update({ where: { id: userId }, data: { recoveryCodeHash } });
+}
+
 /** Every live session of the account ends at once. */
 export async function revokeSessions(userId: string) {
   const { count } = await prisma.session.updateMany({
