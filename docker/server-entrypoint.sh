@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 
-# Apply pending migrations, then start the API and its socket servers.
-npx prisma migrate deploy --schema apps/server/prisma/schema.prisma
-exec npx tsx apps/server/src/index.ts
+# Run only binaries that are already in the image (prisma and tsx are pinned
+# production dependencies). Nothing is downloaded at start-up, so a restart
+# works without internet access.
+./node_modules/.bin/prisma migrate deploy --schema apps/server/prisma/schema.prisma
+exec node --import tsx apps/server/src/index.ts

@@ -63,6 +63,30 @@ if (!/'127\.0\.0\.1:7880:7880'/.test(compose)) {
   failures.push('docker-compose.prod.yml: LiveKit signaling must bind loopback 7880 for tailscale serve');
 }
 
+// The API image must start without downloading packages: no npx/npm exec at
+// start, and the tools the entrypoint runs are pinned runtime dependencies.
+const entrypoint = readFileSync(resolve(root, 'docker/server-entrypoint.sh'), 'utf8');
+if (/\b(npx|pnpm|yarn)\b|npm\s+(exec|install|ci|i)\b/.test(entrypoint)) {
+  failures.push('docker/server-entrypoint.sh: calls a package downloader at start-up');
+}
+const restore = readFileSync(resolve(root, 'scripts/restore.sh'), 'utf8');
+if (/\bnpx\b/.test(restore)) {
+  failures.push('scripts/restore.sh: calls npx; use the prisma binary in the image');
+}
+const serverPackage = JSON.parse(
+  readFileSync(resolve(root, 'apps/server/package.json'), 'utf8'),
+);
+for (const tool of ['prisma', 'tsx']) {
+  const version = serverPackage.dependencies?.[tool];
+  if (!version) {
+    failures.push(
+      `apps/server/package.json: ${tool} must be a runtime dependency so the API image starts offline`,
+    );
+  } else if (!/^\d+\.\d+\.\d+$/.test(version)) {
+    failures.push(`apps/server/package.json: ${tool} must be pinned to an exact version`);
+  }
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);

@@ -38,7 +38,7 @@ echo "Restoring database"
 scripts/prod-compose.sh exec -T postgres pg_restore --clean --if-exists --no-owner -U voidlink -d voidlink < "$dump"
 
 echo "Applying pending migrations"
-scripts/prod-compose.sh run --rm --entrypoint npx api prisma migrate deploy --schema apps/server/prisma/schema.prisma
+scripts/prod-compose.sh run --rm --entrypoint /app/node_modules/.bin/prisma api migrate deploy --schema apps/server/prisma/schema.prisma
 
 if [ -n "$media" ]; then
   echo "Restoring media volume"

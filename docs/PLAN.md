@@ -1428,3 +1428,16 @@ on the Tailscale IP. The web store now turns any LiveKit room failure into
 "Group calls are not available right now.", covered by
 `groupCallAvailability.test.ts`; 1-to-1 calls do not use LiveKit. Not run on a
 real host or phone here; logged in `docs/KNOWN-GAPS.md`.
+
+**No package downloads at start-up.** The `fix/no-runtime-downloads` branch
+moves `prisma` (6.19.3) and `tsx` (4.23.15) to pinned dependencies of
+`apps/server` so the production image, which installs only production
+dependencies, has them. `docker/server-entrypoint.sh` runs
+`./node_modules/.bin/prisma migrate deploy` and `exec node --import tsx` (no
+`npx`), `scripts/restore.sh` uses the prisma binary at
+`/app/node_modules/.bin/prisma`, and `docker/server.Dockerfile` runs the same
+prisma binary at build time. `scripts/smoke.sh` checks inside the API container
+that the entrypoint calls no downloader and both tools are present;
+`scripts/check-prod-defaults.mjs` fails the build if that regresses. The image
+was not rebuilt here (no Docker); the entrypoint command was checked locally.
+`npm run verify` passed all checks.

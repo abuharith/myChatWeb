@@ -227,6 +227,25 @@ NODE
   fi
 fi
 
+# 6. The API starts offline: no package downloader in the entrypoint, and the
+# migration and TypeScript tools are already installed in the image.
+if command -v node >/dev/null 2>&1; then
+  if offline_out="$(scripts/prod-compose.sh exec -T api sh -c '
+    set -e
+    entry=/usr/local/bin/voidlink-api-entrypoint
+    if grep -nE "(^|[[:space:]])(npx|npm (exec|install|i)|pnpm|yarn)([[:space:]]|$)" "$entry"; then
+      echo "entrypoint calls a package downloader"; exit 1
+    fi
+    test -x ./node_modules/.bin/prisma || { echo "prisma CLI is not installed"; exit 1; }
+    test -f ./node_modules/tsx/package.json || { echo "tsx is not installed"; exit 1; }
+    echo "entrypoint uses installed binaries only"
+  ' 2>&1)"; then
+    pass "API starts without package downloads ($offline_out)"
+  else
+    fail "API start may download packages or lack its tools" "$offline_out — rebuild the image after checking docker/server-entrypoint.sh and apps/server/package.json."
+  fi
+fi
+
 if timeout 5 bash -c "exec 3<>/dev/tcp/${ip}/3478" 2>/dev/null; then
   pass "coturn accepts TCP connections on the Tailscale IP (${ip}:3478)"
 else
