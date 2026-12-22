@@ -565,12 +565,21 @@ async function claimGroupRoom(callId: string): Promise<void> {
 
 async function connectGroupCall(call: CallDTO, kind: CallKind): Promise<void> {
   await claimGroupRoom(call.id);
+  let token: CallTokenDTO;
   try {
-    const token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
-    await useGroupCallStore.getState().join(token, kind, groupRoomClosed);
+    token = await api.post<CallTokenDTO>(`/v1/calls/${call.id}/token`);
   } catch (error) {
     releaseRoomLease();
     throw error;
+  }
+  try {
+    await useGroupCallStore.getState().join(token, kind, groupRoomClosed);
+  } catch {
+    // A room the browser cannot reach (plain ws:// on an HTTPS page, a
+    // refused certificate, or LiveKit down) gets one plain sentence instead of
+    // a technical SDK error. 1-to-1 calls never use this path.
+    releaseRoomLease();
+    throw new Error('Group calls are not available right now.');
   }
 }
 

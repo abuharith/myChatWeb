@@ -49,6 +49,20 @@ if (/\$\{[A-Z_][A-Z0-9_]*:-/.test(compose)) {
   failures.push('docker-compose.prod.yml: env fallback (${VAR:-...}) hides a missing value');
 }
 
+// Group calls must stay reachable from an HTTPS page: LiveKit signaling is
+// served by tailscale serve on HTTPS 7443, and LIVEKIT_URL must be wss://.
+const secrets = readFileSync(resolve(root, 'scripts/generate-secrets.mjs'), 'utf8');
+if (!/^LIVEKIT_URL=wss:\/\/\$\{host\}:7443$/m.test(secrets)) {
+  failures.push('scripts/generate-secrets.mjs: LIVEKIT_URL must be wss://${host}:7443');
+}
+const serve = readFileSync(resolve(root, 'scripts/tailscale-serve.sh'), 'utf8');
+if (!/--https=7443 http:\/\/127\.0\.0\.1:7880/.test(serve)) {
+  failures.push('scripts/tailscale-serve.sh: LiveKit signaling must be served on HTTPS 7443');
+}
+if (!/'127\.0\.0\.1:7880:7880'/.test(compose)) {
+  failures.push('docker-compose.prod.yml: LiveKit signaling must bind loopback 7880 for tailscale serve');
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);

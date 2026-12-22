@@ -10,9 +10,12 @@
 #   scripts/smoke.sh
 #
 # Port rules:
-#   - web (8080) and MinIO (9000) bind to loopback only; tailscale serve fronts
-#     them over HTTPS inside the tailnet. No Funnel is used.
-#   - coturn and LiveKit publish on TAILSCALE_IP only, never on all interfaces.
+#   - web (8080), MinIO (9000) and LiveKit signaling (7880) bind to loopback;
+#     tailscale serve fronts them over HTTPS inside the tailnet (443, 9443,
+#     7443 for LiveKit WebSockets). No Funnel is used.
+#   - coturn and LiveKit RTC ports publish on TAILSCALE_IP only, never on all
+#     interfaces; LiveKit signaling is also published on that address so the
+#     smoke check can reach it directly.
 #   - postgres, redis and api publish no host ports.
 name: voidlink
 
@@ -121,7 +124,9 @@ services:
       - '${TAILSCALE_IP:?Run scripts/generate-secrets.mjs first}:49160-49200:49160-49200/udp'
 
   # LiveKit SFU for group calls. Config is generated with the LiveKit keys; the
-  # generated node_ip is TAILSCALE_IP, and these ports bind only there.
+  # generated node_ip is TAILSCALE_IP, and those RTC ports bind only there.
+  # Signaling (7880) is also on loopback so tailscale serve can front it on
+  # HTTPS 7443: browsers on the HTTPS app block a plain ws:// connection.
   livekit:
     image: livekit/livekit-server:v1.8.4
     restart: unless-stopped
@@ -129,6 +134,7 @@ services:
     volumes:
       - ./docker/livekit.prod.yaml:/etc/livekit.yaml:ro
     ports:
+      - '127.0.0.1:7880:7880'
       - '${TAILSCALE_IP:?Run scripts/generate-secrets.mjs first}:7880:7880'
       - '${TAILSCALE_IP:?Run scripts/generate-secrets.mjs first}:7881:7881'
       - '${TAILSCALE_IP:?Run scripts/generate-secrets.mjs first}:50000-50100:50000-50100/udp'

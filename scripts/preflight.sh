@@ -78,7 +78,8 @@ if [ -f "$ENV_FILE" ]; then
     POSTGRES_PASSWORD REDIS_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET
     MEDIA_SIGNING_SECRET S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_PUBLIC_ENDPOINT
     MINIO_ROOT_USER MINIO_ROOT_PASSWORD VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY
-    TURN_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET TAILSCALE_IP PUBLIC_HOST WEB_ORIGIN
+    TURN_SECRET LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET TAILSCALE_IP
+    PUBLIC_HOST WEB_ORIGIN
   )
   missing=()
   empty=()
@@ -93,6 +94,17 @@ if [ -f "$ENV_FILE" ]; then
     pass "All required values are set in $ENV_FILE"
   else
     fail "Values missing or empty in $ENV_FILE: ${missing[*]:-} ${empty[*]:-}" "Regenerate with: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+  fi
+
+  public_host="$(env_value PUBLIC_HOST)"
+  if [ -n "$public_host" ]; then
+    expected_livekit_url="wss://${public_host}:7443"
+    livekit_url="$(env_value LIVEKIT_URL)"
+    if [ "$livekit_url" = "$expected_livekit_url" ]; then
+      pass "LIVEKIT_URL uses the HTTPS WebSocket proxy ($livekit_url)"
+    else
+      fail "LIVEKIT_URL is '${livekit_url:-empty}', expected $expected_livekit_url" "Set LIVEKIT_URL=$expected_livekit_url in $ENV_FILE (group calls need wss:// through tailscale serve on 7443), or rerun: node scripts/generate-secrets.mjs --host $public_host --ip ${tailscale_ip:-<tailscale-ip>} --force"
+    fi
   fi
 
   dev_hits="$(grep -nE 'devkey|devsecret|dev-turn-secret|voidlink-dev|dev-only-access-secret|dev-only-refresh-secret' "$ENV_FILE" || true)"

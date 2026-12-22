@@ -1416,3 +1416,15 @@ The release notes split what the owner verified on the Linux laptop (stack
 start, HTTPS health, upload round trip, LiveKit and coturn on the Tailscale IP,
 `admin:first`) from what is not verified yet (phone, second person, calls,
 group calls, push, backup/restore). No code changed.
+
+**Group calls over HTTPS (`wss://`).** The `fix/livekit-wss` branch makes
+LiveKit signaling reachable from the HTTPS app: `docker-compose.prod.yml` also
+publishes LiveKit 7880 on `127.0.0.1`, `scripts/tailscale-serve.sh` fronts it on
+HTTPS 7443 (tailnet only; it refuses Funnel on any port, checks that 443, 9443
+and 7443 are listed), `generate-secrets.mjs` writes `LIVEKIT_URL=wss://<host>:7443`,
+`preflight.sh` requires that URL, and `smoke.sh` creates and deletes a throwaway
+LiveKit room and upgrades a WebSocket through `wss://<host>:7443`. Media stays
+on the Tailscale IP. The web store now turns any LiveKit room failure into
+"Group calls are not available right now.", covered by
+`groupCallAvailability.test.ts`; 1-to-1 calls do not use LiveKit. Not run on a
+real host or phone here; logged in `docs/KNOWN-GAPS.md`.
