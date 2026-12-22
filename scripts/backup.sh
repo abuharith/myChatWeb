@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Backs up the Postgres database (custom format) and the media volume.
-# Usage: scripts/backup.sh [--no-media] [backup-dir]
+# Keeps the newest 7 database dumps and 7 media archives by default.
+# Usage: scripts/backup.sh [--no-media] [--keep=N] [backup-dir]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 media=1
+keep=7
 dir="backups"
 for arg in "$@"; do
   case "$arg" in
     --no-media) media=0 ;;
+    --keep=*) keep="${arg#--keep=}" ;;
+    -*) echo "Unknown option: $arg" >&2; exit 2 ;;
     *) dir="$arg" ;;
   esac
 done
+if ! printf '%s' "$keep" | grep -qE '^[0-9]+$' || [ "$keep" -lt 1 ]; then
+  echo "--keep must be a whole number of 1 or more (got '$keep')." >&2
+  exit 2
+fi
 
 mkdir -p "$dir"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -31,4 +39,22 @@ if [ "$media" -eq 1 ]; then
   echo "  $(du -h "$media_file" | cut -f1)  $media_file"
 fi
 echo "  $(du -h "$db_file" | cut -f1)  $db_file"
-echo "Backup finished."
+
+# Keep only the newest $keep files of each kind so the disk does not fill up.
+prune() {
+  local pattern="$1" label="$2" file
+  local files=()
+  while IFS= read -r file; do
+    [ -n "$file" ] && files+=("$file")
+  done < <(ls -1t "$dir"/$pattern 2>/dev/null || true)
+  if [ "${#files[@]}" -gt "$keep" ]; then
+    for file in "${files[@]:$keep}"; do
+      rm -f -- "$file"
+      echo "Removed old $label: $file"
+    done
+  fi
+}
+prune 'voidlink-db-*.dump' 'database backup'
+prune 'voidlink-media-*.tar.gz' 'media backup'
+
+echo "Backup finished (keeping the newest $keep of each kind in $dir)."

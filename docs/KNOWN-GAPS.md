@@ -104,7 +104,13 @@ this section with the dated automatic and checklist results.
   "Real-device run". Here it was run against the local API with stdin closed
   (all 10 automatic checks passed, all 18 checklist steps recorded NOT RUN) and
   the file replace logic was checked twice; no real two-device run was done.
-- Backups are local files; there is no off-site copy or scheduled job built in.
+- Backups are local files: `scripts/backup.sh` keeps the newest 7
+  (`--keep=N`), and `scripts/restore-test.sh` restores a dump into a throwaway
+  database and compares row counts with the live one. A daily cron line or
+  systemd timer and an off-machine copy through a Syncthing folder are
+  documented in `docs/DEPLOYMENT.md`; no sync or schedule is set up for you.
+  Not run with Docker here; the script logic was checked with a stub compose
+  wrapper.
 
 ## Group admin (6f.7)
 

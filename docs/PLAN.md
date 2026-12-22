@@ -1453,3 +1453,16 @@ Funnel is on or 9443/7443 is missing), disk space and the last backup date.
 `docs/DEPLOYMENT.md` gains "Keep the laptop awake" (lid and idle suspend,
 reboot containers, check `tailscale serve status`) and firewall notes. Not run
 with real Docker, Tailscale, ufw or firewalld here.
+
+**Backups that survive the laptop.** The `fix/backup-schedule` branch makes
+`scripts/backup.sh` keep the newest 7 dumps and media archives (`--keep=N` to
+change) and adds `scripts/restore-test.sh`: it restores the newest (or a given)
+dump into a throwaway `voidlink_restore_test` database, compares row counts for
+users, conversations, participants, messages, attachments and push
+subscriptions with the live database, drops the throwaway database, and exits
+1 on a mismatch (live data is never touched). `docs/DEPLOYMENT.md` documents a
+daily cron line and systemd timer, the restore test, and the free off-machine
+option (a folder already synced by Syncthing, with a warning that backups hold
+private messages). Script logic checked with a stub compose wrapper (pruning
+keeps 3 of 10 with `--keep=3`, restore pass/mismatch/error); not run against
+Docker here. `npm run verify` passed all checks.
