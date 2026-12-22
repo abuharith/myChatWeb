@@ -36,9 +36,10 @@ and your tailnet hostname (for example `your-host.tailnet.ts.net`).
 ```
 
 Register the first account at `https://your-host.tailnet.ts.net`, promote it
-with command 5, then sign in again. Friends install Tailscale, sign in to your
-tailnet and open the same URL. Funnel is off, so only tailnet members can reach
-it. Details and fixes are in [DEPLOYMENT.md](DEPLOYMENT.md).
+with command 5, then sign in again. Friends install Tailscale, sign in to their
+own free account, accept the laptop share (see [FRIENDS.md](FRIENDS.md)) and
+open the same URL. Funnel is off, so only tailnet members and devices you share
+the laptop with can reach it. Details and fixes are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Verified on a real host
 

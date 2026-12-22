@@ -1466,3 +1466,15 @@ option (a folder already synced by Syncthing, with a warning that backups hold
 private messages). Script logic checked with a stub compose wrapper (pruning
 keeps 3 of 10 with `--keep=3`, restore pass/mismatch/error); not run against
 Docker here. `npm run verify` passed all checks.
+
+**Friend guide.** The `docs/friends-guide` branch adds `docs/FRIENDS.md`, one
+page for a non-technical friend on a phone: install Tailscale with their own
+free account, accept the laptop share, create the account and save the recovery
+code, add VoidLink to the home screen (Android Chrome and iPhone Safari), allow
+microphone/camera/notifications and fix a blocked permission, and a
+symptom → cause → fix table. `docs/DEPLOYMENT.md` gains "Sharing the laptop
+with friends": share steps, what was and was not confirmed through a device
+share (HTTPS 443, uploads 9443, signaling 7443, call ports), the fallback (a
+separate Tailscale account for hosting, up to five friends), and the Tailscale
+sidecar container listed as a known option, not built. `docs/RELEASE-NOTES.md`
+tells friends to accept the share. No code changed.

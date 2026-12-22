@@ -263,6 +263,42 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
   now." Clear `LIVEKIT_URL` in `.env.production` to run 1-to-1 calls only;
   1-to-1 calls never use LiveKit. See `docs/KNOWN-GAPS.md`.
 
+## Sharing the laptop with friends (device sharing)
+
+My tailnet is at its free limit (6 users) and belongs to someone else, so
+friends cannot be invited into it. Share the laptop with each friend's own
+Tailscale account instead. The friend steps are in [FRIENDS.md](FRIENDS.md).
+
+1. Open the Tailscale admin console → **Machines**.
+2. Find this laptop, open the `...` menu and choose **Share**.
+3. Send the share link to your friend. They accept it while signed in to their
+   own free Tailscale account.
+4. Ask them to open `https://<host>`, send a photo, make a 1-to-1 call and try a
+   group call. Test in that order with one friend before inviting more.
+
+**What I can and cannot confirm.** Confirmed on the laptop itself: the stack
+starts, `https://<host>` answers, uploads round-trip, and LiveKit and coturn
+answer on the Tailscale IP. **Not confirmed through a device share:** whether a
+shared device can reach the HTTPS link (443), the upload port (9443), LiveKit
+signaling (7443) and the call ports (TCP/UDP 3478, 5349, TCP 7880-7881, UDP
+49160-49200 and 50000-50100). `scripts/status.sh` shows the laptop side.
+
+**If the share does not work:**
+
+- **Fallback: a separate Tailscale account for hosting.** Make a new free
+  Tailscale account, sign the laptop out and in again:
+  `sudo tailscale logout && sudo tailscale up`, then sign in with the new
+  account. The hostname changes, so rerun
+  `node scripts/generate-secrets.mjs --host <new-host> --ip "$(tailscale ip -4)" --force`,
+  then `scripts/preflight.sh`, `scripts/prod-compose.sh up -d --build` and
+  `scripts/tailscale-serve.sh`. A new tailnet has 6 free users: the laptop plus
+  five friends, invited by email from the admin console. Accounts, messages and
+  media stay in the Docker volumes.
+- **Known option, not built: a Tailscale sidecar container.** A small
+  `tailscaled` container joined to its own tailnet inside compose would publish
+  the ports and leave the laptop's Tailscale account alone. It is not in this
+  repository.
+
 ## Keep the laptop awake
 
 The app stops answering when the laptop suspends, sleeps or closes its lid.
