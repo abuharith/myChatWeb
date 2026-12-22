@@ -1521,3 +1521,16 @@ ten seconds and offers "Call again" (or "Rejoin" for a running group call)
 through the same check. New `precall.dom.test.ts`, `callControls.dom.test.ts`,
 `screens/callsEntry.dom.test.ts`; store and e2e selectors updated. Not viewed in
 a real browser or phone.
+
+**C1/C2 browser check (WP7, WP6).** The `fix/c1-c2-ui-review` branch checks the
+composer, message actions sheet, pre-call dialog, call controls, incoming banner
+and weak-connection prompt in headless Chromium at 360×800 with two seeded
+accounts and fake media devices. Shots 37–43 are in `docs/ux-audit/`. Two breaks
+were fixed: the chat header cut the peer name (header gap is now `gap-2` on
+phones), and the call controls bar wrapped at 360 px with the divider left alone
+(divider and end button now share a wrapper that wraps together, and the phone
+padding and gaps are smaller). Tests `callControls.dom.test.ts` and
+`callsEntry.dom.test.ts` guard both fixes. `docs/KNOWN-GAPS.md` records what is
+still unverified: real touch, group controls (no LiveKit here), and a real
+connected call (no ICE candidates; the active and poor state was set in the
+store).

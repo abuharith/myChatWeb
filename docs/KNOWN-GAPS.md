@@ -51,9 +51,12 @@ this section with the dated automatic and checklist results.
 
 ## Chat actions and composer (WP7 / C1)
 
-- Covered by jsdom tests only; not viewed in a real browser or phone. Long-press,
-  slide-to-cancel and the bottom-sheet menu on a narrow screen need a real touch
-  check.
+- Viewed in headless Chromium at 360×800: the composer with its voice hint, 44 px
+  controls and the message actions bottom sheet fit without overlap or sideways
+  scroll; no text under 12 px in those areas. Shots 37 and 38 in `docs/ux-audit/`.
+  Still not tried on a real phone: long-press, slide-to-cancel, voice recording
+  with a real microphone, the soft keyboard and screen-reader output need a
+  touch and device check.
 - Hold-to-record needs pointer events. If the microphone permission prompt is
   still open when the finger lifts, that take is dropped; hold again after
   allowing. A click (keyboard, screen reader) toggles recording until Done or
@@ -70,9 +73,23 @@ this section with the dated automatic and checklist results.
 
 ## Calls (WP6 / C2)
 
-- Covered by jsdom tests only; not viewed in a real browser or phone. The worded
-  controls, the pre-call dialog and the focus move on the incoming call banner
-  need a browser and a touch check.
+- Viewed in headless Chromium at 360×800: the pre-call explainer (shot 39), the
+  video call controls while ringing (shot 40), the incoming call banner (shot 41),
+  the active call line and weak-connection prompt (shot 42), and the recipient
+  call screen (shot 43), all in `docs/ux-audit/`. No sideways scroll, no overlap,
+  44 px targets and no text under 12 px in these areas. Two breaks were found and
+  fixed: the chat header cut the peer name to "RUNE KA…" after the call buttons
+  grew to 44 px (the phone gap is now tighter), and the call controls bar wrapped
+  with the divider left alone on the first row (divider and end button now share
+  a wrapper and the phone spacing is smaller, so all four controls sit on one row
+  at 360 px). Still not tried on a real phone or touch screen.
+- Group call controls use the same shared bar, but they were not viewed in this
+  pass because LiveKit does not run in the build VM.
+- The active and poor-connection states in shot 42 were set in the call store in
+  the running dev page; the peer connection in this VM gathers no ICE candidates,
+  so a real connected call and a real poor-quality report were not seen.
+- The chat header's Search and New conversation buttons are still 36 px, not
+  44 px; making them larger would take the room the peer name needs at 360 px.
 - The pre-call check reads the browser permission state. Where
   `navigator.permissions` cannot be asked about the microphone or camera, it
   cannot warn before the browser prompt. A refused permission still shows the

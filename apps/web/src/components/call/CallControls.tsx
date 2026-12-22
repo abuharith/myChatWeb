@@ -50,7 +50,7 @@ export function CallControl({ icon, label, tone = 'normal', testId, onClick }: C
       onClick={onClick}
       data-testid={testId}
       className={cn(
-        'flex min-h-14 min-w-16 flex-col items-center justify-center gap-1 rounded-full border px-2 text-xs leading-none transition-colors',
+        'flex min-h-14 min-w-16 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs leading-none transition-colors',
         tone === 'normal' &&
           'border-[color:var(--hairline)] bg-white/[0.04] text-bone/80 hover:text-bone',
         tone === 'ember' &&
@@ -80,7 +80,7 @@ export function EndCallButton({
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="flex min-h-14 min-w-20 flex-col items-center justify-center gap-1 rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] px-3 text-xs leading-none text-[color:var(--gem-crimson)] hover:brightness-110"
+      className="flex min-h-14 min-w-20 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] px-3 text-xs leading-none text-[color:var(--gem-crimson)] hover:brightness-110"
     >
       <span aria-hidden>
         <CallIcon name="phone" />
@@ -100,15 +100,18 @@ export function CallControlsBar({
   return (
     <div
       data-testid="call-controls"
-      className="flex flex-wrap items-center justify-center gap-2 border-t border-[color:var(--hairline)] bg-[rgba(9,5,16,0.8)] px-2 py-4 sm:gap-3 sm:px-4"
+      className="flex flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-[color:var(--hairline)] bg-[rgba(9,5,16,0.8)] px-1.5 py-3 sm:gap-3 sm:px-4 sm:py-4"
     >
       <div className="flex items-center gap-2 sm:gap-3">{children}</div>
-      <span
-        aria-hidden
-        data-testid="end-call-divider"
-        className="mx-1 h-8 w-px shrink-0 bg-[color:var(--hairline)]"
-      />
-      {end}
+      {/* Divider and end button stay together when the bar wraps on a narrow phone. */}
+      <div className="flex items-center gap-1.5 sm:gap-3">
+        <span
+          aria-hidden
+          data-testid="end-call-divider"
+          className="mx-0.5 h-8 w-px shrink-0 bg-[color:var(--hairline)] sm:mx-1"
+        />
+        {end}
+      </div>
     </div>
   );
 }

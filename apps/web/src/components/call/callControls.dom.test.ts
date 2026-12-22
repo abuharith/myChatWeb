@@ -137,7 +137,15 @@ describe('call overlay controls and states', () => {
       expect(button.className).toContain('text-xs');
     }
     expect(end.getAttribute('data-testid')).toBe('call-end');
-    expect(screen.getByTestId('end-call-divider')).toBeTruthy();
+    const divider = screen.getByTestId('end-call-divider');
+    // The divider and the end button share one wrapper, so a wrap on a narrow
+    // phone moves them together instead of leaving the divider alone.
+    expect(divider.parentElement).toBe(end.parentElement);
+    expect(divider.parentElement).not.toBe(screen.getByTestId('call-controls'));
+    for (const button of [mute, camera, share, end]) {
+      expect(button.className).toContain('shrink-0');
+      expect(button.className).toContain('whitespace-nowrap');
+    }
 
     fireEvent.click(mute);
     expect(useCallStore.getState().muted).toBe(true);

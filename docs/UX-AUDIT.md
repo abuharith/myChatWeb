@@ -10,9 +10,10 @@ today, not what the code intends. No app code was changed.
 - **Stack:** local embedded PostgreSQL (55432), API on :4000 with embedded S3,
   Vite on :3000, seed data plus `artifacts/ux-seed.mjs` (photos, stories, a
   missed call, a report, contacts, a blocked account). Screenshots were taken
-  by a Playwright script in Chromium (two browser contexts for calls).
+  by a Playwright script in Chromium (two browser contexts for calls). Shots 37–43
+  are a later check of the WP7/WP6 follow-up, with the same stack.
 - **Viewports:** 360×800 and 1280×800 for every state below.
-- **Screens and states (70 images in [`ux-audit/`](ux-audit)):**
+- **Screens and states (images in [`ux-audit/`](ux-audit)):**
 
 | # | State | 360×800 | 1280×800 |
 |---|-------|---------|----------|
@@ -53,6 +54,19 @@ today, not what the code intends. No app code was changed.
 | 34 | Admin | [m](ux-audit/34-admin-m.jpg) | [d](ux-audit/34-admin-d.jpg) |
 | 35 | Admin warn dialog | [m](ux-audit/35-admin-action-modal-m.jpg) | [d](ux-audit/35-admin-action-modal-d.jpg) |
 | 36 | Admin account lookup | — | [d](ux-audit/36-admin-lookup-d.jpg) |
+
+Shots 37–43 are a follow-up check of WP7 (C1) and WP6 (C2) at 360×800 in
+headless Chromium, taken on 2026-12-22:
+
+| # | State | 360×800 |
+|---|-------|---------|
+| 37 | Chat with composer and voice hint (C1) | [m](ux-audit/37-composer-360.jpg) |
+| 38 | Message actions bottom sheet (C1) | [m](ux-audit/38-message-menu-360.jpg) |
+| 39 | Pre-call explainer before a video call (C2) | [m](ux-audit/39-precall-360.jpg) |
+| 40 | Call controls while ringing, video call (C2) | [m](ux-audit/40-call-controls-360.jpg) |
+| 41 | Incoming call banner (C2) | [m](ux-audit/41-incoming-banner-360.jpg) |
+| 42 | Active call with timer, quality and weak-connection prompt (C2) | [m](ux-audit/42-weak-connection-360.jpg) |
+| 43 | Recipient call screen while connecting (C2) | [m](ux-audit/43-call-active-360.jpg) |
 
 - **Not checked here:**
   - Real phones and touch input. Chromium ran with a desktop pointer; the
