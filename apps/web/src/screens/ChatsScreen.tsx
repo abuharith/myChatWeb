@@ -47,7 +47,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
   const canCall = callPhase === 'idle';
 
   return (
-    <header className="flex items-center gap-3 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md md:px-5">
+    <header className="flex items-center gap-2 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md sm:gap-3 md:px-5">
       <button
         type="button"
         onClick={closeActive}
