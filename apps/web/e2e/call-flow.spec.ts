@@ -120,8 +120,8 @@ test.describe('calls in Chromium', () => {
 
     // Hanging up an answered call closes our own overlay; the peer's tab is the
     // one that sees an ended screen.
-    await callerTab.getByRole('button', { name: 'Hang up' }).click();
-    await expect(callerTab.getByRole('button', { name: 'Hang up' })).toBeHidden();
+    await callerTab.getByRole('button', { name: 'End call' }).click();
+    await expect(callerTab.getByRole('button', { name: 'End call' })).toBeHidden();
 
     // An answered call is not a missed call: neither side gets a badge.
     await expectCallsBadge(calleeTabOne, 'Calls');
@@ -241,7 +241,7 @@ test.describe('calls in Chromium', () => {
     await expectMediaFlowing(callerTab, 'VIDEO');
     await expectMediaFlowing(calleeTab, 'VIDEO');
 
-    await callerTab.getByRole('button', { name: 'Hang up' }).click();
+    await callerTab.getByRole('button', { name: 'End call' }).click();
     await callerContext.close();
     await calleeContext.close();
   });

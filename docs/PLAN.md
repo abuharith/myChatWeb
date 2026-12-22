@@ -1502,3 +1502,22 @@ the mic has a first-use "Hold to record, slide to cancel" hint stored in
 localStorage, and upload errors show as alerts. New `messageActions.dom.test.ts`
 and `composerWp7.dom.test.ts`; reply/reactions/edit/pin/forward tests open the
 menu first. Not viewed in a real browser.
+
+**Calls that explain themselves (WP6 / C2).** The `feat/wp6-calls` branch adds a
+pre-call check (`store/precall.ts`, `components/call/PreCallDialog.tsx`). On the
+first call in a browser, a dialog explains that the browser will ask for the
+microphone (and camera for video) and lists the devices; the flag is
+`voidlink.call-check-seen`. A blocked microphone or camera, a plain HTTP page and
+an old browser get a help dialog with "Try again" or "Close". Chat header call
+buttons (now 44 px) and Calls screen rows go through this check. Direct and group
+calls share worded 44 px controls (`CallControls.tsx`: Mute/Unmute, Video off/
+Video on, Share screen/Stop share) with End call / Leave call set apart behind a
+divider. The call line shows "Ringing…", "Connecting…" or the timer in 14 px
+text, announces phase changes in a polite status region, names the connection
+quality in words and shows "Weak connection. Your call may freeze or cut out."
+when it is poor. The incoming banner has 44 px Accept and Decline buttons;
+focus moves to Accept and returns on decline. The "Call ended" note stays for
+ten seconds and offers "Call again" (or "Rejoin" for a running group call)
+through the same check. New `precall.dom.test.ts`, `callControls.dom.test.ts`,
+`screens/callsEntry.dom.test.ts`; store and e2e selectors updated. Not viewed in
+a real browser or phone.

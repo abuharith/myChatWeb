@@ -333,6 +333,10 @@ describe('call ended note', () => {
     expect(useCallStore.getState().phase).toBe('idle');
     expect(useCallStore.getState().call).toBeNull();
     expect(useCallStore.getState().endedReason).toBe('HANGUP');
+    expect(useCallStore.getState().endedCall).toMatchObject({
+      conversationId: 'conv-1',
+      kind: 'VIDEO',
+    });
 
     handlers.get('call:incoming')!({
       callId: 'call-2',
@@ -356,7 +360,7 @@ describe('call ended note', () => {
     expect(emitted.map((entry) => entry.event)).not.toContain('call:busy');
   });
 
-  it('clears the ended note on its own after four seconds', () => {
+  it('keeps the ended note and Call again for ten seconds, then clears them', () => {
     vi.useFakeTimers();
     try {
       const { handlers } = setup();
@@ -366,8 +370,12 @@ describe('call ended note', () => {
       });
       handlers.get('call:ended')!({ callId: 'call-1', reason: 'DECLINED', durationSeconds: null });
       expect(useCallStore.getState().endedReason).toBe('DECLINED');
-      vi.advanceTimersByTime(4000);
+      expect(useCallStore.getState().endedCall).not.toBeNull();
+      vi.advanceTimersByTime(9000);
+      expect(useCallStore.getState().endedReason).toBe('DECLINED');
+      vi.advanceTimersByTime(1000);
       expect(useCallStore.getState().endedReason).toBeNull();
+      expect(useCallStore.getState().endedCall).toBeNull();
       expect(useCallStore.getState().phase).toBe('idle');
     } finally {
       vi.useRealTimers();

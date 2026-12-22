@@ -172,6 +172,20 @@ export async function expectCallsBadge(
   await expect(callsDock(page)).toHaveAttribute('aria-label', label, { timeout });
 }
 
+/**
+ * The first call in a browser shows a short explainer with a "Start call"
+ * button; later calls on the same browser start at once.
+ */
+export async function confirmFirstCall(page: Page): Promise<void> {
+  const confirm = page.getByRole('button', { name: 'Start call' });
+  try {
+    await confirm.waitFor({ state: 'visible', timeout: 2000 });
+    await confirm.click();
+  } catch {
+    // Not the first call on this browser: no explainer appeared.
+  }
+}
+
 /** Opens the direct conversation from the list and rings the peer. */
 export async function callFromChat(
   page: Page,
@@ -183,7 +197,8 @@ export async function callFromChat(
   await peer.first().click();
   const button = kind === 'video' ? 'Start a video call' : 'Start a voice call';
   await page.getByRole('button', { name: button }).click();
-  await expect(page.getByRole('button', { name: 'Hang up' })).toBeVisible();
+  await confirmFirstCall(page);
+  await expect(page.getByRole('button', { name: 'End call' })).toBeVisible();
 }
 
 export interface CallDiagnostics {

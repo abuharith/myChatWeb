@@ -11,6 +11,7 @@ import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
 import { useChatStore as useChat } from '../store/chat';
 import { useCallStore } from '../store/call';
+import { requestCall } from '../store/precall';
 import { NewConversationModal } from '../components/chat/NewConversationModal';
 import { SearchPanel } from '../components/chat/SearchPanel';
 
@@ -21,8 +22,6 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
   const presence = useChat((state) => state.presence);
   const closeActive = useChat((state) => state.closeActive);
   const online = useChat((state) => state.online);
-  const startCall = useCallStore((state) => state.start);
-  const joinExisting = useCallStore((state) => state.joinExisting);
   const callPhase = useCallStore((state) => state.phase);
   const callNotice = useCallStore((state) => state.notice);
   const groupCalls = useCallStore((state) => state.groupCalls);
@@ -140,11 +139,11 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
         {isGroup && inProgress ? (
           <button
             type="button"
-            onClick={() => void joinExisting(inProgress)}
+            onClick={() => requestCall({ type: 'join', call: inProgress, title })}
             data-testid="join-group-call"
             title="Join the call in progress"
             aria-label="Join the group call"
-            className="flex h-9 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
+            className="flex min-h-11 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -163,12 +162,18 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
             <button
               type="button"
               onClick={() =>
-                void startCall(conversation.id, 'AUDIO', isGroup ? 'GROUP' : 'DIRECT')
+                requestCall({
+                  type: 'start',
+                  conversationId: conversation.id,
+                  kind: 'AUDIO',
+                  scope: isGroup ? 'GROUP' : 'DIRECT',
+                  title,
+                })
               }
               disabled={!canCall}
               title={isGroup ? 'Start a group voice call' : 'Start a voice call'}
               aria-label={isGroup ? 'Start a group voice call' : 'Start a voice call'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
             >
               <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
                 <path
@@ -184,12 +189,18 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
             <button
               type="button"
               onClick={() =>
-                void startCall(conversation.id, 'VIDEO', isGroup ? 'GROUP' : 'DIRECT')
+                requestCall({
+                  type: 'start',
+                  conversationId: conversation.id,
+                  kind: 'VIDEO',
+                  scope: isGroup ? 'GROUP' : 'DIRECT',
+                  title,
+                })
               }
               disabled={!canCall}
               title={isGroup ? 'Start a group video call' : 'Start a video call'}
               aria-label={isGroup ? 'Start a group video call' : 'Start a video call'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-bone/55 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] disabled:pointer-events-none disabled:text-bone/60"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
                 <path

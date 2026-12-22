@@ -36,6 +36,13 @@ async function startGroupCall(page: Page, title: string): Promise<void> {
   await expect(channel).toBeVisible();
   await channel.first().click();
   await page.getByRole('button', { name: 'Start a group video call' }).click();
+  const confirm = page.getByRole('button', { name: 'Start call' });
+  try {
+    await confirm.waitFor({ state: 'visible', timeout: 2000 });
+    await confirm.click();
+  } catch {
+    // Not the first call on this browser: no explainer appeared.
+  }
 }
 
 /** Decoded video elements on the page, i.e. cameras actually arriving. */

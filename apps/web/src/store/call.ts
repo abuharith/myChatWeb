@@ -28,6 +28,14 @@ import { useNotificationStore } from './notifications';
 export type CallPhase =
   'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active';
 
+/** What the "Call ended" note needs to offer "Call again" for ten seconds. */
+export interface EndedCall {
+  conversationId: string;
+  kind: CallKind;
+  scope: CallScope;
+  title: string;
+}
+
 interface CallState {
   phase: CallPhase;
   call: CallDTO | null;
@@ -47,6 +55,8 @@ interface CallState {
   qualityStats: { rtt: number; loss: number } | null;
   error: string | null;
   endedReason: string | null;
+  /** The call that just ended, while the ended note is on screen. */
+  endedCall: EndedCall | null;
   /**
    * Set when another device took this account's seat in a group room, so the
    * tab that lost it says so instead of the call just vanishing.
@@ -95,16 +105,25 @@ function clearEndedNote(): void {
   endedNoteTimer = null;
 }
 
-/** Show the corner note for four seconds; a new call or a dismiss clears it early. */
-function showEndedNote(reason: string): void {
+/** Show the corner note for ten seconds; a new call or a dismiss clears it early. */
+function showEndedNote(reason: string, endedCall: EndedCall | null): void {
   clearEndedNote();
-  useCallStore.setState({ ...initialState, endedReason: reason });
+  useCallStore.setState({ ...initialState, endedReason: reason, endedCall });
   endedNoteTimer = setTimeout(() => {
     endedNoteTimer = null;
     if (useCallStore.getState().phase === 'idle') {
-      useCallStore.setState({ endedReason: null });
+      useCallStore.setState({ endedReason: null, endedCall: null });
     }
-  }, 4000);
+  }, 10_000);
+}
+
+function endedCallOf(call: CallDTO): EndedCall {
+  return {
+    conversationId: call.conversationId,
+    kind: call.kind,
+    scope: call.scope,
+    title: peerName(call) === 'Unknown' ? '' : peerName(call),
+  };
 }
 
 /** Replace developer wording with a sentence a person can act on. */
@@ -140,6 +159,7 @@ const initialState = {
   qualityStats: null as { rtt: number; loss: number } | null,
   error: null as string | null,
   endedReason: null as string | null,
+  endedCall: null as EndedCall | null,
   notice: null as { conversationId: string; text: string } | null,
 };
 
@@ -277,7 +297,7 @@ function createPeer(turn: TurnCredentialsDTO | null | undefined): RTCPeerConnect
     } else if (peer.connectionState === 'disconnected') {
       useCallStore.setState({ phase: 'connecting' });
     } else if (peer.connectionState === 'failed') {
-      useCallStore.setState({ error: 'The peer connection failed' });
+      useCallStore.setState({ error: 'The call connection failed. End the call and try again.' });
     }
   };
 
@@ -483,7 +503,7 @@ function onEnded(event: CallEndedEvent): void {
   stopLocalStream();
   // Back to idle at once so the next call is answered, not refused as busy.
   // The "Call ended" note lives beside the call phase and expires on its own.
-  showEndedNote(event.reason);
+  showEndedNote(event.reason, endedCallOf(call));
 }
 
 /**
@@ -604,7 +624,11 @@ function groupRoomClosed(takenOver: boolean): void {
 
 async function acquireMedia(kind: CallKind): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error('This browser cannot access camera or microphone');
+    throw new Error(
+      typeof window !== 'undefined' && window.isSecureContext === false
+        ? 'Calls need a secure connection. Open VoidLink with https:// in your browser, then try again.'
+        : 'This browser cannot make calls. Open VoidLink in a new version of Chrome, Safari, Firefox or Edge.',
+    );
   }
   return navigator.mediaDevices.getUserMedia({
     audio: true,
@@ -945,9 +969,10 @@ export const useCallStore = create<CallState>((set, get) => ({
       // gone, so the note for our own hangup is set here.
       note = 'SELF_HANGUP';
     }
+    const ended = call ? endedCallOf(call) : null;
     closePeer();
     stopLocalStream();
-    if (note) showEndedNote(note);
+    if (note) showEndedNote(note, ended);
     else set({ ...initialState });
   },
 

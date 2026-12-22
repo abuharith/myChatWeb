@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatElapsed } from '../../lib/format';
 import { useCallStore } from '../../store/call';
 import { useGroupCallStore, type GroupTile } from '../../store/groupCall';
 import { Avatar } from '../ui/Avatar';
+import { CallControl, CallControlsBar, CallIcon, EndCallButton } from './CallControls';
 
 /** Whole seconds since the room connected, re-rendering once a second. */
 function useElapsed(answeredAtMs: number | null): number {
@@ -67,54 +68,22 @@ function Tile({ tile }: { tile: GroupTile }) {
         <Avatar name={tile.name} size="lg" gem={tile.isLocal ? 'violet' : 'amber'} />
       )}
       {!tile.isLocal && tile.audio ? <TrackMedia tile={tile} audio /> : null}
-      <p className="absolute bottom-2 left-2 flex items-center gap-2 bg-black/55 px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/80">
+      <p className="absolute bottom-2 left-2 flex items-center gap-2 bg-black/55 px-2 py-1 text-xs text-bone/85">
         <span className="truncate">{tile.name}</span>
-        {!tile.micEnabled ? <span className="text-[color:var(--ember)]">muted</span> : null}
+        {!tile.micEnabled ? <span className="text-[color:var(--ember)]">Mic off</span> : null}
         {tile.screenSharing ? (
-          <span className="text-[color:var(--gem-violet)]">sharing</span>
+          <span className="text-[color:var(--gem-violet)]">Sharing screen</span>
         ) : null}
       </p>
     </div>
   );
 }
 
-function Control({
-  label,
-  pressed,
-  active,
-  testId,
-  onClick,
-  children,
-}: {
-  label: string;
-  pressed?: boolean;
-  active?: boolean;
-  testId?: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={pressed}
-      data-testid={testId}
-      className={
-        active
-          ? 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:rgba(155,92,255,0.55)] bg-[rgba(155,92,255,0.16)] text-[color:var(--gem-violet)]'
-          : 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-white/[0.04] text-bone/75 hover:text-bone'
-      }
-    >
-      {children}
-    </button>
-  );
-}
-
 /**
  * The group call surface. Every participant is a tile fed by LiveKit's own
  * tracks; the controls publish mute/camera/screen state to the room, and
- * hanging up leaves the call without ending it for the others.
+ * hanging up leaves the call without ending it for the others. It uses the same
+ * worded controls as a direct call.
  */
 export function GroupCallOverlay() {
   const call = useCallStore((state) => state.call);
@@ -135,6 +104,11 @@ export function GroupCallOverlay() {
   const isVideo = call?.kind === 'VIDEO';
   const elapsed = useElapsed(answeredAtMs);
   const columns = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
+  const stateWord = connected
+    ? `${tiles.length} connected`
+    : phase === 'outgoing'
+      ? 'Ringing…'
+      : 'Connecting…';
 
   return (
     <div
@@ -145,17 +119,17 @@ export function GroupCallOverlay() {
       <div className="flex items-center justify-between border-b border-[color:var(--hairline)] px-4 py-3">
         <div>
           <h2 className="font-display text-base tracking-[0.06em] text-bone">Group call</h2>
-          <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
+          <p className="mt-0.5 flex items-center gap-2 text-sm text-bone/75">
             {connected ? (
               <span data-testid="group-timer">{formatElapsed(elapsed)}</span>
             ) : (
-              <span>{phase === 'outgoing' ? 'Ringing…' : 'Connecting…'}</span>
+              <span data-testid="group-state">{stateWord}</span>
             )}
-            <span>{tiles.length} connected</span>
+            {connected ? <span>{stateWord}</span> : null}
           </p>
         </div>
         {error ? (
-          <p className="max-w-[60%] text-right text-xs text-[color:var(--ember)]">
+          <p role="alert" className="max-w-[60%] text-right text-sm text-[color:var(--ember)]">
             {error}
           </p>
         ) : null}
@@ -170,59 +144,37 @@ export function GroupCallOverlay() {
         ))}
       </div>
 
-      <div className="flex items-center justify-center gap-3 border-t border-[color:var(--hairline)] bg-[rgba(9,5,16,0.8)] px-4 py-4">
-        <Control
-          label={muted ? 'Unmute microphone' : 'Mute microphone'}
-          pressed={muted}
-          active={muted}
+      <CallControlsBar
+        end={<EndCallButton label="Leave call" testId="group-hangup" onClick={hangup} />}
+      >
+        <CallControl
+          icon={<CallIcon name={muted ? 'micOff' : 'mic'} />}
+          label={muted ? 'Unmute' : 'Mute'}
+          tone={muted ? 'ember' : 'normal'}
           testId="group-mute"
           onClick={toggleMute}
-        >
-          <span aria-hidden className="text-sm">
-            {muted ? 'Mic off' : 'Mic'}
-          </span>
-        </Control>
+        />
 
         {isVideo ? (
-          <Control
-            label={cameraOn ? 'Turn camera off' : 'Turn camera on'}
-            pressed={!cameraOn}
-            active={!cameraOn}
+          <CallControl
+            icon={<CallIcon name={cameraOn ? 'video' : 'videoOff'} />}
+            label={cameraOn ? 'Video off' : 'Video on'}
+            tone={cameraOn ? 'normal' : 'ember'}
             testId="group-camera"
             onClick={toggleCamera}
-          >
-            <span aria-hidden className="text-sm">
-              {cameraOn ? 'Cam' : 'Cam off'}
-            </span>
-          </Control>
+          />
         ) : null}
 
         {isVideo ? (
-          <Control
-            label={screenSharing ? 'Stop sharing screen' : 'Share screen'}
-            pressed={screenSharing}
-            active={screenSharing}
+          <CallControl
+            icon={<CallIcon name="screen" />}
+            label={screenSharing ? 'Stop share' : 'Share screen'}
+            tone={screenSharing ? 'violet' : 'normal'}
             testId="group-screen"
             onClick={toggleScreenShare}
-          >
-            <span aria-hidden className="text-sm">
-              {screenSharing ? 'Stop' : 'Share'}
-            </span>
-          </Control>
+          />
         ) : null}
-
-        <button
-          type="button"
-          onClick={hangup}
-          aria-label="Leave call"
-          data-testid="group-hangup"
-          className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] text-[color:var(--gem-crimson)] hover:brightness-110"
-        >
-          <span aria-hidden className="font-mono text-xs uppercase tracking-[0.1em]">
-            Leave
-          </span>
-        </button>
-      </div>
+      </CallControlsBar>
     </div>
   );
 }

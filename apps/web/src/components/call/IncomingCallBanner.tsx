@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import type { CallIncomingEvent } from '@voidlink/shared';
 import { useEffectiveReducedMotion } from '../../store/ui';
@@ -14,7 +15,8 @@ export interface IncomingCallBannerProps {
  * The ring outlives the current screen: this banner is anchored to the app
  * chrome, not to a tab, so an invitation is visible and answerable wherever the
  * user happens to be. The call store keeps it mounted until the call is
- * accepted, declined or expires.
+ * accepted, declined or expires. Focus moves to Accept when it opens and goes
+ * back to the previous control when it closes.
  */
 export function IncomingCallBanner({
   incoming,
@@ -23,6 +25,17 @@ export function IncomingCallBanner({
 }: IncomingCallBannerProps) {
   const reducedMotion = useEffectiveReducedMotion();
   const kind = incoming.kind === 'VIDEO' ? 'video' : 'voice';
+  const acceptRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    acceptRef.current?.focus();
+    return () => {
+      if (previous && previous !== document.body && document.contains(previous)) {
+        previous.focus?.();
+      }
+    };
+  }, []);
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[85] flex justify-center px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pb-4 sm:pt-[max(1rem,env(safe-area-inset-top))]">
@@ -69,17 +82,18 @@ export function IncomingCallBanner({
               squeezed to a handful of characters. */}
           <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
             <Button
+              ref={acceptRef}
               variant="primary"
-              size="sm"
-              className="min-h-10 flex-1 sm:min-h-0 sm:flex-none"
+              size="md"
+              className="min-h-11 flex-1 sm:flex-none"
               onClick={onAccept}
             >
               Accept
             </Button>
             <Button
               variant="danger"
-              size="sm"
-              className="min-h-10 flex-1 sm:min-h-0 sm:flex-none"
+              size="md"
+              className="min-h-11 flex-1 sm:flex-none"
               onClick={onDecline}
             >
               Decline

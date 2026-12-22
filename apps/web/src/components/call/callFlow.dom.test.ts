@@ -285,11 +285,13 @@ describe('incoming call banner and Calls badge', () => {
 
     // The call phase is idle right away; only the note stays on screen.
     expect(useCallStore.getState().phase).toBe('idle');
-    expect(screen.queryByRole('button', { name: 'Hang up' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End call' })).toBeNull();
     expect(screen.getByText('Call ended')).toBeTruthy();
     // The reason is a sentence, not the raw server enum "HANGUP".
     expect(screen.getByText('The other person ended the call')).toBeTruthy();
     expect(screen.queryByText('hangup')).toBeNull();
+    // The note offers a redial for the same ten seconds it is visible.
+    expect(screen.getByRole('button', { name: 'Call again' })).toBeTruthy();
 
     send(handlers, 'call:incoming', incoming('call-9'));
     expect(screen.getByRole('alertdialog').textContent).toContain('Incoming voice call');
@@ -302,7 +304,7 @@ describe('incoming call banner and Calls badge', () => {
     useCallStore.setState({ phase: 'active', call: activeCall });
     renderFlow();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
 
     expect(useCallStore.getState().phase).toBe('idle');
     expect(screen.getByText('Call ended')).toBeTruthy();
@@ -320,6 +322,27 @@ describe('incoming call banner and Calls badge', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(emitted.map((entry) => entry.event)).toContain('call:accept');
     expect(useCallStore.getState().phase).toBe('connecting');
-    expect(screen.getByRole('button', { name: 'Hang up' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End call' })).toBeTruthy();
+  });
+
+  it('moves focus to Accept when a call rings and gives it back after a decline', () => {
+    const { handlers } = setupSocket();
+    renderFlow();
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+
+    send(handlers, 'call:incoming', incoming('call-1'));
+    const accept = screen.getByRole('button', { name: 'Accept' });
+    const decline = screen.getByRole('button', { name: 'Decline' });
+    expect(document.activeElement).toBe(accept);
+    // 44 px targets for both answer buttons.
+    expect(accept.className).toContain('min-h-11');
+    expect(decline.className).toContain('min-h-11');
+
+    fireEvent.click(decline);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(other);
+    other.remove();
   });
 });

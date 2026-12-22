@@ -68,6 +68,27 @@ this section with the dated automatic and checklist results.
   the message was deleted for everyone in the meantime or the connection is
   down.
 
+## Calls (WP6 / C2)
+
+- Covered by jsdom tests only; not viewed in a real browser or phone. The worded
+  controls, the pre-call dialog and the focus move on the incoming call banner
+  need a browser and a touch check.
+- The pre-call check reads the browser permission state. Where
+  `navigator.permissions` cannot be asked about the microphone or camera, it
+  cannot warn before the browser prompt. A refused permission still shows the
+  call error card.
+- The first-call explainer appears once per browser (`voidlink.call-check-seen`),
+  not once per account.
+- The pre-call check covers starting a call, joining a group call and "Call
+  again". Answering an incoming call still goes straight to the browser prompt.
+- "Call again" for a direct call starts a new call; it does not resume the old
+  one. "Rejoin" for a group call needs the call to still be listed by presence
+  and is hidden when no group call is listed.
+- The weak-connection prompt uses the other side's 5-second quality sample.
+  Group calls (LiveKit) have no weak-connection prompt yet.
+- Focus moves to Accept when an incoming call banner opens. The banner does not
+  trap focus, and Escape does not decline.
+
 ## Home-screen install
 
 - The manifest and PNG icons exist (192 and 512 px, plus a safe-zone maskable
