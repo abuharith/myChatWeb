@@ -79,7 +79,7 @@ test.describe('call resilience', () => {
     await expectActiveCall(caller);
     await expectActiveCall(callee);
 
-    await caller.getByRole('button', { name: 'Hang up' }).click();
+    await caller.getByRole('button', { name: 'End call' }).click();
     await callerContext.close();
     await calleeContext.close();
   });
@@ -98,9 +98,9 @@ test.describe('call resilience', () => {
       .toBeGreaterThan(0);
 
     const share = caller.getByTestId('screen-share-toggle');
-    await expect(share).toHaveAttribute('aria-label', 'Share screen');
+    await expect(share).toHaveAccessibleName('Share screen');
     await share.click();
-    await expect(share).toHaveAttribute('aria-label', 'Stop sharing screen');
+    await expect(share).toHaveAccessibleName('Stop share');
 
     // The remote peer keeps decoding video while the display capture replaces the
     // camera frame, so the picture does not fall back to the avatar.
@@ -111,9 +111,9 @@ test.describe('call resilience', () => {
       .toBeGreaterThan(0);
 
     await share.click();
-    await expect(share).toHaveAttribute('aria-label', 'Share screen');
+    await expect(share).toHaveAccessibleName('Share screen');
 
-    await caller.getByRole('button', { name: 'Hang up' }).click();
+    await caller.getByRole('button', { name: 'End call' }).click();
     await callerContext.close();
     await calleeContext.close();
   });

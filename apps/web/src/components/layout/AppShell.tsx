@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CallOverlay } from '../call/CallOverlay';
+import { PreCallDialog } from '../call/PreCallDialog';
 import { CallsScreen } from '../../screens/CallsScreen';
 import { AdminScreen } from '../../screens/AdminScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
@@ -171,6 +172,8 @@ export function AppShell() {
         )}
         <CallOverlay />
       </main>
+
+      <PreCallDialog />
 
       <ToastViewport />
       <RecoveryCodeDialog

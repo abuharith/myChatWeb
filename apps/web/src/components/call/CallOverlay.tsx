@@ -4,9 +4,11 @@ import { formatElapsed } from '../../lib/format';
 import { claimRingtone } from '../../lib/ringLeader';
 import { startRingtone, stopRingtone } from '../../lib/ringtone';
 import { peerName, useCallStore } from '../../store/call';
+import { requestCall } from '../../store/precall';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
+import { CallControl, CallControlsBar, CallIcon, EndCallButton } from './CallControls';
 import { IncomingCallBanner } from './IncomingCallBanner';
 import { GroupCallOverlay } from './GroupCallOverlay';
 
@@ -87,20 +89,19 @@ function Icon({ path, size = 18 }: { path: string; size?: number }) {
   );
 }
 
-const PHONE =
-  'M5.5 4.5h3l1.4 3.6-2 1.5a12.5 12.5 0 0 0 6.5 6.5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 6.7a2 2 0 0 1 2-2.2Z';
-const VIDEO = 'M3.5 7.5h9v9h-9zM12.5 10.5l5-3v9l-5-3';
-const MIC =
-  'M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5ZM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20';
-const MIC_OFF =
-  'M4 4l16 16M9.5 6.5V6a2.5 2.5 0 0 1 5 0v5a2.5 2.5 0 0 1-.7 1.8M6.5 11a5.5 5.5 0 0 0 8.4 4.7M12 16.5V20';
-const CAM_OFF = 'M4 4l16 16M3.5 7.5h9v2M14.5 10.5l3-2v7l-3-1.5M12.5 16.5h-9v-9';
-const SCREEN = 'M3.5 5.5h17v11h-17zM8.5 20h7M12 16.5V20';
 const PIP = 'M3.5 5.5h17v13h-17zM12.5 12.5h6v4h-6z';
 
-function statusLabel(phase: string): string {
+/** The visible word for the call phase; the answered call shows the timer. */
+function statusText(phase: string): string {
   if (phase === 'outgoing') return 'Ringing…';
   if (phase === 'connecting') return 'Connecting…';
+  return '';
+}
+
+/** What a screen reader hears when the phase changes (never the ticking clock). */
+function liveStatusText(phase: string, name: string): string {
+  if (phase === 'outgoing') return `Calling ${name}`;
+  if (phase === 'connecting') return 'Connecting';
   return '';
 }
 
@@ -139,18 +140,65 @@ function QualityBadge({
   const detail = stats
     ? ` · ${Math.round(stats.rtt)} ms · ${(stats.loss * 100).toFixed(1)}% loss`
     : '';
+  const spoken = stats
+    ? `${tone.label}, ${Math.round(stats.rtt)} milliseconds round trip, ${(stats.loss * 100).toFixed(1)} percent packet loss`
+    : tone.label;
   return (
     <span
       className="inline-flex items-center gap-1.5"
       title={`Connection quality: ${tone.label}${detail}`}
+      aria-label={`Connection quality: ${spoken}`}
     >
       <span
         aria-hidden
         className="h-1.5 w-1.5 rounded-full"
         style={{ backgroundColor: tone.color }}
       />
-      <span>{tone.label}</span>
+      <span aria-hidden>Connection: {tone.label}</span>
     </span>
+  );
+}
+
+function CallStatusLine({
+  phase,
+  name,
+  quality,
+  qualityStats,
+  elapsed,
+  align = 'center',
+}: {
+  phase: string;
+  name: string;
+  quality: ConnectionQuality;
+  qualityStats: { rtt: number; loss: number } | null;
+  elapsed: number;
+  align?: 'center' | 'start';
+}) {
+  const center = align === 'center';
+  const visible = phase === 'active' ? formatElapsed(elapsed) : statusText(phase);
+  return (
+    <div
+      className={
+        center ? 'flex flex-col items-center gap-1.5' : 'flex flex-col items-start gap-1.5'
+      }
+    >
+      <p className="flex flex-wrap items-center justify-center gap-2 text-sm text-bone/75">
+        {visible ? <span data-testid="call-timer">{visible}</span> : null}
+        {phase === 'active' ? <QualityBadge quality={quality} stats={qualityStats} /> : null}
+      </p>
+      <span role="status" aria-live="polite" className="sr-only" data-testid="call-status-live">
+        {phase === 'active' ? 'Connected' : liveStatusText(phase, name)}
+      </span>
+      {phase === 'active' && quality === 'POOR' ? (
+        <p
+          role="status"
+          data-testid="weak-connection"
+          className="max-w-[16rem] border border-[color:rgba(255,90,31,0.4)] bg-black/60 px-3 py-1.5 text-center text-sm text-[color:var(--ember)]"
+        >
+          Weak connection. Your call may freeze or cut out.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -166,6 +214,8 @@ export function CallOverlay() {
   const cameraOn = useCallStore((state) => state.cameraOn);
   const error = useCallStore((state) => state.error);
   const endedReason = useCallStore((state) => state.endedReason);
+  const endedCall = useCallStore((state) => state.endedCall);
+  const groupCalls = useCallStore((state) => state.groupCalls);
   const answeredAtMs = useCallStore((state) => state.answeredAtMs);
   const quality = useCallStore((state) => state.quality);
   const qualityStats = useCallStore((state) => state.qualityStats);
@@ -262,7 +312,7 @@ export function CallOverlay() {
             <button
               type="button"
               onClick={dismiss}
-              className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/65 hover:text-bone"
+              className="mt-1 min-h-11 px-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/70 hover:text-bone"
             >
               Dismiss
             </button>
@@ -272,23 +322,51 @@ export function CallOverlay() {
     }
     if (!endedReason) return null;
     // A corner note, not a screen: the call phase is already idle, so a new
-    // call can ring and start while this is still visible.
+    // call can ring and start while this is still visible. "Call again" stays
+    // for the same ten seconds as the note.
+    const groupRejoin =
+      endedCall?.scope === 'GROUP' ? (groupCalls[endedCall.conversationId] ?? null) : null;
+    const callAgain =
+      endedCall && endedCall.scope === 'GROUP'
+        ? groupRejoin
+          ? () =>
+              requestCall({
+                type: 'join',
+                call: groupRejoin,
+                title: endedCall.title,
+              })
+          : null
+        : endedCall
+          ? () =>
+              requestCall({
+                type: 'start',
+                conversationId: endedCall.conversationId,
+                kind: endedCall.kind,
+                scope: endedCall.scope,
+                title: endedCall.title,
+              })
+          : null;
     return (
       <div className="pointer-events-none fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-3 z-[75] w-[min(22rem,calc(100vw-1.5rem))] md:bottom-5 md:right-5">
         <div
           role="status"
-          className="glass-heavy chamfer pointer-events-auto flex items-center gap-3 border border-[color:var(--hairline)] p-3.5"
+          className="glass-heavy chamfer pointer-events-auto flex flex-wrap items-center gap-3 border border-[color:var(--hairline)] p-3.5"
         >
           <GemIcon gem="crimson" size={22} className="shrink-0 opacity-80" />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-bone">Call ended</p>
-            <p className="mt-0.5 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
-              {endedReasonLabel(endedReason)}
-            </p>
+            <p className="mt-0.5 text-sm text-bone/70">{endedReasonLabel(endedReason)}</p>
           </div>
-          <Button variant="metal" size="sm" onClick={dismiss}>
-            Close
-          </Button>
+          <div className="flex items-center gap-2">
+            {callAgain ? (
+              <Button variant="metal" size="md" className="min-h-11" onClick={callAgain}>
+                {endedCall?.scope === 'GROUP' ? 'Rejoin' : 'Call again'}
+              </Button>
+            ) : null}
+            <Button variant="metal" size="md" className="min-h-11" onClick={dismiss}>
+              Close
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -305,7 +383,6 @@ export function CallOverlay() {
   const name = call ? peerName(call) : 'Call';
   const hasRemoteVideo = Boolean(remoteStream?.getVideoTracks().length);
   const isVideo = call?.kind === 'VIDEO';
-  const status = phase === 'active' ? formatElapsed(elapsed) : statusLabel(phase);
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-[rgba(5,3,10,0.94)]">
@@ -339,23 +416,26 @@ export function CallOverlay() {
             </div>
             <div className="text-center">
               <h2 className="font-display text-2xl tracking-[0.08em] text-bone">{name}</h2>
-              <p className="mt-1 flex flex-wrap items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
-                {status ? <span data-testid="call-timer">{status}</span> : null}
-                {phase === 'active' ? (
-                  <QualityBadge quality={quality} stats={qualityStats} />
-                ) : null}
-              </p>
+              <CallStatusLine
+                phase={phase}
+                name={name}
+                quality={quality}
+                qualityStats={qualityStats}
+                elapsed={elapsed}
+              />
             </div>
           </div>
         ) : (
-          <div className="absolute left-4 top-4 border border-[color:var(--hairline)] bg-black/40 px-3 py-1.5">
+          <div className="absolute left-4 top-4 max-w-[calc(100%-5.5rem)] border border-[color:var(--hairline)] bg-black/40 px-3 py-1.5">
             <p className="font-display text-sm tracking-[0.06em] text-bone">{name}</p>
-            <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
-              {status ? <span data-testid="call-timer">{status}</span> : null}
-              {phase === 'active' ? (
-                <QualityBadge quality={quality} stats={qualityStats} />
-              ) : null}
-            </p>
+            <CallStatusLine
+              phase={phase}
+              name={name}
+              quality={quality}
+              qualityStats={qualityStats}
+              elapsed={elapsed}
+              align="start"
+            />
           </div>
         )}
 
@@ -366,14 +446,14 @@ export function CallOverlay() {
             aria-label={pipActive ? 'Exit picture in picture' : 'Picture in picture'}
             aria-pressed={pipActive}
             data-testid="pip-toggle"
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-black/50 text-bone/75 hover:text-bone"
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-black/50 text-bone/75 hover:text-bone"
           >
             <Icon path={PIP} size={18} />
           </button>
         ) : null}
 
         {(isVideo || screenSharing) && (localStream || screenStream) ? (
-          <div className="absolute bottom-24 right-4 w-32 overflow-hidden border border-[color:var(--hairline-strong)] bg-black/60 shadow-[var(--shadow-plate)] sm:w-44">
+          <div className="absolute bottom-4 right-4 w-32 overflow-hidden border border-[color:var(--hairline-strong)] bg-black/60 shadow-[var(--shadow-plate)] sm:w-44">
             <Video
               stream={screenStream ?? localStream}
               muted
@@ -385,69 +465,44 @@ export function CallOverlay() {
         ) : null}
 
         {error ? (
-          <p className="absolute inset-x-0 bottom-20 mx-auto w-fit max-w-[90%] bg-black/60 px-3 py-1.5 text-center text-xs text-[color:var(--ember)]">
+          <p
+            role="alert"
+            className="absolute bottom-4 left-4 max-w-[calc(100%-10rem)] bg-black/70 px-3 py-1.5 text-sm text-[color:var(--ember)]"
+          >
             {error}
           </p>
         ) : null}
       </div>
 
-      <div className="flex items-center justify-center gap-3 border-t border-[color:var(--hairline)] bg-[rgba(9,5,16,0.8)] px-4 py-4">
-        <button
-          type="button"
+      <CallControlsBar end={<EndCallButton label="End call" testId="call-end" onClick={hangup} />}>
+        <CallControl
+          icon={<CallIcon name={muted ? 'micOff' : 'mic'} />}
+          label={muted ? 'Unmute' : 'Mute'}
+          tone={muted ? 'ember' : 'normal'}
+          testId="call-mute"
           onClick={toggleMute}
-          aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-          aria-pressed={muted}
-          className={
-            muted
-              ? 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:rgba(255,90,31,0.5)] bg-[rgba(255,90,31,0.12)] text-[color:var(--ember)]'
-              : 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-white/[0.04] text-bone/75 hover:text-bone'
-          }
-        >
-          <Icon path={muted ? MIC_OFF : MIC} size={19} />
-        </button>
+        />
 
         {isVideo ? (
-          <button
-            type="button"
-            onClick={toggleScreenShare}
-            aria-label={screenSharing ? 'Stop sharing screen' : 'Share screen'}
-            aria-pressed={screenSharing}
-            data-testid="screen-share-toggle"
-            className={
-              screenSharing
-                ? 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:rgba(155,92,255,0.55)] bg-[rgba(155,92,255,0.16)] text-[color:var(--gem-violet)]'
-                : 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-white/[0.04] text-bone/75 hover:text-bone'
-            }
-          >
-            <Icon path={SCREEN} size={19} />
-          </button>
-        ) : null}
-
-        {isVideo ? (
-          <button
-            type="button"
+          <CallControl
+            icon={<CallIcon name={cameraOn ? 'video' : 'videoOff'} />}
+            label={cameraOn ? 'Video off' : 'Video on'}
+            tone={cameraOn ? 'normal' : 'ember'}
+            testId="call-camera"
             onClick={toggleCamera}
-            aria-label={cameraOn ? 'Turn camera off' : 'Turn camera on'}
-            aria-pressed={!cameraOn}
-            className={
-              cameraOn
-                ? 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--hairline)] bg-white/[0.04] text-bone/75 hover:text-bone'
-                : 'flex h-11 w-11 items-center justify-center rounded-full border border-[color:rgba(255,90,31,0.5)] bg-[rgba(255,90,31,0.12)] text-[color:var(--ember)]'
-            }
-          >
-            <Icon path={cameraOn ? VIDEO : CAM_OFF} size={19} />
-          </button>
+          />
         ) : null}
 
-        <button
-          type="button"
-          onClick={hangup}
-          aria-label="Hang up"
-          className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] text-[color:var(--gem-crimson)] hover:brightness-110"
-        >
-          <Icon path={PHONE} size={21} />
-        </button>
-      </div>
+        {isVideo ? (
+          <CallControl
+            icon={<CallIcon name="screen" />}
+            label={screenSharing ? 'Stop share' : 'Share screen'}
+            tone={screenSharing ? 'violet' : 'normal'}
+            testId="screen-share-toggle"
+            onClick={toggleScreenShare}
+          />
+        ) : null}
+      </CallControlsBar>
     </div>
   );
 }

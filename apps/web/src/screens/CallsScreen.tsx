@@ -10,6 +10,7 @@ import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAuthStore } from '../store/auth';
 import { useCallStore } from '../store/call';
 import { useNotificationStore } from '../store/notifications';
+import { requestCall } from '../store/precall';
 
 const PAGE_SIZE = 30;
 
@@ -59,7 +60,6 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
   const me = useAuthStore((state) => state.user);
   const phase = useCallStore((state) => state.phase);
   const endedReason = useCallStore((state) => state.endedReason);
-  const startCall = useCallStore((state) => state.start);
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const markCallsRead = useNotificationStore((state) => state.markAllRead);
   const [calls, setCalls] = useState<CallDTO[]>([]);
@@ -189,7 +189,13 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
                     type="button"
                     onClick={() => {
                       if (!callable) return;
-                      void startCall(call.conversationId, call.kind, call.scope);
+                      requestCall({
+                        type: 'start',
+                        conversationId: call.conversationId,
+                        kind: call.kind,
+                        scope: call.scope,
+                        title: name,
+                      });
                     }}
                     aria-disabled={!callable}
                     title={unavailableReason ?? undefined}
