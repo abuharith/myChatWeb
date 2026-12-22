@@ -244,6 +244,7 @@ export function buildRouter(): Router {
   router.post('/messages/:id/pin', authGuard, asyncHandler(messagesController.pinMessage));
   router.patch('/messages/:id', authGuard, asyncHandler(messagesController.editMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
+  router.post('/messages/:id/restore', authGuard, asyncHandler(messagesController.restoreMessage));
   router.post('/messages/:id/reactions', authGuard, asyncHandler(messagesController.addReaction));
   router.delete(
     '/messages/:id/reactions/:emoji',

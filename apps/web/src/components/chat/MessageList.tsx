@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   REACTION_EMOJIS,
   type AttachmentDTO,
@@ -8,6 +15,7 @@ import {
 } from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { copyToClipboard } from '../../lib/clipboard';
 import { formatDay, formatTime } from '../../lib/format';
 import { replyAuthorName, replyBodyPreview } from '../../lib/reply';
 import { useAuthStore } from '../../store/auth';
@@ -21,6 +29,7 @@ import { ForwardDialog } from './ForwardDialog';
 import { PinnedTray } from './PinnedTray';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
+import { MessageActionsMenu, type MessageActionItem, type MessageMenuAnchor } from './MessageActionsMenu';
 import { MessageText } from './MessageText';
 
 function callLabel(call: NonNullable<MessageDTO['call']>): string {
@@ -82,6 +91,43 @@ function newestSeq(messages: MessageDTO[]): string | null {
   return null;
 }
 
+/** One short line for the actions button name and message announcements. */
+function messageSummary(message: MessageDTO): string {
+  if (message.deletedForEveryone) return 'Deleted message';
+  const body = (message.body ?? '').replace(/\s+/g, ' ').trim();
+  if (body) return body.length > 48 ? `${body.slice(0, 45)}…` : body;
+  if (message.type === 'CALL') return message.call ? callLabel(message.call) : 'Call';
+  const kind = message.attachments[0]?.kind;
+  if (kind === 'IMAGE') return 'Photo';
+  if (kind === 'VIDEO') return 'Video';
+  if (kind === 'VOICE' || kind === 'AUDIO') return 'Voice note';
+  if (kind === 'FILE') return 'File';
+  return 'Message';
+}
+
+/** Polite announcement for a new incoming message in the open thread. */
+function incomingAnnouncement(message: MessageDTO): string {
+  const name = message.sender?.displayName ?? 'Someone';
+  if (message.type === 'CALL') {
+    return `New call from ${name}: ${message.call ? callLabel(message.call) : 'call'}.`;
+  }
+  const kind = message.attachments[0]?.kind;
+  const label =
+    kind === 'IMAGE'
+      ? 'photo'
+      : kind === 'VIDEO'
+        ? 'video'
+        : kind === 'VOICE' || kind === 'AUDIO'
+          ? 'voice note'
+          : kind === 'FILE'
+            ? 'file'
+            : null;
+  const body = (message.body ?? '').replace(/\s+/g, ' ').trim();
+  if (!body) return label ? `New ${label} from ${name}.` : `New message from ${name}.`;
+  const short = body.length > 80 ? `${body.slice(0, 77)}…` : body;
+  return `New message from ${name}: ${short}`;
+}
+
 function deliveryOf(message: MessageDTO): DeliveryState {
   if (message.id.startsWith('temp-')) return 'sending';
   if (message.status === 'READ') return 'read';
@@ -108,16 +154,12 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
   const removeMessage = useChatStore((state) => state.deleteMessage);
+  const restoreMessage = useChatStore((state) => state.restoreMessage);
   const reactionErrors = useChatStore((state) => state.reactionErrors);
   const editErrors = useChatStore((state) => state.editErrors);
   const pinErrors = useChatStore((state) => state.pinErrors);
   const pinMessage = useChatStore((state) => state.pinMessage);
   const toggleReaction = useChatStore((state) => state.toggleReaction);
-  const editTargetId = useChatStore((state) =>
-    state.editTarget?.conversationId === conversation.id
-      ? state.editTarget.messageId
-      : null,
-  );
   const setEditTarget = useChatStore((state) => state.setEditTarget);
   /** The message whose emoji palette is open; null when none is. */
   const [pickerFor, setPickerFor] = useState<string | null>(null);
@@ -126,14 +168,19 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   /** The own message asking to be deleted for everyone; null when no dialog is open. */
   const [deleteForEveryone, setDeleteForEveryone] = useState<MessageDTO | null>(null);
   const [deletingForEveryone, setDeletingForEveryone] = useState(false);
+  /** The message whose actions menu is open, with where it opened. */
+  const [menu, setMenu] = useState<{ messageId: string; anchor: MessageMenuAnchor } | null>(
+    null,
+  );
+  const longPressRef = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    x: number;
+    y: number;
+  } | null>(null);
+  const longPressAtRef = useRef(0);
   const focus = useChatStore((state) => state.focus);
   const clearFocus = useChatStore((state) => state.clearFocus);
   const focusMessage = useChatStore((state) => state.focusMessage);
-  const replyTargetId = useChatStore((state) =>
-    state.replyTarget?.conversationId === conversation.id
-      ? state.replyTarget.messageId
-      : null,
-  );
   const setReplyTarget = useChatStore((state) => state.setReplyTarget);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -195,6 +242,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
    * cannot say how much arrived.
    */
   const countedSeq = useRef<string | null>(null);
+  /** Newest sequence already seen, per conversation, for new-message announcements. */
+  const announcedSeq = useRef<{ conversationId: string; seq: string } | null>(null);
   const forceBottom = useRef(false);
   const olderButton = useRef<HTMLButtonElement>(null);
   const olderFocus = useRef(false);
@@ -370,6 +419,25 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (arrived > 0) setUnseen((previous) => previous + arrived);
   }, [messages, me?.id]);
 
+  // A new incoming message in the open thread is announced politely; the page
+  // load itself and this account's own sends are not news.
+  useEffect(() => {
+    const newest = newestSeq(messages);
+    if (newest === null) return;
+    const previous = announcedSeq.current;
+    announcedSeq.current = { conversationId: conversation.id, seq: newest };
+    if (!previous || previous.conversationId !== conversation.id) return;
+    if (!isNewerSeq(newest, previous.seq)) return;
+    const fresh = messages.filter(
+      (row) =>
+        !row.id.startsWith('temp-') &&
+        row.sender?.id !== me?.id &&
+        isNewerSeq(row.seq, previous.seq),
+    );
+    const last = fresh[fresh.length - 1];
+    if (last) setAnnouncement(incomingAnnouncement(last));
+  }, [messages, conversation.id, me?.id]);
+
   // What the status line says after a page lands; the scroller itself no longer
   // carries aria-live, so a page does not re-announce every loaded row.
   useEffect(() => {
@@ -497,6 +565,205 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (element) element.scrollTop = element.scrollHeight;
   };
 
+  const cancelLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  useEffect(() => {
+    setMenu(null);
+  }, [conversation.id]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const row = messages.find((item) => item.id === menu.messageId);
+    if (!row || row.deletedForEveryone) setMenu(null);
+  }, [messages, menu]);
+
+  const closeMenu = (restoreFocus: boolean) => {
+    const trigger = menu?.anchor.trigger ?? null;
+    setMenu(null);
+    if (restoreFocus && trigger && document.contains(trigger)) {
+      window.setTimeout(() => trigger.focus(), 0);
+    }
+  };
+
+  const startLongPress = (event: ReactPointerEvent<HTMLDivElement>, message: MessageDTO) => {
+    if (event.pointerType === 'mouse') return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, textarea, select, audio, video')) return;
+    if (message.id.startsWith('temp-') || message.deletedForEveryone) return;
+    cancelLongPress();
+    const x = event.clientX;
+    const y = event.clientY;
+    const timer = setTimeout(() => {
+      longPressRef.current = null;
+      longPressAtRef.current = Date.now();
+      setPickerFor(null);
+      setMenu({ messageId: message.id, anchor: { x, y, align: 'left', trigger: null } });
+    }, 500);
+    longPressRef.current = { timer, x, y };
+  };
+
+  const moveLongPress = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const press = longPressRef.current;
+    if (!press) return;
+    if (Math.abs(event.clientX - press.x) > 10 || Math.abs(event.clientY - press.y) > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const openMenuFromButton = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    message: MessageDTO,
+  ) => {
+    event.stopPropagation();
+    const trigger = event.currentTarget;
+    const rect = trigger.getBoundingClientRect();
+    const mine = message.sender?.id === me?.id;
+    setPickerFor(null);
+    if (menu?.messageId === message.id) {
+      setMenu(null);
+      return;
+    }
+    setMenu({
+      messageId: message.id,
+      anchor: {
+        x: mine ? rect.right : rect.left,
+        y: rect.bottom + 4,
+        align: mine ? 'right' : 'left',
+        trigger,
+      },
+    });
+  };
+
+  const openMenuFromContext = (
+    event: ReactMouseEvent<HTMLDivElement>,
+    message: MessageDTO,
+  ) => {
+    event.preventDefault();
+    // A touch long-press already opened the menu; the browser's follow-up
+    // contextmenu event must not close or move it.
+    if (Date.now() - longPressAtRef.current < 1500) return;
+    if (menu?.messageId === message.id) return;
+    if (message.id.startsWith('temp-') || message.deletedForEveryone) return;
+    const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
+      '[data-message-actions]',
+    );
+    setPickerFor(null);
+    setMenu({
+      messageId: message.id,
+      anchor: {
+        x: event.clientX || 8,
+        y: event.clientY || 8,
+        align: 'left',
+        trigger,
+      },
+    });
+  };
+
+  const menuMessage = menu
+    ? messages.find((row) => row.id === menu.messageId && !row.deletedForEveryone)
+    : undefined;
+  const menuItems: MessageActionItem[] = [];
+  if (menuMessage) {
+    const target = menuMessage;
+    const mine = target.sender?.id === me?.id;
+    const pinnable =
+      target.type !== 'SYSTEM' &&
+      target.type !== 'CALL' &&
+      target.type !== 'STORY_REPLY' &&
+      !target.encrypted &&
+      !target.viewOnce;
+    const copyable = Boolean((target.body ?? '').trim());
+
+    menuItems.push({
+      key: 'reply',
+      label: 'Reply',
+      onSelect: () => setReplyTarget(conversation.id, target.id),
+    });
+    menuItems.push({
+      key: 'react',
+      label: 'React',
+      onSelect: () => setPickerFor(target.id),
+    });
+    if (copyable) {
+      menuItems.push({
+        key: 'copy',
+        label: 'Copy',
+        onSelect: () => {
+          void copyToClipboard(target.body ?? '').then((copied) => {
+            if (copied) notify('Message copied.');
+            else notify('Could not copy the message.', { tone: 'error' });
+          });
+        },
+      });
+    }
+    if (pinnable) {
+      menuItems.push({
+        key: 'forward',
+        label: 'Forward',
+        onSelect: () => setForwardFor(target),
+      });
+      menuItems.push({
+        key: 'pin',
+        label: target.pinned ? 'Unpin' : 'Pin',
+        onSelect: () => {
+          const next = !target.pinned;
+          void pinMessage(target.id, next).then((ok) => {
+            if (!ok) return;
+            notify(next ? 'Message pinned.' : 'Message unpinned.', {
+              action: {
+                label: 'Undo',
+                onClick: () => void pinMessage(target.id, !next),
+              },
+            });
+          });
+        },
+      });
+    }
+    if (mine && target.type === 'TEXT' && !target.encrypted) {
+      menuItems.push({
+        key: 'edit',
+        label: 'Edit',
+        onSelect: () => setEditTarget(conversation.id, target.id),
+      });
+    }
+    menuItems.push({
+      key: 'delete-me',
+      label: 'Delete for me',
+      danger: true,
+      onSelect: () => {
+        void removeMessage(target.id, 'me').then((ok) => {
+          if (!ok) return;
+          notify('Message deleted for you.', {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                void restoreMessage(target.id).then((restored) => {
+                  if (restored) notify('Message restored.');
+                  else notify('Could not restore the message.', { tone: 'error' });
+                });
+              },
+            },
+          });
+        });
+      },
+    });
+    if (mine) {
+      menuItems.push({
+        key: 'delete-everyone',
+        label: 'Delete for everyone',
+        danger: true,
+        onSelect: () => setDeleteForEveryone(target),
+      });
+    }
+  }
+
   const showJump = !atBottom && (unseen > 0 || hasMoreNewer);
   const jumpLabel =
     unseen > 0 ? `${unseen} new message${unseen === 1 ? '' : 's'}` : 'Jump to latest';
@@ -569,18 +836,18 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
             const mine = message.sender?.id === me?.id;
             const error = sendErrors[message.clientId];
             const reactionError = reactionErrors[message.id];
-            const pinnable =
-              message.type !== 'SYSTEM' &&
-              message.type !== 'CALL' &&
-              message.type !== 'STORY_REPLY' &&
-              !message.encrypted &&
-              !message.viewOnce;
 
             return (
               <div
                 key={message.id}
                 data-message-id={message.id}
                 data-focused={flashId === message.id ? 'true' : undefined}
+                onPointerDown={(event) => startLongPress(event, message)}
+                onPointerMove={moveLongPress}
+                onPointerUp={cancelLongPress}
+                onPointerCancel={cancelLongPress}
+                onPointerLeave={cancelLongPress}
+                onContextMenu={(event) => openMenuFromContext(event, message)}
                 className={cn(
                   'group/message transition-shadow duration-500',
                   flashId === message.id &&
@@ -608,7 +875,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   edited={Boolean(message.editedAt)}
                   forwarded={message.forwarded}
                   pinned={message.pinned}
-                  status={deliveryOf(message)}
+                  status={error ? 'failed' : deliveryOf(message)}
                   replyTo={
                     message.replyTo
                       ? {
@@ -704,107 +971,27 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 ) : null}
 
                 {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
-                  <div
-                    className={cn(
-                      'mt-1 flex items-center gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100',
-                      mine ? 'justify-end' : 'justify-start',
-                    )}
-                  >
+                  <div className={cn('-mt-0.5 flex', mine ? 'justify-end' : 'justify-start')}>
                     <button
                       type="button"
-                      aria-expanded={pickerFor === message.id}
-                      onClick={() =>
-                        setPickerFor((open) => (open === message.id ? null : message.id))
-                      }
+                      data-message-actions={message.id}
+                      aria-label={`Message actions for: ${messageSummary(message)}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menu?.messageId === message.id}
+                      title="Message actions"
+                      onClick={(event) => openMenuFromButton(event, message)}
                       className={cn(
-                        'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
-                        pickerFor === message.id
-                          ? 'text-[color:var(--titan-gold-300)]'
-                          : 'text-bone/60',
+                        'flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-opacity hover:text-[color:var(--titan-gold-300)] focus-visible:opacity-100 md:opacity-0 md:group-hover/message:opacity-100',
+                        menu?.messageId === message.id &&
+                          'text-[color:var(--titan-gold-300)] md:opacity-100',
                       )}
                     >
-                      React
+                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                        <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+                        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                        <circle cx="19" cy="12" r="1.6" fill="currentColor" />
+                      </svg>
                     </button>
-                    {mine && message.type === 'TEXT' && !message.encrypted ? (
-                      <button
-                        type="button"
-                        aria-pressed={editTargetId === message.id}
-                        onClick={() => setEditTarget(conversation.id, message.id)}
-                        className={cn(
-                          'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
-                          editTargetId === message.id
-                            ? 'text-[color:var(--titan-gold-300)]'
-                            : 'text-bone/60',
-                        )}
-                      >
-                        Edit
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      aria-pressed={replyTargetId === message.id}
-                      onClick={() => setReplyTarget(conversation.id, message.id)}
-                      className={cn(
-                        'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
-                        replyTargetId === message.id ? 'text-[color:var(--titan-gold-300)]' : 'text-bone/60',
-                      )}
-                    >
-                      Reply
-                    </button>
-                    {pinnable ? (
-                      <button
-                        type="button"
-                        onClick={() => setForwardFor(message)}
-                        className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--titan-gold-300)]"
-                      >
-                        Forward
-                      </button>
-                    ) : null}
-                    {pinnable ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = !message.pinned;
-                          void pinMessage(message.id, next).then((ok) => {
-                            if (!ok) return;
-                            notify(next ? 'Message pinned.' : 'Message unpinned.', {
-                              action: {
-                                label: 'Undo',
-                                onClick: () => void pinMessage(message.id, !next),
-                              },
-                            });
-                          });
-                        }}
-                        className={cn(
-                          'font-mono text-xs uppercase tracking-[0.12em] hover:text-[color:var(--titan-gold-300)]',
-                          message.pinned
-                            ? 'text-[color:var(--gem-amber)]'
-                            : 'text-bone/60',
-                        )}
-                      >
-                        {message.pinned ? 'Unpin' : 'Pin'}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void removeMessage(message.id, 'me').then((ok) => {
-                          if (ok) notify('Message deleted for you.');
-                        });
-                      }}
-                      className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
-                    >
-                      Delete for me
-                    </button>
-                    {mine ? (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteForEveryone(message)}
-                        className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
-                      >
-                        Delete for everyone
-                      </button>
-                    ) : null}
                   </div>
                 ) : null}
 
@@ -858,7 +1045,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                           setPickerFor(null);
                           toggleReaction(message.id, emoji, me?.displayName);
                         }}
-                        className="rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] px-1.5 py-0.5 text-sm transition-colors hover:border-[color:var(--titan-gold-500)]/60"
+                        className="flex h-11 w-11 items-center justify-center rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] text-base transition-colors hover:border-[color:var(--titan-gold-500)]/60"
                       >
                         <span aria-hidden>{emoji}</span>
                       </button>
@@ -873,13 +1060,13 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                       mine ? 'justify-end' : 'justify-start',
                     )}
                   >
-                    <span className="text-xs text-[color:var(--ember)]">
+                    <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {error}
                     </span>
                     <button
                       type="button"
                       onClick={() => retry(message.clientId)}
-                      className="text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+                      className="inline-flex min-h-11 items-center px-2 text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
                     >
                       Retry
                     </button>
@@ -980,10 +1167,18 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         </div>
       ) : null}
 
+      {menu && menuMessage ? (
+        <MessageActionsMenu
+          anchor={menu.anchor}
+          items={menuItems}
+          onClose={(restoreFocus) => closeMenu(restoreFocus)}
+        />
+      ) : null}
+
       {/* The flash and the jump pill already say what happened visually; this
           status line is the only thing a screen reader announces, instead of
           the whole scrollport re-reading a hundred rows on every page. */}
-      <p className="sr-only" role="status">
+      <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
     </div>

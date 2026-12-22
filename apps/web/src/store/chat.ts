@@ -122,6 +122,9 @@ interface ChatState {
   retry: (clientId: string) => void;
   deleteMessage: (messageId: string, scope: 'me' | 'everyone') => Promise<boolean>;
   applyMessageDeleted: (update: MessageDeletedUpdate) => void;
+  /** Undoes delete-for-me on the server and puts the message back in the thread. */
+  restoreMessage: (messageId: string) => Promise<boolean>;
+  applyMessageRestored: (message: MessageDTO) => void;
   burnAttachment: (messageId: string, attachmentId: string) => void;
   markRead: (conversationId: string) => void;
   receive: (message: MessageDTO) => void;
@@ -412,6 +415,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       onMessage: (message) => get().receive(message),
       onMessageUpdate: (message) => get().applyMessageUpdate(message),
       onMessageDeleted: (update) => get().applyMessageDeleted(update),
+      onMessageRestored: (message) => get().applyMessageRestored(message),
       onReactionUpdated: (update) => get().applyReactionUpdated(update),
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
@@ -1027,6 +1031,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
         : state.pinned;
       return {
         messages: { ...state.messages, [update.conversationId]: messages },
+        pinned,
+      };
+    });
+  },
+
+  restoreMessage: async (messageId) => {
+    try {
+      const result = await api.post<{ message: MessageDTO }>(
+        `/v1/messages/${messageId}/restore`,
+      );
+      get().applyMessageRestored(result.message);
+      return true;
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : 'Could not restore this message',
+      });
+      return false;
+    }
+  },
+
+  applyMessageRestored: (message) => {
+    set((state) => {
+      const list = state.messages[message.conversationId] ?? [];
+      if (list.some((row) => row.id === message.id)) return {};
+      const messages = sortMessages([...list, message]);
+      const pinnedList = state.pinned[message.conversationId];
+      const pinned =
+        message.pinned && pinnedList && !pinnedList.some((row) => row.id === message.id)
+          ? { ...state.pinned, [message.conversationId]: [message, ...pinnedList] }
+          : state.pinned;
+      return {
+        messages: { ...state.messages, [message.conversationId]: messages },
         pinned,
       };
     });

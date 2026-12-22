@@ -156,7 +156,8 @@ describe('message reactions UI', () => {
     renderThread();
     expect(screen.queryByRole('group', { name: 'Pick a reaction' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'React' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: a line worth a reaction' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'React' }));
     const picker = screen.getByRole('group', { name: 'Pick a reaction' });
     expect(picker.querySelectorAll('button').length).toBe(8);
 

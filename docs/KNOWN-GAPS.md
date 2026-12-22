@@ -49,6 +49,25 @@ this section with the dated automatic and checklist results.
   Welcome order, reset, admin-issued code; screenshots 15–19 in
   `docs/usability-test/`). It was not tried on a real phone.
 
+## Chat actions and composer (WP7 / C1)
+
+- Covered by jsdom tests only; not viewed in a real browser or phone. Long-press,
+  slide-to-cancel and the bottom-sheet menu on a narrow screen need a real touch
+  check.
+- Hold-to-record needs pointer events. If the microphone permission prompt is
+  still open when the finger lifts, that take is dropped; hold again after
+  allowing. A click (keyboard, screen reader) toggles recording until Done or
+  Cancel.
+- Copy uses `navigator.clipboard` in secure contexts and falls back to
+  `execCommand('copy')`; an older browser that refuses both shows an error toast.
+- The voice preview plays through an audio element only when
+  `URL.createObjectURL` exists; otherwise the preview shows the length text.
+- The photo/video preview before sending uses the staged thumbnail (it opens
+  the full lightbox with the signed URL when one is present).
+- Undo for delete-for-me is a server restore, so it fails with an error toast if
+  the message was deleted for everyone in the meantime or the connection is
+  down.
+
 ## Home-screen install
 
 - The manifest and PNG icons exist (192 and 512 px, plus a safe-zone maskable

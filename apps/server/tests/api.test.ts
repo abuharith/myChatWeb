@@ -256,6 +256,67 @@ describe('auth + messaging core', () => {
       .expect(200);
   });
 
+  it('restores a message hidden for me and refuses a message deleted for everyone', async () => {
+    const sent = await request(app)
+      .post(`/v1/conversations/${conversationId}/messages`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ clientId: crypto.randomUUID(), type: 'TEXT', body: 'Bring this back.' })
+      .expect(201);
+    const id = sent.body.data.message.id as string;
+
+    await request(app)
+      .delete(`/v1/messages/${id}`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ scope: 'me' })
+      .expect(200);
+    const hidden = await request(app)
+      .get(`/v1/conversations/${conversationId}/messages`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(200);
+    expect(hidden.body.data.messages.map((row: { id: string }) => row.id)).not.toContain(id);
+
+    const restored = await request(app)
+      .post(`/v1/messages/${id}/restore`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(200);
+    expect(restored.body.data.message).toMatchObject({
+      id,
+      body: 'Bring this back.',
+      deletedForEveryone: false,
+    });
+
+    const visible = await request(app)
+      .get(`/v1/conversations/${conversationId}/messages`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(200);
+    expect(visible.body.data.messages.map((row: { id: string }) => row.id)).toContain(id);
+    const hides = await prisma.messageHide.findMany({ where: { messageId: id, userId: userBId } });
+    expect(hides).toHaveLength(0);
+
+    // Restoring again is harmless.
+    await request(app)
+      .post(`/v1/messages/${id}/restore`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(200);
+
+    await request(app)
+      .post('/v1/messages/does-not-exist/restore')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(404);
+
+    // Once the sender deletes it for everyone there is no content to restore.
+    await request(app)
+      .delete(`/v1/messages/${id}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ scope: 'everyone' })
+      .expect(200);
+    const refused = await request(app)
+      .post(`/v1/messages/${id}/restore`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(400);
+    expect(refused.body.error.code).toBe('BAD_REQUEST');
+  });
+
   it('rejects deletes for missing messages and invalid scopes', async () => {
     const missing = await request(app)
       .delete('/v1/messages/does-not-exist')

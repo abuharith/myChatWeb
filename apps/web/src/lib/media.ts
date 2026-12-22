@@ -52,27 +52,52 @@ export async function compressImage(file: File): Promise<File> {
   });
 }
 
+function abortError(): Error {
+  const error = new Error('Upload cancelled');
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortError();
+}
+
 function putWithProgress(
   url: string,
   file: File,
   headers: Record<string, string>,
   onProgress?: (percent: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     const request = new XMLHttpRequest();
     request.open('PUT', url);
     for (const [name, value] of Object.entries(headers)) {
       request.setRequestHeader(name, value);
     }
+    const onAbort = () => request.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
     };
     request.onload = () => {
+      cleanup();
       if (request.status >= 200 && request.status < 300) resolve();
       else reject(new Error(`Upload failed (${request.status})`));
     };
-    request.onerror = () => reject(new Error('Upload interrupted'));
-    request.onabort = () => reject(new Error('Upload cancelled'));
+    request.onerror = () => {
+      cleanup();
+      reject(new Error('Upload interrupted'));
+    };
+    request.onabort = () => {
+      cleanup();
+      reject(abortError());
+    };
     request.send(file);
   });
 }
@@ -84,10 +109,14 @@ export async function uploadMediaWithId(
     durationMs?: number;
     waveform?: number[];
     onProgress?: (percent: number) => void;
+    /** Aborting stops the transfer; the call rejects with an AbortError. */
+    signal?: AbortSignal;
   } = {},
 ): Promise<{ attachment: AttachmentDTO; uploadId: string }> {
+  throwIfAborted(options.signal);
   const kind = options.kind ?? kindForFile(file);
   const prepared = kind === 'IMAGE' ? await compressImage(file) : file;
+  throwIfAborted(options.signal);
   const mimeType = prepared.type || file.type || 'application/octet-stream';
 
   const presigned = await api.post<PresignedUploadDTO>('/v1/uploads/presign', {
@@ -98,7 +127,15 @@ export async function uploadMediaWithId(
     ...(options.waveform ? { waveform: options.waveform } : {}),
   });
 
-  await putWithProgress(presigned.url, prepared, presigned.headers, options.onProgress);
+  throwIfAborted(options.signal);
+  await putWithProgress(
+    presigned.url,
+    prepared,
+    presigned.headers,
+    options.onProgress,
+    options.signal,
+  );
+  throwIfAborted(options.signal);
 
   const completed = await api.post<CompletedUploadDTO>(
     `/v1/uploads/${presigned.uploadId}/complete`,
@@ -108,6 +145,7 @@ export async function uploadMediaWithId(
     },
   );
 
+  throwIfAborted(options.signal);
   return { attachment: completed.attachment, uploadId: presigned.uploadId };
 }
 
@@ -118,6 +156,7 @@ export async function uploadMedia(
     durationMs?: number;
     waveform?: number[];
     onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
   } = {},
 ): Promise<AttachmentDTO> {
   const { attachment } = await uploadMediaWithId(file, options);

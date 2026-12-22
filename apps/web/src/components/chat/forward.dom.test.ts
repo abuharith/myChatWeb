@@ -183,7 +183,20 @@ describe('message forward UI', () => {
 
   it('shows Forward only on forwardable messages and marks a forwarded bubble', () => {
     renderThread([myText, theirText, systemLine, viewOnce, encrypted]);
-    expect(screen.getAllByRole('button', { name: 'Forward' })).toHaveLength(2);
+    const actionButtons = screen.getAllByRole('button', { name: /^Message actions for:/ });
+    expect(actionButtons).toHaveLength(5);
+    const forwardable: string[] = [];
+    for (const button of actionButtons) {
+      fireEvent.click(button);
+      if (screen.queryByRole('menuitem', { name: 'Forward' })) {
+        forwardable.push(button.getAttribute('aria-label') ?? '');
+      }
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    }
+    expect(forwardable).toEqual([
+      'Message actions for: hello there',
+      'Message actions for: from Rune',
+    ]);
 
     cleanup();
     const forwardedCopy = message('m6', '6', { body: 'passed on', forwarded: true });
@@ -193,7 +206,8 @@ describe('message forward UI', () => {
 
   it('opens the dialog with other chats only, keeps Forward disabled, and Cancel closes it', () => {
     renderThread();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Forward' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Forward' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Forward to' });
     expect(dialog).toBeTruthy();
@@ -224,7 +238,8 @@ describe('message forward UI', () => {
 
     renderThread([myText]);
     useChatStore.setState({ messages: { c1: [myText], c2: [existingInSable] } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Forward' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Forward' }));
     const dialog = screen.getByRole('dialog', { name: 'Forward to' });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Sable' }));
 
@@ -248,7 +263,8 @@ describe('message forward UI', () => {
     );
 
     renderThread();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Forward' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Forward' }));
     const dialog = screen.getByRole('dialog', { name: 'Forward to' });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Sable' }));
 

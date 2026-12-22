@@ -47,6 +47,12 @@ export async function pinMessage(req: Request, res: Response) {
   res.json({ data: { message } });
 }
 
+export async function restoreMessage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const message = await messageService.restore(req.auth.userId, req.params.id ?? '');
+  res.json({ data: { message } });
+}
+
 export async function listPinned(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const result = await messageService.listPinned(req.auth.userId, req.params.id ?? '');
