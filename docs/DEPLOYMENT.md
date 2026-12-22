@@ -147,22 +147,48 @@ Backup (database dump plus media volume archive) into `backups/`:
 scripts/backup.sh
 ```
 
-Use `--no-media` to skip the media archive. Files are mode 0600. Example cron
-entry for a nightly backup at 03:15:
+Use `--no-media` to skip the media archive. Files are mode 0600. The script
+keeps the newest 7 database dumps and 7 media archives and removes older ones;
+use `--keep=N` to change that. A nightly backup at 03:15 as a cron job:
 
 ```cron
 15 3 * * * cd /opt/voidlink && scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-Restore a dump (and optionally a media archive). This overwrites the live
-database, stops the API during the restore, and asks for confirmation unless
-`--yes` is passed:
+Or as a systemd timer (adjust `/opt/voidlink`): write
+`/etc/systemd/system/voidlink-backup.service` with `Type=oneshot`,
+`WorkingDirectory=/opt/voidlink`, `ExecStart=/opt/voidlink/scripts/backup.sh`,
+and `/etc/systemd/system/voidlink-backup.timer` with `OnCalendar=*-*-* 03:15:00`,
+`Persistent=true`, `WantedBy=timers.target`; then run
+`sudo systemctl daemon-reload && sudo systemctl enable --now voidlink-backup.timer`
+and check it with `systemctl list-timers voidlink-backup.timer`.
+
+**Restore test.** Restore the newest dump (or the given one) into a throwaway
+database and compare row counts with the live database. The live database and
+media are not changed:
+
+```bash
+scripts/restore-test.sh [backups/voidlink-db-<stamp>.dump]
+```
+
+It prints live and restored counts for users, conversations, participants,
+messages, attachments and push subscriptions, and drops the throwaway
+`voidlink_restore_test` database afterwards. A mismatch can also mean new
+messages arrived after the backup; run it again while nobody is writing.
+
+**Restore for real.** This overwrites the live database, stops the API during
+the restore, and asks for confirmation unless `--yes` is passed:
 
 ```bash
 scripts/restore.sh backups/voidlink-db-<stamp>.dump backups/voidlink-media-<stamp>.tar.gz
 ```
 
-Run a test restore before you depend on a backup.
+**Copy off the laptop.** The free option is to put backups in a folder that
+Syncthing already syncs to another device you trust:
+`scripts/backup.sh /home/you/Syncthing/voidlink-backups`. A backup contains
+all private messages, photos and voice notes, plus password hashes. Sync it
+only to a device you trust, and do not sync `.env.production` or
+`docker/*.prod.*` (they hold secrets).
 
 ## 8. Real-device test
 
@@ -324,6 +350,6 @@ The API entrypoint applies new migrations on start. Check logs with
 | `scripts/preflight.sh` | Pre-start checks with exact fixes |
 | `scripts/tailscale-serve.sh` | Tailnet-only HTTPS proxy setup |
 | `scripts/smoke.sh` | Post-start health, socket, upload and call-port checks |
-| `scripts/backup.sh`, `scripts/restore.sh` | Backup and restore |
+| `scripts/backup.sh`, `scripts/restore.sh`, `scripts/restore-test.sh` | Backup (keeps the newest 7), restore, and restore test |
 | `scripts/status.sh` | One-screen status: containers, Serve, Funnel, disk, last backup |
 | `scripts/real-device-test.mjs` | Automated checks and two-device checklist |
