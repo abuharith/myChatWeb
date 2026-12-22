@@ -51,8 +51,11 @@ scripts/prod-compose.sh up -d --build
 
 `scripts/preflight.sh` checks Docker and Compose, Tailscale login, MagicDNS,
 HTTPS certificates, `.env.production` values (empty, default or wrong
-`TAILSCALE_IP`), the generated call configs, free ports and disk space. Each
-failure prints the exact fix. Fix every FAIL before starting.
+`TAILSCALE_IP`), `LIVEKIT_URL`, the generated call configs, free ports and disk
+space. Each failure prints the exact fix. Fix every FAIL before starting. It
+also gives a WARN (not a FAIL) when `ufw` or `firewalld` is active and the call
+ports (TCP/UDP 3478, 5349, TCP 7880-7881, UDP 49160-49200 and 50000-50100) are
+not allowed on `tailscale0`, and prints the exact allow commands.
 
 The API container runs `prisma migrate deploy` before it starts listening and
 then starts the API with `node --import tsx`. Both `prisma` and `tsx` are pinned
@@ -220,7 +223,10 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
 - 1-to-1 calls use TURN (`TURN_URL=turn:<host>:3478`) with the generated shared
   secret. Coturn advertises `TAILSCALE_IP` as `external-ip`, and its ports
   publish only on that address. The host firewall must allow TCP/UDP 3478 and
-  5349 and UDP 49160-49200 on the tailnet interface.
+  5349 and UDP 49160-49200 on the tailnet interface (`tailscale0`).
+  `scripts/preflight.sh` warns and prints the exact commands when `ufw` or
+  `firewalld` is active; with `firewalld`, adding `tailscale0` to the trusted
+  zone opens all of these ports on the tailnet interface.
 - Group calls use LiveKit signaling over `wss://<host>:7443` (Tailscale Serve
   to `127.0.0.1:7880`). Media stays on the tailnet IP: LiveKit publishes TCP
   7881 and UDP 50000-50100 on `TAILSCALE_IP`; the host firewall must allow TCP
@@ -230,6 +236,24 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
   room cannot be reached, the app shows "Group calls are not available right
   now." Clear `LIVEKIT_URL` in `.env.production` to run 1-to-1 calls only;
   1-to-1 calls never use LiveKit. See `docs/KNOWN-GAPS.md`.
+
+## Keep the laptop awake
+
+The app stops answering when the laptop suspends, sleeps or closes its lid.
+
+- **Stop suspend on lid close (Linux, systemd):** in `/etc/systemd/logind.conf`
+  set `HandleLidSwitch=ignore` and `HandleLidSwitchExternalPower=ignore`, then
+  `sudo systemctl restart systemd-logind`. Restarting logind ends the desktop
+  session, so do it when nothing else is open.
+- **Stop idle suspend:**
+  `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target`.
+- **Check:** `systemd-inhibit --list` shows what is blocking sleep;
+  `systemctl status systemd-logind` shows the active lid settings.
+- **After a reboot:** all containers come back on their own
+  (`restart: unless-stopped`). Tailscale Serve usually keeps its mounts too,
+  but check with `tailscale serve status`; if 443, 9443 or 7443 is missing, run
+  `scripts/tailscale-serve.sh` again. `scripts/status.sh` prints containers, Serve,
+  Funnel, disk space and the last backup date on one screen.
 
 ## Troubleshooting
 
@@ -301,4 +325,5 @@ The API entrypoint applies new migrations on start. Check logs with
 | `scripts/tailscale-serve.sh` | Tailnet-only HTTPS proxy setup |
 | `scripts/smoke.sh` | Post-start health, socket, upload and call-port checks |
 | `scripts/backup.sh`, `scripts/restore.sh` | Backup and restore |
+| `scripts/status.sh` | One-screen status: containers, Serve, Funnel, disk, last backup |
 | `scripts/real-device-test.mjs` | Automated checks and two-device checklist |

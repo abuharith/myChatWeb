@@ -1441,3 +1441,15 @@ that the entrypoint calls no downloader and both tools are present;
 `scripts/check-prod-defaults.mjs` fails the build if that regresses. The image
 was not rebuilt here (no Docker); the entrypoint command was checked locally.
 `npm run verify` passed all checks.
+
+**Host firewall, awake laptop and status.** The `fix/host-firewall-sleep`
+branch adds a firewall check to `scripts/preflight.sh`: when `ufw` or
+`firewalld` is active and the call ports (TCP/UDP 3478, 5349, TCP 7880-7881,
+UDP 49160-49200 and 50000-50100) are not allowed on `tailscale0`, it prints a
+WARN with the exact allow commands (checked with stub `ufw`/`firewall-cmd`:
+missing rules, all rules, unreadable rules, trusted zone yes/no). New
+`scripts/status.sh` prints containers, Serve and Funnel status (warns if
+Funnel is on or 9443/7443 is missing), disk space and the last backup date.
+`docs/DEPLOYMENT.md` gains "Keep the laptop awake" (lid and idle suspend,
+reboot containers, check `tailscale serve status`) and firewall notes. Not run
+with real Docker, Tailscale, ufw or firewalld here.
