@@ -4,9 +4,11 @@ Short list of what a phase left out on purpose, so the final review sees it.
 
 ## Real-device run
 
-Not run on two real devices yet. Run `node scripts/real-device-test.mjs
-https://<host>` on the tailnet; it replaces this section with the dated
-automatic and checklist results.
+Not run on two real devices yet. The owner has run the stack on a Linux laptop
+(Docker 29, Compose v5, Node 22, Tailscale) using the browser on that machine,
+but not with a phone, a second person, calls, phone voice notes or push. Run
+`node scripts/real-device-test.mjs https://<host>` on the tailnet; it replaces
+this section with the dated automatic and checklist results.
 
 ## Dependencies (1.3)
 
@@ -59,12 +61,16 @@ automatic and checklist results.
 
 ## Hosting (Phase 7 / item 2)
 
-- Docker, Compose and Tailscale are not installed in the build VM. The
-  Dockerfiles, `docker-compose.prod.yml`, `scripts/preflight.sh`,
-  `scripts/smoke.sh` and the secret script were checked by syntax
-  (`bash -n`, `node --check`) and review only; none were run against a host
-  with Docker and Tailscale, the images were not built and the stack was not
-  started here.
+- Verified on the owner's Linux laptop (Docker 29, Compose v5, Node 22,
+  Tailscale): secret generation, preflight, image build and `up -d`,
+  Tailscale Serve, HTTPS health, upload round trip, LiveKit and coturn
+  reachable on the Tailscale IP, and account promotion with `admin:first`.
+- Not run in the build VM (no Docker or Tailscale here): the Dockerfiles,
+  compose file and scripts are checked by syntax and review only, plus
+  `scripts/check-prod-defaults.mjs` in `npm run verify`.
+- Not verified on a real host yet: scheduled backup, restore, restore test,
+  firewall rules, keeping the laptop awake, group calls over `wss://`, calls
+  and push on real phones. See `docs/DEPLOYMENT.md` and the push checklist.
 - Group calls over HTTPS need LiveKit TLS (`wss://`); the compose stack does not
   terminate TLS for LiveKit yet. Clear `LIVEKIT_URL` to run 1-to-1 calls only,
   or front LiveKit with a TLS proxy.

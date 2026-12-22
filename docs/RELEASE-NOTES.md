@@ -1,6 +1,6 @@
 # Release notes — first real-run build
 
-Date: 2026-12-18
+Date: 2026-12-22 (status update)
 
 ## What the app does
 
@@ -40,9 +40,20 @@ with command 5, then sign in again. Friends install Tailscale, sign in to your
 tailnet and open the same URL. Funnel is off, so only tailnet members can reach
 it. Details and fixes are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Verified and not verified on real devices
+## Verified on a real host
 
-Verified in this build VM (no Docker, Compose or Tailscale here):
+The owner ran the stack on a Linux laptop (Docker 29, Compose v5, Node 22,
+Tailscale):
+
+- `scripts/generate-secrets.mjs`, `scripts/preflight.sh`,
+  `scripts/prod-compose.sh up -d --build` and `scripts/tailscale-serve.sh`
+  started the stack after three fixes (storage image, `admin:first`, smoke
+  timeout), now merged.
+- The app answered over Tailscale HTTPS. Health, the upload round trip, and
+  LiveKit and coturn reachable on the Tailscale IP passed.
+- An account was created in a browser and promoted with `admin:first`.
+
+## Verified in this build VM (no Docker, Compose or Tailscale)
 
 - `npm run verify` passes all 11 checks: shared/server/web typechecks, hosted
   files have no dev defaults, server tests, web tests, media verification and
@@ -56,43 +67,46 @@ Verified in this build VM (no Docker, Compose or Tailscale here):
   checks passed (health, register, direct chat, REST send/read, WebSocket
   connect, socket send ack, live delivery, presign). The checklist writer ran
   twice with every step recorded NOT RUN.
-- This round's fixes: the shared media panel and the non-blocking call-ended
-  note are covered by server and jsdom tests; the scripts pass `bash -n` and
-  `node --check`; secret generation and preflight ran in a temporary folder
-  without Docker or Tailscale.
+- Scripts pass `bash -n` and `node --check`; secret generation and preflight
+  ran in a temporary folder without Docker or Tailscale.
 
-Not verified on real devices (all 18 checklist steps in
-`scripts/real-device-test.mjs` are NOT RUN):
+## Not verified yet
 
+- The app on a phone, and with a second person joining through a shared laptop
+  (Tailscale device sharing). All 18 checklist steps in
+  `scripts/real-device-test.mjs` are NOT RUN.
 - 1:1 audio and video media flow, screen share, picture-in-picture.
-- Group calls (need LiveKit TLS `wss://`, which is not provided yet).
+- Group calls over `wss://`: the stack now publishes LiveKit signaling through
+  Tailscale Serve on HTTPS 7443, but it has not been tried on a real host or
+  phone yet. If it fails, the app shows "Group calls are not available right
+  now." and 1-to-1 calls keep working.
 - Voice-note recording on a phone; photo and video send from a phone.
 - Push notification arriving on a phone with the app closed.
-- Production image build and stack start, `scripts/preflight.sh`,
-  `scripts/smoke.sh`, backup and restore on a real host.
+- Backup, scheduled backup and restore (`scripts/backup.sh`,
+  `scripts/restore.sh`) on a real host.
 
 ## Remaining known gaps, ranked by likelihood a friend will hit them
 
 1. **Push may not arrive with the app closed.** Delivery through FCM is
    unproven; permission, OS Do Not Disturb and HTTPS decide.
-2. **Group calls do not work yet.** They show "Group calls are not configured
-   on this server" until LiveKit has TLS (`wss://`). Keep 1-to-1 calls only or
-   put a TLS proxy in front.
+2. **Group calls over `wss://` are untested.** They now use LiveKit behind
+   Tailscale Serve on port 7443; if the connection fails, the app shows "Group
+   calls are not available right now." Clear `LIVEKIT_URL` to run 1-to-1 calls
+   only.
 3. **Calls connect for some friends and not others.** Friends on strict NAT need
-   TURN; the host firewall must allow TCP/UDP 3478 and 5349 and UDP 49160-49200
-   on the tailnet interface, and each friend must be in the tailnet.
+   TURN; the host firewall must allow TCP/UDP 3478 and 5349, TCP 7880-7881 and
+   UDP 49160-49200 and 50000-50100 on the tailnet interface, and each friend
+   must be in the tailnet.
 4. **Friends outside the tailnet cannot open the app or invite links.** Funnel
-   is off on purpose; invite them to the tailnet first.
-5. **First hosted start is untested.** The compose stack was never built or
-   started here; run `scripts/preflight.sh` before and `scripts/smoke.sh` after
-   `up`, and see Troubleshooting in DEPLOYMENT.md.
-6. **Uploads fail if `S3_PUBLIC_ENDPOINT` or Tailscale serve on port 9443 is
+   is off on purpose; share the laptop with their own Tailscale account first
+   (see [DEPLOYMENT.md](DEPLOYMENT.md)).
+5. **Uploads fail if `S3_PUBLIC_ENDPOINT` or Tailscale serve on port 9443 is
    wrong.** The presigned `PUT` goes straight to MinIO on
    `https://<host>:9443`.
-7. **Two high-severity npm audit findings remain.** Fixing `zod` needs zod 4;
+6. **Two high-severity npm audit findings remain.** Fixing `zod` needs zod 4;
    fixing `effect` and `deepmerge-ts` needs Prisma 7. Both are breaking majors
    and are logged in KNOWN-GAPS.
-8. **Smaller gaps.** The Shared media panel shows the newest 60 items per chat
+7. **Smaller gaps.** The Shared media panel shows the newest 60 items per chat
    and there is no cross-chat gallery; view-once items are not listed there;
    the Media dock tab only points to the chat panel; the call-ended note clears
    after 4 seconds. The full list is in [KNOWN-GAPS.md](KNOWN-GAPS.md).

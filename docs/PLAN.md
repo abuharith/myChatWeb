@@ -1407,3 +1407,12 @@ not set (now true when a tag is present). `src/lib/pushWorker.test.ts` runs the
 worker in a sandbox and covers push display, plain-text and empty payloads, the
 zone report, click focus/navigate and new-window paths (8 tests). `npm run
 verify` passed all checks.
+
+**Status honesty.** The `docs/a1-status-honesty` branch aligns README,
+`docs/RELEASE-NOTES.md` and `docs/KNOWN-GAPS.md` with what was actually run:
+the README status block says feature-complete, the stack ran on one real
+machine, and calls, phone voice notes and push are not proven on real devices.
+The release notes split what the owner verified on the Linux laptop (stack
+start, HTTPS health, upload round trip, LiveKit and coturn on the Tailscale IP,
+`admin:first`) from what is not verified yet (phone, second person, calls,
+group calls, push, backup/restore). No code changed.
