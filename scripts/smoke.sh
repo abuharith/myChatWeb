@@ -163,6 +163,70 @@ else
   fail "LiveKit does not answer on ${ip}:7880" "Check TAILSCALE_IP in $ENV_FILE matches 'tailscale ip -4', the livekit port bindings in docker-compose.prod.yml, and 'scripts/prod-compose.sh logs livekit'."
 fi
 
+# 5b. LiveKit signaling upgrades to WebSocket over HTTPS (tailscale serve 7443).
+# Browsers on the HTTPS app block a plain ws:// LiveKit URL as mixed content.
+if command -v node >/dev/null 2>&1; then
+  livekit_key="$(env_value LIVEKIT_API_KEY)"
+  livekit_secret="$(env_value LIVEKIT_API_SECRET)"
+  livekit_url="$(env_value LIVEKIT_URL)"
+  if [ -z "$livekit_key" ] || [ -z "$livekit_secret" ]; then
+    fail "LiveKit keys are missing in $ENV_FILE" "Run: node scripts/generate-secrets.mjs --host ${host} --ip ${ip} --force"
+  elif wss_out="$(node --input-type=module - "$livekit_key" "$livekit_secret" "wss://${host}:7443" <<'NODE' 2>&1
+import { createHmac } from 'node:crypto';
+const [apiKey, apiSecret, base] = process.argv.slice(2);
+const b64 = (value) => Buffer.from(value).toString('base64url');
+function token(grants, identity) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = b64(JSON.stringify({
+    iss: apiKey,
+    sub: identity,
+    name: 'Smoke Test',
+    nbf: now - 5,
+    exp: now + 60,
+    video: grants,
+  }));
+  const signature = createHmac('sha256', apiSecret).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${signature}`;
+}
+async function twirp(method, authToken, body) {
+  const response = await fetch(`${base}/twirp/livekit.RoomService/${method}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} failed (${response.status}): ${(await response.text()).slice(0, 200)}`);
+  }
+  return response.json().catch(() => ({}));
+}
+const room = `smoke-${Date.now().toString(36)}`;
+const admin = token({ roomCreate: true, roomList: true, roomAdmin: true }, 'smoke-admin');
+await twirp('CreateRoom', admin, { name: room });
+try {
+  const join = token({ roomJoin: true, room }, 'smoke-join');
+  const url = `${base.replace(/^https/, 'wss')}/rtc?access_token=${encodeURIComponent(join)}&auto_subscribe=1`;
+  await new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const timer = setTimeout(() => { reject(new Error('no WebSocket open within 10s')); }, 10000);
+    ws.onopen = () => { clearTimeout(timer); ws.close(); resolve(); };
+    ws.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket upgrade failed')); };
+  });
+  console.log(`created room ${room} and upgraded wss://${host_display(base)}/rtc`);
+} finally {
+  await twirp('DeleteRoom', admin, { room }).catch(() => {});
+}
+function host_display(value) {
+  return value.replace(/^wss:\/\//, '');
+}
+NODE
+)"; then
+    pass "LiveKit WebSocket upgrade over HTTPS works ($wss_out)"
+  else
+    fail "LiveKit WebSocket upgrade over HTTPS (wss://${host}:7443) failed" "$wss_out — check LIVEKIT_URL=${livekit_url:-empty} in $ENV_FILE, that scripts/tailscale-serve.sh mounted HTTPS 7443 to 127.0.0.1:7880, and 'scripts/prod-compose.sh logs livekit'."
+  fi
+fi
+
 if timeout 5 bash -c "exec 3<>/dev/tcp/${ip}/3478" 2>/dev/null; then
   pass "coturn accepts TCP connections on the Tailscale IP (${ip}:3478)"
 else

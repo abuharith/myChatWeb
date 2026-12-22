@@ -26,8 +26,10 @@ node scripts/generate-secrets.mjs --host your-host.tailnet.ts.net --ip 100.x.y.z
 ```
 
 `--ip` is required. It becomes `TAILSCALE_IP` in `.env.production`; compose
-binds coturn and LiveKit ports only on that address, and the generated call
-configs advertise it (`external-ip` / `node_ip`).
+binds coturn and LiveKit RTC ports only on that address, and the generated call
+configs advertise it (`external-ip` / `node_ip`). `LIVEKIT_URL` is set to
+`wss://<host>:7443`: group-call signaling goes through Tailscale Serve on HTTPS
+7443, because a browser on the HTTPS app blocks a plain `ws://` connection.
 
 This writes three private files (mode 0600, gitignored):
 
@@ -58,7 +60,11 @@ first build takes a few minutes. Port rules:
 - `web` binds `127.0.0.1:8080`; `tailscale serve` fronts it on HTTPS.
 - `minio` binds `127.0.0.1:9000`; `tailscale serve` fronts it on port 9443 for
   browser uploads. It is never reachable off the host except through Tailscale.
-- `coturn` and `livekit` publish only on `TAILSCALE_IP`.
+- `livekit` binds `127.0.0.1:7880`; `tailscale serve` fronts it on port 7443 so
+  group-call signaling is `wss://<host>:7443`. LiveKit signaling is also
+  published on `TAILSCALE_IP:7880` for the smoke check. Its RTC ports (TCP 7881,
+  UDP 50000-50100) stay on `TAILSCALE_IP`.
+- `coturn` publishes only on `TAILSCALE_IP`.
 - `postgres`, `redis` and `api` publish no host ports.
 
 ## 4. HTTPS with Tailscale serve (no Funnel)
@@ -69,18 +75,29 @@ scripts/tailscale-serve.sh
 
 The script:
 
-- refuses to run if Funnel is already on,
+- refuses to run if Funnel is already on for any port, or if a serve mount is
+  shown as Funnel,
 - refuses if `TAILSCALE_IP` is missing or does not match `tailscale ip -4`,
 - serves `https://<host>` (port 443) from nginx on `127.0.0.1:8080`,
 - serves `https://<host>:9443` from MinIO on `127.0.0.1:9000` for browser
   uploads (presigned `PUT` URLs point here),
-- prints `tailscale serve status` and `tailscale funnel status`, and checks
-  `/v1/health` over HTTPS.
+- serves `https://<host>:7443` from LiveKit on `127.0.0.1:7880` for group-call
+  signaling (WebSocket over HTTPS),
+- checks that `tailscale serve status` lists all three ports (443, 9443, 7443)
+  as tailnet only, prints both status commands, and checks `/v1/health` over
+  HTTPS.
 
 `tailscale serve` only exposes the service to your tailnet. Do not run
 `tailscale funnel`. To confirm, `tailscale funnel status` must show that Funnel
-is not enabled. Test from a phone or another machine on the tailnet; a device
-off the tailnet must not reach the URL.
+is not enabled, and `tailscale serve status` must show 443, 9443 and 7443
+without `(Funnel on)`. Test from a phone or another machine on the tailnet; a
+device off the tailnet must not reach the URL.
+
+**Stop and reset.** Stop the stack with `scripts/prod-compose.sh down` (data
+volumes stay). Remove the HTTPS mounts with `tailscale serve reset`; this drops
+443, 9443 and 7443, so run `scripts/tailscale-serve.sh` again after the stack is
+up. If Funnel was turned on, `tailscale funnel reset` turns it off; check both
+status commands afterwards.
 
 ## 5. Smoke checks
 
@@ -96,8 +113,10 @@ Run after the stack is up. It checks:
 - the Socket.IO WebSocket upgrade works through nginx,
 - a presigned upload, completion and download round-trip works (it creates a
   throwaway `smoke_*` account; remove it in Admin when done),
-- LiveKit answers on `http://<TAILSCALE_IP>:7880` and coturn accepts TCP on
-  `<TAILSCALE_IP>:3478`.
+- LiveKit answers on `http://<TAILSCALE_IP>:7880`, and a LiveKit WebSocket
+  upgrade through `wss://<host>:7443` works (it creates and deletes a
+  throwaway `smoke-*` room),
+- coturn accepts TCP on `<TAILSCALE_IP>:3478`.
 
 ## 6. First admin
 
@@ -198,10 +217,15 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
   secret. Coturn advertises `TAILSCALE_IP` as `external-ip`, and its ports
   publish only on that address. The host firewall must allow TCP/UDP 3478 and
   5349 and UDP 49160-49200 on the tailnet interface.
-- Group calls need LiveKit over `wss://<host>:7880`. The compose file does not
-  terminate TLS for LiveKit yet. Until LiveKit has a certificate, clear
-  `LIVEKIT_URL` in `.env.production` to run 1-to-1 calls only, or front LiveKit
-  with a TLS proxy and update `LIVEKIT_URL`. See `docs/KNOWN-GAPS.md`.
+- Group calls use LiveKit signaling over `wss://<host>:7443` (Tailscale Serve
+  to `127.0.0.1:7880`). Media stays on the tailnet IP: LiveKit publishes TCP
+  7881 and UDP 50000-50100 on `TAILSCALE_IP`; the host firewall must allow TCP
+  7880-7881 and UDP 50000-50100 on `tailscale0`. No host firewall port is
+  needed for 7443: Tailscale Serve listens on the tailnet interface itself.
+- Group calls over `wss://` were not yet tried on a real host or phone. If the
+  room cannot be reached, the app shows "Group calls are not available right
+  now." Clear `LIVEKIT_URL` in `.env.production` to run 1-to-1 calls only;
+  1-to-1 calls never use LiveKit. See `docs/KNOWN-GAPS.md`.
 
 ## Troubleshooting
 
@@ -223,7 +247,15 @@ the symptom in `docs/KNOWN-GAPS.md` and keep push marked unproven.
   `tailscale ip -4`, the generated `docker/coturn.prod.conf` has
   `external-ip=<that IP>`, and the host firewall allows UDP 3478, UDP 49160-49200
   and TCP 3478 on the tailnet interface. Run `scripts/smoke.sh` and read
-  `scripts/prod-compose.sh logs coturn`.
+  `scripts/prod-compose.sh logs coturn`. For group calls also allow TCP
+  7880-7881 and UDP 50000-50100 on `tailscale0`.
+- **A group call says "Group calls are not available right now."** Check that
+  `LIVEKIT_URL=wss://<host>:7443` in `.env.production`, that
+  `tailscale serve status` lists 7443 as tailnet only, that
+  `tailscale funnel status` shows Funnel off, and read
+  `scripts/prod-compose.sh logs livekit`. `scripts/smoke.sh` tests the LiveKit
+  WebSocket over HTTPS. 1-to-1 calls do not use LiveKit and keep working
+  without it.
 - **Uploads fail (photo, video or voice note).** The presigned `PUT` goes
   directly to MinIO on `https://<host>:9443`. If `S3_PUBLIC_ENDPOINT` is wrong or
   port 9443 is not served, the browser shows a network error. Check

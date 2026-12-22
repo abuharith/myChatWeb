@@ -71,16 +71,22 @@ this section with the dated automatic and checklist results.
 - Not verified on a real host yet: scheduled backup, restore, restore test,
   firewall rules, keeping the laptop awake, group calls over `wss://`, calls
   and push on real phones. See `docs/DEPLOYMENT.md` and the push checklist.
-- Group calls over HTTPS need LiveKit TLS (`wss://`); the compose stack does not
-  terminate TLS for LiveKit yet. Clear `LIVEKIT_URL` to run 1-to-1 calls only,
-  or front LiveKit with a TLS proxy.
+- Group calls now use `LIVEKIT_URL=wss://<host>:7443`: LiveKit signaling is
+  published on `127.0.0.1:7880` and `tailscale serve` fronts it on HTTPS 7443
+  (RTC media stays on `TAILSCALE_IP`). This was not tried on a real host or
+  phone yet. If the room cannot be reached, the app shows "Group calls are not
+  available right now." (store test `groupCallAvailability.test.ts`). 1-to-1
+  calls never use LiveKit; clear `LIVEKIT_URL` to run 1-to-1 calls only.
+- An older `.env.production` keeps `LIVEKIT_URL=ws://<host>:7880` until you set
+  `LIVEKIT_URL=wss://<host>:7443` or rerun `generate-secrets.mjs --force`;
+  `scripts/preflight.sh` fails until it is fixed.
 - `--ip` is now required by `scripts/generate-secrets.mjs` and becomes
   `TAILSCALE_IP`. Compose binds coturn/LiveKit ports only on that address, and
   the generated configs advertise it (`external-ip`, `node_ip`). Inside the
   containers coturn and LiveKit bind all container interfaces, because Docker
   port publishing does the host-side restriction. The host firewall must allow
-  TCP/UDP 3478 and 5349 and UDP 49160-49200 / 50000-50100 on the tailnet
-  interface.
+  TCP/UDP 3478 and 5349, TCP 7880-7881 and UDP 49160-49200 / 50000-50100 on
+  the tailnet interface.
 - `scripts/preflight.sh` and `scripts/smoke.sh` were syntax-checked only; the
   `/dev/tcp` coturn check and `ss`/`lsof` port checks are Linux/macOS shell
   features and were not run on a real host here.
