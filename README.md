@@ -2,12 +2,12 @@
 
 A real-time chat and calling platform with a dark, mythic-cosmic visual identity.
 
-> **Status:** Phases 1–7 are done: auth, messaging, media, calls, search,
-> settings, stories, contacts, push (unproven), admin, replies, reactions,
-> edit, forward, pins, group admin and the Tailscale-hosted Docker stack.
-> Start with [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); gaps and the Step 0
-> run-through are in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md); the summary is
-> [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md).
+> **Status:** Feature-complete: auth, messaging, media, calls, search, settings,
+> stories, contacts, push, admin and the Tailscale-hosted Docker stack. The stack
+> runs on one real machine; calls, phone voice notes and push are **not yet proven
+> on real devices**. A usability pass is in progress. Verified and unverified:
+> [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). Gaps:
+> [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md). Setup: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Quickstart
 
