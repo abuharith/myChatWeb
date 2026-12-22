@@ -163,8 +163,8 @@ describe('message reply UI', () => {
 
   it('opens a reply bar on Reply, and Cancel closes it', () => {
     renderThread();
-    const replyButtons = screen.getAllByRole('button', { name: 'Reply' });
-    fireEvent.click(replyButtons[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Message actions for:/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reply' }));
 
     expect(useChatStore.getState().replyTarget).toEqual({
       conversationId: 'c1',
@@ -180,7 +180,8 @@ describe('message reply UI', () => {
 
   it('sends the reply target with the new message and clears the bar', async () => {
     renderThread();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Reply' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Message actions for:/ })[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reply' }));
 
     fireEvent.change(screen.getByLabelText('Message text'), {
       target: { value: 'a fresh answer' },

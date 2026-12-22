@@ -156,15 +156,30 @@ describe('message pin UI', () => {
     vi.mocked(api.post).mockResolvedValue({ message: pinnedMine });
     await renderThread([myText, theirText, systemLine, viewOnce, encrypted]);
 
-    const pinButtons = screen.getAllByRole('button', { name: 'Pin' });
-    expect(pinButtons).toHaveLength(2);
+    const actionButtons = screen.getAllByRole('button', { name: /^Message actions for:/ });
+    expect(actionButtons).toHaveLength(5);
+    const pinnable: string[] = [];
+    for (const button of actionButtons) {
+      fireEvent.click(button);
+      if (screen.queryByRole('menuitem', { name: 'Pin' })) {
+        pinnable.push(button.getAttribute('aria-label') ?? '');
+      }
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    }
+    expect(pinnable).toEqual([
+      'Message actions for: hello there',
+      'Message actions for: from Rune',
+    ]);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
     await act(async () => {
-      fireEvent.click(pinButtons[0]!);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
     });
 
     expect(api.post).toHaveBeenCalledWith('/v1/messages/m1/pin', { pinned: true });
-    expect(screen.getByRole('button', { name: 'Unpin' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
+    expect(screen.getByRole('menuitem', { name: 'Unpin' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     expect(screen.getByLabelText('Pinned')).toBeTruthy();
     expect(screen.getByText('1 pinned')).toBeTruthy();
   });
@@ -229,16 +244,19 @@ describe('message pin UI', () => {
     );
     await renderThread();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Pin' })[0]!);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
     });
 
-    expect(screen.getAllByRole('button', { name: 'Pin' })).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Unpin' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe(
       'Unpin a message first: this chat has 50 pins',
     );
     expect(useChatStore.getState().messages.c1![0]!.pinned).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions for: hello there' }));
+    expect(screen.getByRole('menuitem', { name: 'Pin' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Unpin' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   });
 
   it('updates the tray when a pin arrives through message:update', async () => {

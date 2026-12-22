@@ -1478,3 +1478,27 @@ share (HTTPS 443, uploads 9443, signaling 7443, call ports), the fallback (a
 separate Tailscale account for hosting, up to five friends), and the Tailscale
 sidecar container listed as a known option, not built. `docs/RELEASE-NOTES.md`
 tells friends to accept the share. No code changed.
+
+**Chat actions and composer (WP7).** The `feat/wp7-chat-actions` branch replaces
+the hidden row of per-message text buttons with one actions menu
+(`MessageActionsMenu.tsx`): opened from a visible 44 px button (hover on
+desktop), a right-click, or a 500 ms touch long-press; Reply, React, Copy,
+Forward, Pin/Unpin, Edit, then Delete for me and Delete for everyone last in
+danger colour. It has menu roles, arrow/Home/End/Escape keys, outside-click
+close and focus return; delete for everyone keeps the confirm dialog with
+"Delete for everyone" on the button; delete for me shows an Undo toast backed by
+a new `POST /v1/messages/:id/restore` route and `message:restored` socket event
+that drops the hide row (server test added). Copy uses
+`navigator.clipboard` with a textarea fallback. Own bubbles show a delivery
+word (Sending, Sent, Delivered, Read, Not sent); send failures get `role="alert"`
+and a 44 px Retry. A new incoming message in the open chat (not own sends, not
+the first page) is announced in the polite status line. The composer has 44 px
+attach, mic, send, remove, cancel and view-once controls; the mic records while
+held (pointer or Enter/Space), slides left 80 px to cancel, and releases into a
+preview with playback, Send voice note and Delete; a click path records until
+Done or Cancel for keyboard and screen readers. Uploads can be cancelled
+(`uploadMedia` takes an AbortSignal), staged photos open the lightbox preview,
+the mic has a first-use "Hold to record, slide to cancel" hint stored in
+localStorage, and upload errors show as alerts. New `messageActions.dom.test.ts`
+and `composerWp7.dom.test.ts`; reply/reactions/edit/pin/forward tests open the
+menu first. Not viewed in a real browser.

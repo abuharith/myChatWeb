@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import type { ReactionUserDTO } from '@voidlink/shared';
 import { cn } from '../../lib/cn';
 
-export type DeliveryState = 'sending' | 'sent' | 'delivered' | 'read';
+export type DeliveryState = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface BubbleReaction {
   emoji: string;
@@ -115,6 +115,21 @@ function StatusGlyph({ status }: { status: DeliveryState }) {
     );
   }
 
+  if (status === 'failed') {
+    return (
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+        <circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" />
+        <path
+          d="M6 3.3v3.3M6 8.5v.3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   if (status === 'sent') {
     return (
       <svg width="13" height="12" viewBox="0 0 13 12" aria-hidden>
@@ -168,10 +183,11 @@ export function Bubble({
   className,
 }: BubbleProps) {
   const statusLabel: Record<DeliveryState, string> = {
-    sending: 'sending',
-    sent: 'sent',
-    delivered: 'delivered',
-    read: 'read',
+    sending: 'Sending',
+    sent: 'Sent',
+    delivered: 'Delivered',
+    read: 'Read',
+    failed: 'Not sent',
   };
 
   return (
@@ -272,8 +288,18 @@ export function Bubble({
             {time ? <time>{time}</time> : null}
             {edited ? <span className="text-bone/60">(edited)</span> : null}
             {mine ? (
-              <span aria-label={statusLabel[status]} title={statusLabel[status]}>
+              <span
+                data-testid="delivery-status"
+                title={statusLabel[status]}
+                className={cn(
+                  'flex items-center gap-1',
+                  status === 'failed' && 'text-[color:var(--ember)]',
+                )}
+              >
                 <StatusGlyph status={status} />
+                <span className={status === 'failed' ? undefined : 'text-bone/70'}>
+                  {statusLabel[status]}
+                </span>
               </span>
             ) : null}
           </div>

@@ -284,6 +284,8 @@ export interface ChatServerEvents {
   /** A stored message whose server-side state changed, e.g. a CALL's status. */
   'message:update': (message: MessageDTO) => void;
   'message:deleted': (update: MessageDeletedUpdate) => void;
+  /** This account's own tabs undo a delete-for-me and show the message again. */
+  'message:restored': (message: MessageDTO) => void;
   /** A message's reaction summary changed; sent to the whole conversation. */
   'reaction:updated': (update: ReactionUpdatedUpdate) => void;
   'receipt:update': (update: ReceiptUpdate) => void;

@@ -108,6 +108,11 @@ const myEncrypted = message('m4', '4', {
   encrypted: true,
 });
 
+function chooseAction(preview: string, label: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Message actions for: ${preview}` }));
+  fireEvent.click(screen.getByRole('menuitem', { name: label }));
+}
+
 function renderThread(messages: MessageDTO[] = [theirMessage, myMessage]) {
   useChatStore.setState({ messages: { c1: messages } });
   return render(
@@ -162,8 +167,17 @@ describe('message edit UI', () => {
 
   it('shows Edit only on own plain text messages', () => {
     renderThread([theirMessage, myMessage, myPhoto, myEncrypted]);
-    const buttons = screen.getAllByRole('button', { name: 'Edit' });
-    expect(buttons).toHaveLength(1);
+    const actionButtons = screen.getAllByRole('button', { name: /^Message actions for:/ });
+    expect(actionButtons).toHaveLength(4);
+    const editable: string[] = [];
+    for (const button of actionButtons) {
+      fireEvent.click(button);
+      if (screen.queryByRole('menuitem', { name: 'Edit' })) {
+        editable.push(button.getAttribute('aria-label') ?? '');
+      }
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    }
+    expect(editable).toEqual(['Message actions for: my text']);
   });
 
   it('loads the text into the composer on Edit and Cancel closes the editor', () => {
@@ -171,7 +185,7 @@ describe('message edit UI', () => {
     const textarea = screen.getByLabelText('Message text') as HTMLTextAreaElement;
     expect(textarea.value).toBe('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    chooseAction('my text', 'Edit');
 
     expect(useChatStore.getState().editTarget).toEqual({
       conversationId: 'c1',
@@ -197,7 +211,7 @@ describe('message edit UI', () => {
     vi.mocked(api.patch).mockResolvedValue({ message: updated });
 
     renderThread();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    chooseAction('my text', 'Edit');
     fireEvent.change(screen.getByLabelText('Message text'), {
       target: { value: 'my new text' },
     });
@@ -220,7 +234,7 @@ describe('message edit UI', () => {
     vi.mocked(api.patch).mockRejectedValue(new Error('Only the sender can edit this message'));
 
     renderThread();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    chooseAction('my text', 'Edit');
     fireEvent.change(screen.getByLabelText('Message text'), {
       target: { value: 'my new text' },
     });

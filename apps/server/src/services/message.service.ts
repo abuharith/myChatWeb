@@ -12,6 +12,7 @@ import {
   emitMessage,
   emitMessageDeleted,
   emitMessageDeletedToUser,
+  emitMessageRestored,
   emitMessageUpdate,
 } from '../lib/realtime';
 import { logger } from '../lib/logger';
@@ -672,4 +673,36 @@ export async function remove(
   };
   emitMessageDeleted(message.conversationId, { ...result, deletedBy: userId });
   return result;
+}
+
+/**
+ * Undoes delete-for-me: drops this account's hide row and returns the full
+ * message so every tab of the account can show it again. A message already
+ * deleted for everyone has no content left to restore.
+ */
+export async function restore(userId: string, messageId: string): Promise<MessageDTO> {
+  const message = await prisma.message.findUnique({
+    where: { id: messageId },
+    include: {
+      conversation: {
+        include: { participants: { where: { leftAt: null }, select: { userId: true } } },
+      },
+    },
+  });
+  if (!message) throw notFound('Message not found');
+
+  const participant = message.conversation.participants.some(
+    (row) => row.userId === userId,
+  );
+  if (!participant) throw forbidden('You are not part of this conversation');
+  if (message.deletedForEveryone) {
+    throw badRequest('This message was deleted for everyone and cannot be restored');
+  }
+
+  await prisma.messageHide.deleteMany({ where: { messageId, userId } });
+  const row = await findMessage(messageId);
+  if (!row) throw notFound('Message not found');
+  const restored = toMessage(row, userId);
+  emitMessageRestored(userId, restored);
+  return restored;
 }

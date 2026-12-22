@@ -26,6 +26,7 @@ export interface RealtimeHandlers {
   onMessage: (message: MessageDTO) => void;
   onMessageUpdate: (message: MessageDTO) => void;
   onMessageDeleted: (update: MessageDeletedUpdate) => void;
+  onMessageRestored: (message: MessageDTO) => void;
   onReactionUpdated: (update: ReactionUpdatedUpdate) => void;
   onReceipt: (update: ReceiptUpdate) => void;
   onTyping: (update: TypingUpdate) => void;
@@ -95,6 +96,7 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   chatSocket.on('message:new', handlers.onMessage);
   chatSocket.on('message:update', handlers.onMessageUpdate);
   chatSocket.on('message:deleted', handlers.onMessageDeleted);
+  chatSocket.on('message:restored', handlers.onMessageRestored);
   chatSocket.on('reaction:updated', handlers.onReactionUpdated);
   chatSocket.on('receipt:update', handlers.onReceipt);
   chatSocket.on('typing', handlers.onTyping);

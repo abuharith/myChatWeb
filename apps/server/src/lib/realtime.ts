@@ -189,6 +189,11 @@ export function emitMessageDeletedToUser(userId: string, update: MessageDeletedU
   chatServer?.to(rooms.user(userId)).emit('message:deleted', update);
 }
 
+/** Undo of a per-user hide reaches only that account's own tabs. */
+export function emitMessageRestored(userId: string, message: MessageDTO) {
+  chatServer?.to(rooms.user(userId)).emit('message:restored', message);
+}
+
 export function emitReactionUpdated(conversationId: string, update: ReactionUpdatedUpdate) {
   chatServer?.to(rooms.conversation(conversationId)).emit('reaction:updated', update);
 }
