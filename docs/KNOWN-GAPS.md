@@ -71,6 +71,11 @@ this section with the dated automatic and checklist results.
 - Not verified on a real host yet: scheduled backup, restore, restore test,
   firewall rules, keeping the laptop awake, group calls over `wss://`, calls
   and push on real phones. See `docs/DEPLOYMENT.md` and the push checklist.
+- The API image now installs `prisma` and `tsx` as pinned runtime dependencies
+  and starts with `node --import tsx` (no `npx`, no download at start; also true
+  for `scripts/restore.sh`). Checked by `scripts/check-prod-defaults.mjs`, the
+  smoke check and a local `node --import tsx` start of the API config; the
+  image itself was not rebuilt here (no Docker in the build VM).
 - Group calls now use `LIVEKIT_URL=wss://<host>:7443`: LiveKit signaling is
   published on `127.0.0.1:7880` and `tailscale serve` fronts it on HTTPS 7443
   (RTC media stays on `TAILSCALE_IP`). This was not tried on a real host or

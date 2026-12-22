@@ -17,7 +17,9 @@ RUN npm ci
 
 COPY packages/shared packages/shared
 COPY apps/server apps/server
-RUN npx prisma generate --schema apps/server/prisma/schema.prisma
+# prisma and tsx are pinned in apps/server dependencies, so this generate step
+# and the container start use the image's own binaries (no npx downloads).
+RUN ./node_modules/.bin/prisma generate --schema apps/server/prisma/schema.prisma
 
 COPY docker/server-entrypoint.sh /usr/local/bin/voidlink-api-entrypoint
 RUN chmod +x /usr/local/bin/voidlink-api-entrypoint && chown -R node:node /app

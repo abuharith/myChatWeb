@@ -54,8 +54,11 @@ HTTPS certificates, `.env.production` values (empty, default or wrong
 `TAILSCALE_IP`), the generated call configs, free ports and disk space. Each
 failure prints the exact fix. Fix every FAIL before starting.
 
-The API container runs `prisma migrate deploy` before it starts listening. The
-first build takes a few minutes. Port rules:
+The API container runs `prisma migrate deploy` before it starts listening and
+then starts the API with `node --import tsx`. Both `prisma` and `tsx` are pinned
+runtime dependencies in the image, so a start or restart never downloads
+packages (no `npx`), even without internet. The first build takes a few minutes.
+Port rules:
 
 - `web` binds `127.0.0.1:8080`; `tailscale serve` fronts it on HTTPS.
 - `minio` binds `127.0.0.1:9000`; `tailscale serve` fronts it on port 9443 for
@@ -116,6 +119,8 @@ Run after the stack is up. It checks:
 - LiveKit answers on `http://<TAILSCALE_IP>:7880`, and a LiveKit WebSocket
   upgrade through `wss://<host>:7443` works (it creates and deletes a
   throwaway `smoke-*` room),
+- the API entrypoint calls no package downloader, and `prisma` and `tsx` are
+  installed in the image,
 - coturn accepts TCP on `<TAILSCALE_IP>:3478`.
 
 ## 6. First admin
@@ -127,10 +132,9 @@ then promote it:
 scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <username-or-email>
 ```
 
-The command runs with plain Node (`scripts/first-admin.mjs`), so it works in the
-production image, which has no `tsx` dev tool. Sign in again afterwards. The
-command clears that account's sessions so the new role reaches the next access
-token.
+The command runs with plain Node (`scripts/first-admin.mjs`), so it needs no
+TypeScript tooling. Sign in again afterwards. The command clears that account's
+sessions so the new role reaches the next access token.
 
 ## 7. Backup and restore
 
