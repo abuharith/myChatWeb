@@ -295,6 +295,8 @@ model UserSettings {
   themeIntensity    Float   @default(1)     // 0.6 – 1.4 multiplier on glow/gradient
   reducedMotion     Boolean @default(false)
   lowPowerMode      Boolean @default(false)
+  highContrast      Boolean @default(false)
+  largerText        Boolean @default(false)
   ambientHum        Boolean @default(false)
   grainEnabled      Boolean @default(true)
 

@@ -119,6 +119,25 @@ describe('type scale', () => {
   });
 });
 
+describe('appearance switches', () => {
+  const indexCss = readFileSync(resolve(__dirname, 'index.css'), 'utf8');
+
+  it('scales glow tokens with theme intensity', () => {
+    expect(tokensCss).toContain('--theme-intensity: 1;');
+    const glow = tokensCss.match(/--glow-violet:[^;]+;/)?.[0] ?? '';
+    expect(glow).toContain('calc(');
+    expect(glow).toContain('var(--theme-intensity)');
+  });
+
+  it('defines High contrast and Larger text modes', () => {
+    expect(tokensCss).toMatch(/\.high-contrast\s*\{[^}]*--hairline:/);
+    expect(tokensCss).toMatch(/\.larger-text\s*\{[^}]*font-size: 112\.5%/);
+    // Dimmed text utilities are lifted to full bone in high contrast.
+    expect(indexCss).toContain(".high-contrast [class~='text-bone/60']");
+    expect(indexCss).toContain(".high-contrast [class~='text-bone/55']");
+  });
+});
+
 describe('markup guards', () => {
   const files = walk(SRC);
 

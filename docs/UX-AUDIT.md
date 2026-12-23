@@ -68,6 +68,16 @@ headless Chromium, taken on 2026-12-22:
 | 42 | Active call with timer, quality and weak-connection prompt (C2) | [m](ux-audit/42-weak-connection-360.jpg) |
 | 43 | Recipient call screen while connecting (C2) | [m](ux-audit/43-call-active-360.jpg) |
 
+Shots 44–48 are the WP8 Settings screen at 360×800, taken on 2026-12-22:
+
+| # | State | 360×800 |
+|---|-------|---------|
+| 44 | Settings · Profile with new hint | [m](ux-audit/44-settings-profile-360.jpg) |
+| 45 | Settings · Notifications with sound preview and hints | [m](ux-audit/45-settings-notifications-360.jpg) |
+| 46 | Settings · Appearance with two new switches | [m](ux-audit/46-settings-appearance-360.jpg) |
+| 47 | Theme intensity 140%, High contrast and Larger text on | [m](ux-audit/47-settings-high-contrast-large-360.jpg) |
+| 48 | Settings · Devices with plain device names | [m](ux-audit/48-settings-devices-360.jpg) |
+
 - **Not checked here:**
   - Real phones and touch input. Chromium ran with a desktop pointer; the
     mobile shots show the 360 px layout, not real touch behaviour, soft

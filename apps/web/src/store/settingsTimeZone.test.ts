@@ -30,6 +30,8 @@ function settings(overrides: Partial<UserSettingsDTO> = {}): UserSettingsDTO {
     themeIntensity: 1,
     reducedMotion: false,
     lowPowerMode: false,
+    highContrast: false,
+    largerText: false,
     ambientHum: true,
     grainEnabled: true,
     masterVolume: 0.7,

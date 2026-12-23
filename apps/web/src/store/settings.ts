@@ -11,7 +11,8 @@ interface SettingsState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   error: string | null;
   load: () => Promise<void>;
-  update: (patch: UpdateSettingsInput) => Promise<void>;
+  /** Resolves true when the server saved the patch; false puts the old value back. */
+  update: (patch: UpdateSettingsInput) => Promise<boolean>;
   /** Moves a saved quiet-hours window to this device's zone; no window, no write. */
   syncTimeZone: (zone?: string | null) => Promise<void>;
   loadSessions: () => Promise<void>;
@@ -28,6 +29,10 @@ function applyAppearance(settings: UserSettingsDTO) {
   useUiStore.getState().setFlags({
     lowPower: settings.lowPowerMode,
     reducedMotion: settings.reducedMotion,
+    highContrast: settings.highContrast,
+    largerText: settings.largerText,
+    grainEnabled: settings.grainEnabled,
+    themeIntensity: settings.themeIntensity,
   });
 }
 
@@ -81,11 +86,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const settings = await api.patch<UserSettingsDTO>('/v1/users/me/settings', patch);
       applyAppearance(settings);
       set({ settings, error: null });
+      return true;
     } catch (error) {
+      if (previous) applyAppearance(previous);
       set({
         settings: previous,
         error: error instanceof ApiError ? error.message : 'Could not save that setting',
       });
+      return false;
     }
   },
 

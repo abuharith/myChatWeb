@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'react';
-import type { CallPermission, SessionDTO, SoundPack, UserSettingsDTO } from '@voidlink/shared';
+import { useEffect, useRef, useState } from 'react';
+import {
+  THEME_INTENSITY,
+  type CallPermission,
+  type SessionDTO,
+  type SoundPack,
+  type UpdateSettingsInput,
+  type UserSettingsDTO,
+} from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
+import { deviceLabel } from '../lib/deviceName';
 import { deviceTimeZone } from '../lib/deviceZone';
+import { playSound } from '../lib/sound';
+import { cn } from '../lib/cn';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
 import { useAuthStore } from '../store/auth';
 import { usePushStore } from '../store/push';
 import { useSettingsStore } from '../store/settings';
-import { notify } from '../store/toast';
+import { useUiStore } from '../store/ui';
+import { notify, useToastStore } from '../store/toast';
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
@@ -20,6 +31,17 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]['id'];
+
+/**
+ * Saves one switch or select, then confirms it with a toast on success. Rapid
+ * changes in the same panel share one toast instead of stacking copies.
+ */
+async function saveSetting(patch: UpdateSettingsInput, saved: string): Promise<void> {
+  const ok = await useSettingsStore.getState().update(patch);
+  if (!ok) return;
+  const shown = useToastStore.getState().toasts.some((toast) => toast.message === saved);
+  if (!shown) notify(saved);
+}
 
 function Switch({
   label,
@@ -33,40 +55,51 @@ function Switch({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="flex items-start justify-between gap-4 py-2.5">
+    <label className="flex min-h-11 cursor-pointer items-start justify-between gap-4 py-2.5">
       <span className="min-w-0">
         <span className="block text-sm text-bone">{label}</span>
         {hint ? <span className="mt-0.5 block text-xs text-bone/60">{hint}</span> : null}
       </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-[color:var(--hairline-strong)] bg-[color:rgba(5,3,10,0.7)] transition-colors checked:border-[color:var(--titan-gold-500)] checked:bg-[color:var(--titan-gold-500)]"
-      />
+      <span className="relative mt-0.5 flex h-6 w-11 shrink-0 items-center">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          className="peer h-6 w-11 cursor-pointer appearance-none rounded-full border border-[color:var(--hairline-strong)] bg-[color:rgba(5,3,10,0.7)] transition-colors checked:border-[color:var(--titan-gold-500)] checked:bg-[color:var(--titan-gold-500)]"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-bone transition-transform peer-checked:translate-x-5"
+        />
+      </span>
     </label>
   );
 }
 
 function Select<T extends string>({
   label,
+  hint,
   value,
   options,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: T;
   options: Array<{ value: T; label: string }>;
   onChange: (value: T) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-4 py-2.5">
-      <span className="text-sm text-bone">{label}</span>
+    <label className="flex min-h-11 items-center justify-between gap-4 py-2.5">
+      <span className="min-w-0">
+        <span className="block text-sm text-bone">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs text-bone/60">{hint}</span> : null}
+      </span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-11 min-w-0 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
+        className="h-11 min-w-0 shrink-0 border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.6)] px-2 text-base text-bone outline-none focus:border-[color:var(--titan-gold-500)]"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -74,6 +107,78 @@ function Select<T extends string>({
           </option>
         ))}
       </select>
+    </label>
+  );
+}
+
+/**
+ * A slider that previews while it moves and saves once on release (pointer
+ * up, key up or blur). The value is shown beside the label so the effect is
+ * not the only feedback.
+ */
+function SliderSetting({
+  label,
+  hint,
+  min,
+  max,
+  step,
+  value,
+  format,
+  toPatch,
+  preview,
+  saved,
+}: {
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  format: (value: number) => string;
+  toPatch: (value: number) => UpdateSettingsInput;
+  preview?: (value: number) => void;
+  saved: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const lastCommitted = useRef(value);
+
+  useEffect(() => {
+    setDraft(value);
+    lastCommitted.current = value;
+  }, [value]);
+
+  const commit = async () => {
+    if (draft === lastCommitted.current) return;
+    lastCommitted.current = draft;
+    await saveSetting(toPatch(draft), saved);
+  };
+
+  return (
+    <label className="block py-2.5">
+      <span className="flex items-start justify-between gap-4">
+        <span className="min-w-0">
+          <span className="block text-sm text-bone">{label}</span>
+          <span className="mt-0.5 block text-xs text-bone/60">{hint}</span>
+        </span>
+        <span className="shrink-0 font-mono text-xs text-bone/70">{format(draft)}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        aria-label={label}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setDraft(next);
+          preview?.(next);
+        }}
+        onPointerUp={() => void commit()}
+        onKeyUp={() => void commit()}
+        onBlur={() => void commit()}
+        className="mt-1 h-11 w-full accent-[color:var(--titan-gold-500)]"
+      />
     </label>
   );
 }
@@ -123,12 +228,12 @@ function ProfileSection() {
         />
         <Input
           label="Avatar URL"
-          hint="Paste an image link. The upload picker lands in a later pass."
+          hint="Paste a link to an image. It shows on your profile and in chats."
           value={avatarUrl}
           onChange={(event) => setAvatarUrl(event.target.value)}
         />
         <div className="flex items-center gap-3">
-          <Button variant="gold" onClick={() => void save()}>
+          <Button variant="gold" className="min-h-11" onClick={() => void save()}>
             Save profile
           </Button>
         </div>
@@ -138,32 +243,33 @@ function ProfileSection() {
 }
 
 function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
-  const update = useSettingsStore((state) => state.update);
   return (
     <Panel eyebrow="Who sees what" title="Privacy">
       <Switch
         label="Read receipts"
         hint="When off, the other side never hears that you read a message."
         checked={settings.readReceipts}
-        onChange={(value) => void update({ readReceipts: value })}
+        onChange={(value) => void saveSetting({ readReceipts: value }, 'Privacy saved.')}
       />
       <Switch
         label="Show last seen"
         hint="When off, people see whether you are online but not when."
         checked={settings.lastSeenVisible}
-        onChange={(value) => void update({ lastSeenVisible: value })}
+        onChange={(value) => void saveSetting({ lastSeenVisible: value }, 'Privacy saved.')}
       />
       <Select
         label="Who can call me"
+        hint="Choose who may ring you."
         value={settings.whoCanCall}
         options={CALL_PERMISSIONS}
-        onChange={(value) => void update({ whoCanCall: value })}
+        onChange={(value) => void saveSetting({ whoCanCall: value }, 'Privacy saved.')}
       />
       <Select
         label="Who can message me"
+        hint="Choose who may start a new chat with you."
         value={settings.whoCanMessage}
         options={CALL_PERMISSIONS}
-        onChange={(value) => void update({ whoCanMessage: value })}
+        onChange={(value) => void saveSetting({ whoCanMessage: value }, 'Privacy saved.')}
       />
     </Panel>
   );
@@ -175,7 +281,6 @@ function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
  * changes it, so delivery never has to guess where the person is.
  */
 function QuietHours({ settings }: { settings: UserSettingsDTO }) {
-  const update = useSettingsStore((state) => state.update);
   const zone = deviceTimeZone() ?? undefined;
   const on = Boolean(settings.dndStartsAt && settings.dndEndsAt);
   const start = settings.dndStartsAt ?? '22:00';
@@ -183,11 +288,14 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
   const shownZone = settings.timeZone ?? zone ?? 'UTC';
 
   const setWindow = (patch: { dndStartsAt?: string; dndEndsAt?: string }) => {
-    void update({
-      dndStartsAt: patch.dndStartsAt ?? start,
-      dndEndsAt: patch.dndEndsAt ?? end,
-      ...(zone ? { timeZone: zone } : {}),
-    });
+    void saveSetting(
+      {
+        dndStartsAt: patch.dndStartsAt ?? start,
+        dndEndsAt: patch.dndEndsAt ?? end,
+        ...(zone ? { timeZone: zone } : {}),
+      },
+      'Notifications saved.',
+    );
   };
 
   return (
@@ -197,13 +305,16 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
         hint={`Push notifications pause inside this window, on your clock (${shownZone}). It follows this device when you travel.`}
         checked={on}
         onChange={(value) =>
-          void (value
-            ? update({
-                dndStartsAt: start,
-                dndEndsAt: end,
-                ...(zone ? { timeZone: zone } : {}),
-              })
-            : update({ dndStartsAt: null, dndEndsAt: null }))
+          void saveSetting(
+            value
+              ? {
+                  dndStartsAt: start,
+                  dndEndsAt: end,
+                  ...(zone ? { timeZone: zone } : {}),
+                }
+              : { dndStartsAt: null, dndEndsAt: null },
+            'Notifications saved.',
+          )
         }
       />
 
@@ -216,7 +327,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
               value={start}
               aria-label="Quiet hours start"
               onChange={(event) => setWindow({ dndStartsAt: event.target.value })}
-              className="border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
+              className="min-h-11 border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
             />
           </label>
           <label className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
@@ -226,7 +337,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
               value={end}
               aria-label="Quiet hours end"
               onChange={(event) => setWindow({ dndEndsAt: event.target.value })}
-              className="border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
+              className="min-h-11 border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
             />
           </label>
         </div>
@@ -279,7 +390,7 @@ function PushOnThisDevice() {
 
       {status === 'off' || status === 'denied' ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="gold" size="sm" loading={busy} onClick={() => void enable()}>
+          <Button variant="gold" className="min-h-11" loading={busy} onClick={() => void enable()}>
             Turn on push
           </Button>
         </div>
@@ -290,10 +401,10 @@ function PushOnThisDevice() {
           <span className="text-xs text-[color:var(--titan-gold-300)]">
             On for this device
           </span>
-          <Button size="sm" loading={busy} onClick={() => void sendTest()}>
+          <Button className="min-h-11" loading={busy} onClick={() => void sendTest()}>
             Send test
           </Button>
-          <Button size="sm" variant="danger" onClick={() => void disable()}>
+          <Button className="min-h-11" variant="danger" onClick={() => void disable()}>
             Turn off
           </Button>
         </div>
@@ -306,46 +417,65 @@ function PushOnThisDevice() {
 }
 
 function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
-  const update = useSettingsStore((state) => state.update);
+  const silent = settings.soundPack === 'silent';
   return (
     <Panel eyebrow="The horn" title="Notifications">
       <Select
         label="Sound pack"
+        hint="The tones for new messages, calls and sends."
         value={settings.soundPack}
         options={SOUND_PACKS}
-        onChange={(value) => void update({ soundPack: value })}
+        onChange={(value) => {
+          void saveSetting({ soundPack: value }, 'Sound saved.');
+          if (value !== 'silent') playSound(value, 'message', settings.masterVolume);
+        }}
       />
-      <label className="flex items-center justify-between gap-4 py-2.5">
-        <span className="text-sm text-bone">Master volume</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={settings.masterVolume}
-          onChange={(event) => void update({ masterVolume: Number(event.target.value) })}
-          className="w-40 accent-[color:var(--titan-gold-500)]"
-        />
-      </label>
+      <div className="flex flex-wrap items-center gap-2 pb-2 pl-0.5">
+        <Button
+          className="min-h-11"
+          disabled={silent}
+          onClick={() => playSound(settings.soundPack, 'message', settings.masterVolume)}
+        >
+          Play preview
+        </Button>
+        <span className="text-xs text-bone/60">
+          {silent ? 'Silent has no sounds.' : 'Plays a sample with your volume.'}
+        </span>
+      </div>
+      <SliderSetting
+        label="Master volume"
+        hint="Loudness of the sounds and previews."
+        min={0}
+        max={1}
+        step={0.05}
+        value={settings.masterVolume}
+        format={(value) => `${Math.round(value * 100)}%`}
+        toPatch={(value) => ({ masterVolume: value })}
+        saved="Sound saved."
+      />
       <Switch
         label="Message sounds"
+        hint="Play a short tone when a new message arrives."
         checked={settings.soundOnMessage}
-        onChange={(value) => void update({ soundOnMessage: value })}
+        onChange={(value) => void saveSetting({ soundOnMessage: value }, 'Sound saved.')}
       />
       <Switch
         label="Call sounds"
+        hint="Ring when someone calls you."
         checked={settings.soundOnCall}
-        onChange={(value) => void update({ soundOnCall: value })}
+        onChange={(value) => void saveSetting({ soundOnCall: value }, 'Sound saved.')}
       />
       <Switch
         label="Send sounds"
+        hint="Play a soft click when a message leaves."
         checked={settings.soundOnSend}
-        onChange={(value) => void update({ soundOnSend: value })}
+        onChange={(value) => void saveSetting({ soundOnSend: value }, 'Sound saved.')}
       />
       <Switch
         label="Desktop notifications"
+        hint="Show a notification while VoidLink is open in this browser."
         checked={settings.desktopEnabled}
-        onChange={(value) => void update({ desktopEnabled: value })}
+        onChange={(value) => void saveSetting({ desktopEnabled: value }, 'Notifications saved.')}
       />
       <QuietHours settings={settings} />
       <PushOnThisDevice />
@@ -354,37 +484,49 @@ function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
 }
 
 function AppearanceSection({ settings }: { settings: UserSettingsDTO }) {
-  const update = useSettingsStore((state) => state.update);
   return (
     <Panel eyebrow="The forge" title="Appearance">
-      <label className="flex items-center justify-between gap-4 py-2.5">
-        <span className="text-sm text-bone">Theme intensity</span>
-        <input
-          type="range"
-          min={0.6}
-          max={1.4}
-          step={0.1}
-          value={settings.themeIntensity}
-          onChange={(event) => void update({ themeIntensity: Number(event.target.value) })}
-          className="w-40 accent-[color:var(--titan-gold-500)]"
-        />
-      </label>
+      <SliderSetting
+        label="Theme intensity"
+        hint="How strong the glow and colour are. Changes show at once."
+        min={THEME_INTENSITY.min}
+        max={THEME_INTENSITY.max}
+        step={0.1}
+        value={settings.themeIntensity}
+        format={(value) => `${Math.round(value * 100)}%`}
+        toPatch={(value) => ({ themeIntensity: value })}
+        preview={(value) => useUiStore.getState().setThemeIntensity(value)}
+        saved="Appearance saved."
+      />
+      <Switch
+        label="High contrast"
+        hint="Stronger borders and brighter text on every screen."
+        checked={settings.highContrast}
+        onChange={(value) => void saveSetting({ highContrast: value }, 'Appearance saved.')}
+      />
+      <Switch
+        label="Larger text"
+        hint="Makes all text about one tenth larger."
+        checked={settings.largerText}
+        onChange={(value) => void saveSetting({ largerText: value }, 'Appearance saved.')}
+      />
       <Switch
         label="Reduced motion"
         hint="Stills every animation, including the dust."
         checked={settings.reducedMotion}
-        onChange={(value) => void update({ reducedMotion: value })}
+        onChange={(value) => void saveSetting({ reducedMotion: value }, 'Appearance saved.')}
       />
       <Switch
         label="Low power mode"
         hint="Turns off the background scene and heavy blur."
         checked={settings.lowPowerMode}
-        onChange={(value) => void update({ lowPowerMode: value })}
+        onChange={(value) => void saveSetting({ lowPowerMode: value }, 'Appearance saved.')}
       />
       <Switch
         label="Film grain"
+        hint="Adds the fine dust texture over the background."
         checked={settings.grainEnabled}
-        onChange={(value) => void update({ grainEnabled: value })}
+        onChange={(value) => void saveSetting({ grainEnabled: value }, 'Appearance saved.')}
       />
     </Panel>
   );
@@ -429,8 +571,11 @@ function SessionsSection() {
           {sessions.map((session) => (
             <li key={session.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm text-bone">
-                  {session.userAgent ?? 'Unknown device'}
+                <p
+                  className="truncate text-sm text-bone"
+                  title={session.userAgent ?? undefined}
+                >
+                  {deviceLabel(session.userAgent)}
                   {session.current ? (
                     <span className="ml-2 text-xs uppercase tracking-[0.12em] text-bone/60">
                       this one
@@ -442,8 +587,9 @@ function SessionsSection() {
                 </p>
               </div>
               <Button
-                size="sm"
+                size="md"
                 variant="danger"
+                className="min-h-11 shrink-0"
                 onClick={() => setRevoking(session)}
                 disabled={session.current}
               >
@@ -483,25 +629,34 @@ export function SettingsScreen() {
         <p className="text-inscribed">The creed</p>
         <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Settings</h1>
 
-        <nav aria-label="Settings sections" className="mt-6 flex flex-wrap gap-2">
+        <nav
+          aria-label="Settings sections"
+          data-testid="settings-tabs"
+          className="-mx-1 mt-6 flex gap-2 overflow-x-auto px-1 pb-1"
+        >
           {SECTIONS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setSection(item.id)}
               aria-current={section === item.id ? 'page' : undefined}
-              className={
+              className={cn(
+                'min-h-11 shrink-0 whitespace-nowrap border px-4 text-xs uppercase tracking-[0.12em]',
                 section === item.id
-                  ? 'border border-[color:var(--titan-gold-500)] px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-bone'
-                  : 'border border-[color:var(--hairline)] px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-bone/55 hover:text-bone'
-              }
+                  ? 'border-[color:var(--titan-gold-500)] text-bone'
+                  : 'border-[color:var(--hairline)] text-bone/60 hover:text-bone',
+              )}
             >
               {item.label}
             </button>
           ))}
         </nav>
 
-        {error ? <p className="mt-4 text-sm text-[color:var(--ember)]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="mt-4 text-sm text-[color:var(--ember)]">
+            {error}
+          </p>
+        ) : null}
         {status === 'loading' && !settings ? (
           <p className="mt-6 text-sm text-bone/60">Loading settings…</p>
         ) : null}

@@ -25,6 +25,10 @@ export default function App() {
   const bootstrap = useAuthStore((state) => state.bootstrap);
   const lowPower = useUiStore((state) => state.lowPower);
   const forceReducedMotion = useUiStore((state) => state.forceReducedMotion);
+  const highContrast = useUiStore((state) => state.highContrast);
+  const largerText = useUiStore((state) => state.largerText);
+  const grainEnabled = useUiStore((state) => state.grainEnabled);
+  const themeIntensity = useUiStore((state) => state.themeIntensity);
   const [joinCode, setJoinCode] = useState<string | null>(() =>
     joinCodeFromPath(window.location.pathname),
   );
@@ -37,7 +41,11 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('low-power', lowPower);
     root.classList.toggle('reduce-motion', forceReducedMotion);
-  }, [lowPower, forceReducedMotion]);
+    root.classList.toggle('high-contrast', highContrast);
+    root.classList.toggle('larger-text', largerText);
+    root.classList.toggle('no-grain', !grainEnabled);
+    root.style.setProperty('--theme-intensity', String(themeIntensity));
+  }, [lowPower, forceReducedMotion, highContrast, largerText, grainEnabled, themeIntensity]);
 
   function leaveJoinScreen(conversation?: ConversationDTO) {
     window.history.replaceState(null, '', '/');

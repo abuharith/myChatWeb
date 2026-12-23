@@ -255,3 +255,20 @@
     text-wrap: balance;
   }
 }
+
+/* High contrast: lift the dimmed bone utilities to full bone text. The
+   attribute selector matches Tailwind's slash classes without escaping. */
+.high-contrast [class~='text-bone/55'],
+.high-contrast [class~='text-bone/60'],
+.high-contrast [class~='text-bone/70'],
+.high-contrast [class~='text-bone/75'],
+.high-contrast [class~='text-bone/80'],
+.high-contrast [class~='text-bone/85'],
+.high-contrast [class~='text-bone/90'] {
+  color: var(--bone);
+}
+
+.high-contrast [class~='border-[color:var(--hairline)]'],
+.high-contrast [class~='border-[color:var(--hairline-strong)]'] {
+  border-color: var(--hairline-strong);
+}
