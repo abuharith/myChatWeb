@@ -1,0 +1,213 @@
+# VoidLink polish audit (Step 0)
+
+Measured on 2026-12-23 in headless Chromium (Playwright) against the local dev
+stack (Vite + API + seeded accounts). **Nothing here was seen on a real phone.**
+Every screenshot in `docs/polish/before/` is named `<size>__<screen>.jpg`.
+
+## Sizes and method
+
+| Name | Viewport | DPR | Touch | Notes |
+| --- | --- | --- | --- | --- |
+| phone-small | 360×740 | 3 | yes | low-end Android |
+| phone | 390×844 | 3 | yes | iPhone class |
+| phone-large | 430×932 | 3 | yes | large phone |
+| phone-landscape | 844×390 | 2 | yes | rotated phone |
+| tablet-portrait | 768×1024 | 2 | yes | |
+| tablet-landscape | 1024×768 | 2 | yes | |
+| laptop | 1280×800 | 1 | no | |
+| desktop | 1920×1080 | 1 | no | |
+
+- 232 capture steps, 222 screenshots, **0 horizontal document overflow** in every
+  captured shot and **0 text under 12 px** detected by the DOM probe.
+- 10 steps could not be captured: Search and New chat at every width ≥ 844 px.
+  The cause is a real defect (**D8**, the message actions menu at ≥ 640 px does
+  not take focus, so Escape is ignored and its backdrop blocks every click), not
+  a missing screen. Re-capture after D8 is fixed.
+- Call states were set in the store (ringing/active/weak, group tiles 2/4/8);
+  this VM has no ICE candidates and no LiveKit server. Media bubbles (photo,
+  video, voice note), reply/reaction visuals, the story viewer and a real
+  on-screen keyboard were not captured (see "Not captured").
+- The "before" thread shows several "Missed video call" bubbles and a reported
+  "Audio call" because each capture run opens a call and closes it. That is test
+  data, not a product defect.
+- Contrast was checked by the existing token tests, not by a pixel scanner here.
+
+## Audit table
+
+Verdict: **good** = no defect seen at this size; **needs work** = one or more
+defects listed below (codes in brackets).
+
+| Screen | 360×740 | 390×844 | 430×932 | 844×390 | 768×1024 | 1024×768 | 1280×800 | 1920×1080 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sign in | needs work [D13,D14] | needs work [D13,D14] | needs work [D13,D14] | good layout [D13] | good layout [D13] | good layout [D13] | good layout [D13] | needs work [D13,D4] |
+| Register | needs work [D14] | needs work [D14] | needs work [D13] | needs work [D14] | good layout [D13] | good layout [D13] | good layout [D13] | good layout [D13] |
+| Welcome dialog | good | good | good | good | good | good | good | good |
+| Chat list (empty) | good [D13] | good [D13] | good [D13] | needs work [D2] | needs work [D3] | good layout [D13] | good layout | needs work [D4] |
+| Chat list (full) | needs work [D18,D17] | needs work [D18,D17] | needs work [D18,D17] | needs work [D18] | needs work [D18] | needs work [D18] | needs work [D18] | needs work [D18] |
+| Open chat (short) | needs work [D1,D7,D17,D19] | needs work [D1,D7,D17,D19] | needs work [D1,D7,D17,D19] | needs work [D2,D7] | **needs work [D3]** | needs work [D7] | needs work [D5,D6] | needs work [D4,D6] |
+| Open chat (long) | needs work [D1,D7] | needs work [D1,D7] | needs work [D1,D7] | needs work [D2,D7] | **needs work [D3]** | needs work [D7] | needs work [D5,D6] | needs work [D4,D6] |
+| Composer (idle) | needs work [D1,D17] | needs work [D1,D17] | needs work [D1,D17] | needs work [D2] | **needs work [D3]** | good | good | good with max width [D4] |
+| Composer (typing) | needs work [D1,D17] | needs work [D1,D17] | needs work [D1,D17] | needs work [D2] | **needs work [D3]** | good | good | good with max width [D4] |
+| Composer (recording) | needs work [D1] | needs work [D1] | needs work [D1] | good | good | good | good | good |
+| Attachment menu | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| Message actions menu | needs work [D9] | needs work [D9] | needs work [D9] | **needs work [D8]** | **needs work [D3,D8]** | needs work [D8] | needs work [D8] | needs work [D8] |
+| Search | needs work [D15] | needs work [D15] | needs work [D15] | not captured [D8] | not captured [D8] | not captured [D8] | not captured [D8] | not captured [D8] |
+| New chat | needs work [D16] | needs work [D16] | needs work [D16] | not captured [D8] | not captured [D8] | not captured [D8] | not captured [D8] | not captured [D8] |
+| Group chat | needs work [D17,D26] | needs work [D17,D26] | needs work [D17,D26] | needs work [D2] | **needs work [D3,D26]** | needs work [D26] | needs work [D5,D6] | needs work [D6,D4] |
+| Group info / shared media | unreachable [D26] | unreachable [D26] | unreachable [D26] | unreachable | unreachable [D26] | unreachable [D26] | needs work [D5,D6] | needs work [D6] |
+| Contacts | needs work [D19,D13] | needs work [D19,D13] | needs work [D19,D13] | needs work [D19] | needs work [D19] | needs work [D19] | needs work [D19] | needs work [D19] |
+| Calls list | needs work [D24] | needs work [D24] | needs work [D24] | needs work [D24] | needs work [D24] | needs work [D24] | needs work [D24] | needs work [D24] |
+| Pre-call dialog | good | good | good | good | good | good | good | good |
+| 1:1 call (ringing) | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] |
+| 1:1 call (active) | needs work [D10,D12] | needs work [D10,D12] | needs work [D10,D12] | needs work [D10,D12] | needs work [D10,D12] | needs work [D10,D12] | needs work [D10] | needs work [D10,D12] |
+| 1:1 call (weak) | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] |
+| Group call 2 tiles | needs work [D10,D11] | needs work [D10,D11] | needs work [D10,D11] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10,D11] |
+| Group call 4 tiles | needs work [D10,D11] | needs work [D10,D11] | needs work [D10,D11] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] | needs work [D10] |
+| Group call 8 tiles | **needs work [D10,D11]** | **needs work [D10,D11]** | **needs work [D10,D11]** | needs work [D10,D11] | needs work [D10,D11] | needs work [D10,D11] | needs work [D10,D11] | needs work [D10,D11] |
+| Status / stories | needs work [D19,D21] | needs work [D19,D21] | needs work [D19,D21] | needs work [D19] | needs work [D19] | needs work [D19] | needs work [D19] | needs work [D19] |
+| Settings (5 tabs) | needs work [D19] | needs work [D19] | needs work [D19] | good layout [D19] | good layout [D19] | good layout [D19] | good layout [D19] | good layout [D19] |
+| Admin | needs work [D20,D21] | needs work [D20,D21] | needs work [D20,D21] | needs work [D20] | needs work [D20] | needs work [D20] | needs work [D20] | needs work [D20] |
+| Install prompt | absent [D21] | absent [D21] | absent [D21] | absent | absent | absent | absent | absent |
+
+Notes on cells marked "good": the layout does not break and no target or text
+size fails at that size. It does not mean the screen is finished — type, colour
+and depth issues (D13, D19) apply on every size.
+
+## Defects found
+
+### Layout and shell
+
+- **D1 — Empty band under the composer and no top safe area.** Every phone chat
+  leaves ~70 CSS px of empty space between the composer and the tab bar, and the
+  chat header / screen top does not use `env(safe-area-inset-top)` (only the
+  tab bar and call/toast overlays use safe-area insets today).
+- **D2 — Breakpoints follow width only.** At 844×390 (phone landscape) the app
+  switches to the 768 px three-pane layout: rail 224 + list 330 leaves a broken
+  chat column with a 3-line placeholder and "R…/se…" header. At 640–767 px there
+  is still no tablet pattern.
+- **D3 — 768 px tablet is broken.** Rail 224 + list 330 leaves ~214 px for the
+  chat: the header cuts the peer name to "RK" and status to "L", the composer
+  textarea renders one letter per line, the voice hint wraps to six lines, and
+  the message actions menu runs off the right edge.
+- **D4 — Ultra-wide desktop chat is not constrained.** At 1920 px the chat
+  column is ~1090 px wide with a huge empty middle; sent bubbles sit against the
+  right edge and nothing is centred or capped.
+- **D5 — Laptop right panel squeezes the chat and cuts its own cards.** At
+  1280 px the chat is ~425 px wide because the 300 px details panel appears;
+  inside the panel the Details card is sliced ("Encryption at rest" cut) and the
+  group cards show empty headers only. At 1024 px the panel is hidden, so group
+  info and shared media cannot be opened at all.
+- **D6 — Right panel touches the viewport edge, group cards clipped.** On both
+  1280 and 1920 the panel's last card meets the right edge with no gutter, and
+  the group admin cards render only their headings with content cut mid-row.
+
+### Chat, thread, composer
+
+- **D7 — Thread spacing after restore.** On 360/390/768 the open thread shows a
+  large blank gap between the last normal message and the next bubbles (spacer
+  or windowing calculation), and the view is not reliably anchored to the newest
+  message when a long thread loads.
+- **D8 — Message actions menu is a pointer trap at ≥ 640 px.** Focus stays on
+  `<body>` (the focus effect runs while the menu is `visibility: hidden`), so
+  Escape and Tab are ignored; the full-screen `z-[90]` backdrop then blocks every
+  click until the user taps the backdrop. Reproduced at 1280×800. This is what
+  stopped the Search and New chat captures at 844–1920 px.
+- **D9 — Phone message sheet is clipped.** At 360 px the sheet extends past the
+  right edge (no right radius), sits on top of the composer and tab bar, and the
+  composer shows faintly through it.
+- **D17 — Phone chat header is crowded.** Back "Chats" (40 px), Search (36 px),
+  New chat (36 px) and two 44 px call buttons compete with the title in 360 px;
+  a group title is cut to "THE WAR …".
+- **D18 — Chat list row grid is incomplete.** No pin or mute indicators are
+  rendered, timestamps use wide-tracked mono AM/PM, the sign-out icon is 32 px,
+  and Search / New chat are 36 px icons.
+- **D26 — Group info and shared media are desktop-only.** On phones and tablets
+  there is no entry point; group admin and shared media only exist in the ≥ 1280
+  right panel.
+
+### Calls (visual only; logic untouched)
+
+- **D10 — Call surfaces are see-through.** The overlay background
+  `rgba(5,3,10,0.94)` lets the chat list, thread and composer show through in
+  1:1 and group calls, most clearly on desktop (the "Choose a conversation"
+  card shows through the group tiles). The self-view tile sits over the chat
+  and composer behind it.
+- **D11 — Group call grid.** 8 tiles use a 3×3 grid with one empty cell; at
+  360 px each tile is narrow, tile names truncate and "Mic off" wraps into the
+  name row; the grid does not adapt for 1 / 2 / 3–4 / 5–9 as required.
+- **D12 — 1:1 active call field.** With no remote video the middle is an empty
+  translucent field with only the name, timer and quality in the centre;
+  controls are 44 px and correct but look small on 1920.
+
+### Visual system
+
+- **D13 — Type and density.** Three families (Cinzel, Space Grotesk, JetBrains
+  Mono) loaded from Google Fonts (external requests) and used as: all-caps serif
+  display for nearly every heading and some buttons, wide-tracked mono uppercase
+  for every label/eyebrow/time. Screen titles vary (20/22/24/28 px) and every
+  screen has a lore eyebrow above a second eyebrow inside each panel ("The
+  creed / Settings", "The creed / Profile"). It reads as a themed demo, not a
+  product.
+- **D19 — Surface noise and background bleed.** Cards combine chamfered corners,
+  a border, an inner glow and two headings; the monolith art shows through the
+  translucent panels behind settings, contacts and empty states; on phones the
+  Settings tab row auto-scrolls so a label is cut in half with no scroll cue.
+- **D14 — Sign in / Register.** "Sign in" is shown twice (tab and submit), the
+  mode tabs are 40 px tall, Show password is 48×17 px, Forgot password is 33 px
+  tall, and the Register submit sits below the fold at 360×740.
+- **D15 — Search modal.** Input has a double gold border, "Only this chat"
+  wraps to three stacked lines, the modal floats mid-screen with a large empty
+  body and a 30 px Close target; no phone bottom sheet.
+- **D16 — New chat modal.** Input adornment/border overlaps, large empty result
+  area, lore title "Seek a titan".
+- **D20 — Admin and small controls.** Admin filter pills are 32 px tall on two
+  rows, "Messages · 7D" day line is clipped, "Look up" is 40 px; Calls
+  "Refresh" is 32 px; several call/reaction chips are 32×23 px.
+- **D21 — States.** No install prompt exists. Calls, Contacts, Status and Admin
+  have no skeleton, and no retry action on error; the empty Status card is a
+  large blank panel.
+
+### Native feel and motion (phone)
+
+- **D22 — Navigation is not a stack.** Back from a chat only uses the header
+  arrow; there is no slide transition between list → chat → details and the
+  system back gesture / browser back does not close the chat first.
+- **D23 — Touch and install details.** No `touch-action: manipulation`,
+  `overscroll-behavior`, or tap-highlight/selection control on controls;
+  `theme-color` is set but `color-scheme` is only in CSS; installed-mode status
+  bar/splash/icon not checked.
+
+## Not captured in Step 0
+
+| Item | Why | Plan |
+| --- | --- | --- |
+| Photo, video, voice note bubbles, reply and reactions | Media upload needs the S3 stack (not running locally); seeded reply/reaction rows were below the captured scroll range because of D7 | Capture in WP-P2/P7 with the local stack |
+| Composer attachment menu | It does not exist: the + button opens the OS file picker directly | Add or document in WP-P2 |
+| Search / New chat at 844–1920 | Blocked by D8 | Re-capture after WP-P2 |
+| Story viewer | No story seeded in this run | Capture in WP-P7 |
+| Group info forms (editing, invites, members) | Right-panel cards are clipped (D6) | Capture in WP-P4/P7 |
+| Keyboard open on phone | Headless Chromium has no on-screen keyboard; `visualViewport` is simulated only | Real-phone test script (WP-P7) |
+| Installed (standalone) mode, notch, home bar | Needs a real device or device emulation | Real-phone test script (WP-P7) |
+| Lighthouse | Not run yet | Before/after in WP-P6 |
+
+## Order of work from this audit
+
+1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
+   breakpoints by width and height (D2), phone stack and transitions (D22), touch
+   rules (D23).
+2. **WP-P2** chat: fix D8 first, then D7, D9, D17, D18, D15, D16, D26 entry on
+   phone, attachment menu, media bubbles with fixed aspect ratios.
+3. **WP-P3** calls: D10, D11, D12 (layout only).
+4. **WP-P4** tablet/laptop/desktop: D3, D4, D5, D6, D26, breakpoints at
+   639/640 and 1023/1024.
+5. **WP-P5** visual system: D13, D14, D19, D20, self-hosted fonts (≤ 100 KB,
+   ≤ 2 families), wordmark/brand constant, tokens doc.
+6. **WP-P6** D21, skeletons, optimistic send, motion, Lighthouse.
+7. **WP-P7** full re-capture into `docs/polish/after/`, update this table, add
+   the 10-step phone test script.
+
+## Owner inputs needed before WP-P2
+
+Nothing was pasted into the screenshot block. Please send 5 screenshots from the
+real phone: **chat list, open chat, composer with the keyboard open, call screen,
+settings**. Those guide WP-P2 first, before the rest of the polish work.
