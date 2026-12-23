@@ -395,6 +395,27 @@ profiles, and a new account for the ban check. Not two browser products.
   tried on a real phone or with a screen reader; High contrast and Larger text were
   not checked across every screen.
 
+## Phone shell (WP-P1)
+
+- Safe-area insets (`--safe-top`, `--safe-left`, `--safe-right`, `--safe-bottom`)
+  resolve to 0 on desktop browsers. The notch and home-bar padding was checked
+  only in code and with a stub, not on a real phone.
+- The on-screen keyboard path (`useVisualViewport`) was checked in headless
+  Chromium with a stub `visualViewport` of 500 px (dock hidden, composer ends at
+  the keyboard edge) and by jsdom tests. It was not tried on a real phone; iOS
+  Safari and Android Chrome report the keyboard differently.
+- The wide layout (`md`) now needs width >= 768 px and height >= 500 px, so a
+  very short desktop window also gets the single-pane phone layout. The 768 px
+  tablet chat column (D3) and the rest of the tablet/laptop/desktop work stay
+  open for WP-P4.
+- Browser Back closes an open chat on the phone layout and Forward reopens it.
+  Tab switches are not pushed to history, so Back on another tab leaves the
+  page. On the wide layout no history entry is pushed.
+- The chat slide-in uses the motion token, so the in-app motion switch and the
+  OS reduced-motion setting both stop it. It was not viewed frame by frame.
+- Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
+  the zoomed page.
+
 ## Search
 
 - Rare letters outside U+00A0–U+017F, U+0180–U+024F, U+0250–U+02AF, U+1D00–U+1DBF

@@ -92,6 +92,16 @@
   --focus-ring: 0 0 0 2px var(--void-black), 0 0 0 4px var(--titan-gold-500),
     0 0 22px -6px var(--titan-gold-300);
 
+  /* Safe areas and the visible viewport. useVisualViewport overrides
+     --app-height and --app-top on <html> while the on-screen keyboard is
+     open; without that the shell fills 100dvh. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --app-height: 100dvh;
+  --app-top: 0px;
+
   /* Motion */
   --ease-inertia: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-collapse: cubic-bezier(0.7, 0, 0.84, 0);

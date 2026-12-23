@@ -519,8 +519,12 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   return (
     <div
+      data-composer=""
       className={cn(
-        'relative border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.8)] px-3 pb-24 pt-3 backdrop-blur-md transition-colors md:px-4 md:pb-4',
+        // On a phone the dock sits right below the composer and carries the
+        // bottom safe-area inset; on the wide layout the composer is the last
+        // row, so it carries the inset itself. No empty band between them.
+        'relative border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.8)] px-3 pb-3 pt-3 backdrop-blur-md transition-colors md:px-4 md:pb-[max(1rem,var(--safe-bottom))]',
         dragging && 'bg-[rgba(75,29,122,0.25)]',
       )}
       onDragOver={(event) => {

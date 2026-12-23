@@ -277,9 +277,10 @@ export function GemDock({
   return (
     <nav
       aria-label="Primary"
+      data-dock="primary"
       className={cn(
-        'z-40 flex w-full shrink-0 flex-col border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.9)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md',
-        'md:h-full md:border-r md:border-t-0 md:pb-0',
+        'z-40 flex w-full shrink-0 flex-col border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.9)] pb-[var(--safe-bottom)] backdrop-blur-md',
+        'md:h-full md:border-r md:border-t-0 md:pb-[var(--safe-bottom)]',
         collapsed ? 'md:w-[72px]' : 'md:w-56',
         className,
       )}

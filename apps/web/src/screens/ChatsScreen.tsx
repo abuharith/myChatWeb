@@ -9,18 +9,26 @@ import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
+import { useChatBackStack } from '../hooks/useChatBackStack';
 import { useChatStore as useChat } from '../store/chat';
 import { useCallStore } from '../store/call';
 import { requestCall } from '../store/precall';
 import { NewConversationModal } from '../components/chat/NewConversationModal';
 import { SearchPanel } from '../components/chat/SearchPanel';
 
-function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => void }) {
+function ChatHeader({
+  onSearch,
+  onNew,
+  onBack,
+}: {
+  onSearch: () => void;
+  onNew: () => void;
+  onBack: () => void;
+}) {
   const conversation = useChat((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
   const presence = useChat((state) => state.presence);
-  const closeActive = useChat((state) => state.closeActive);
   const online = useChat((state) => state.online);
   const callPhase = useCallStore((state) => state.phase);
   const callNotice = useCallStore((state) => state.notice);
@@ -50,7 +58,7 @@ function ChatHeader({ onSearch, onNew }: { onSearch: () => void; onNew: () => vo
     <header className="flex items-center gap-2 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md sm:gap-3 md:px-5">
       <button
         type="button"
-        onClick={closeActive}
+        onClick={onBack}
         aria-label="Back to conversations"
         className="flex h-10 shrink-0 items-center gap-0.5 pr-1 text-bone/70 transition-colors hover:text-bone md:hidden"
       >
@@ -262,6 +270,11 @@ export function ChatsScreen() {
   const conversation = useChatStore((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
+  const closeActive = useChatStore((state) => state.closeActive);
+  const select = useChatStore((state) => state.select);
+  // On a phone an open chat is a step in history: system Back closes the chat
+  // before it leaves the page.
+  const { back } = useChatBackStack(activeId, { onClose: closeActive, onOpen: select });
   const [searchOpen, setSearchOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const openSearch = () => setSearchOpen(true);
@@ -282,11 +295,13 @@ export function ChatsScreen() {
         className={cn(
           'flex h-full min-h-0 min-w-0 flex-1 flex-col',
           !conversation && 'hidden md:flex',
+          // Slides in from the right when the chat opens on the phone layout.
+          conversation && 'pane-enter',
         )}
       >
         {conversation ? (
           <>
-            <ChatHeader onSearch={openSearch} onNew={openNew} />
+            <ChatHeader onSearch={openSearch} onNew={openNew} onBack={back} />
             <MessageList key={conversation.id} conversation={conversation} />
             <Composer conversation={conversation} />
           </>

@@ -779,7 +779,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         // The window corrects the offset itself; the browser's own scroll
         // anchoring would apply the same delta again and overshoot the bottom.
         style={{ overflowAnchor: 'none' }}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
+        className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 py-5 md:px-6"
         data-testid="message-scroller"
         tabIndex={-1}
       >
