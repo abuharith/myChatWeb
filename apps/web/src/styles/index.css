@@ -13,6 +13,8 @@
     /* Keep the reader's text size in landscape and at high zoom. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* No pull-to-refresh or rubber-band glow on the app shell. */
+    overscroll-behavior: none;
   }
 
   html,
@@ -31,6 +33,30 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* Touch: no double-tap zoom delay and no grey tap flash. Text in messages
+     and in inputs stays selectable; control labels do not select on a hold. */
+  a,
+  button,
+  label,
+  summary,
+  [role='button'],
+  [role='menuitem'],
+  [role='tab'],
+  [role='switch'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgba(201, 162, 39, 0.2);
+  }
+
+  button,
+  [role='button'],
+  [role='menuitem'],
+  [role='tab'],
+  [role='switch'] {
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   h1,
@@ -82,6 +108,38 @@
 }
 
 @layer components {
+  /* The app shell fills the visible viewport. Safe-area insets keep content
+     clear of the notch, the rounded corners and the home bar; on the phone
+     layout the dock adds the bottom inset itself. */
+  .app-shell {
+    position: fixed;
+    top: var(--app-top);
+    left: 0;
+    right: 0;
+    height: var(--app-height);
+    padding-top: var(--safe-top);
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+  }
+
+  /* Phone navigation stack: an opened chat slides in from the right. The
+     duration token drops to 1 ms under the in-app motion switch, and the
+     reduced-motion rule in tokens.css stops it for the OS setting. */
+  @keyframes pane-enter {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .pane-enter {
+    animation: pane-enter var(--dur-base) var(--ease-inertia);
+  }
+
   /* Stone + metal glass */
   .glass {
     background: var(--glass);
@@ -254,6 +312,20 @@
   .text-balance {
     text-wrap: balance;
   }
+}
+
+/* Phone layout with the on-screen keyboard open: the tab bar would sit
+   between the composer and the keys, so it steps out of the way. This is the
+   exact complement of the md screen in tailwind.config.ts. */
+@media (max-width: 767.98px), (max-height: 499.98px) {
+  [data-keyboard='open'] [data-dock='primary'] {
+    display: none;
+  }
+}
+
+/* The bottom inset is only needed while the tab bar is visible. */
+[data-keyboard='open'] [data-composer] {
+  padding-bottom: 0.75rem;
 }
 
 /* High contrast: lift the dimmed bone utilities to full bone text. The

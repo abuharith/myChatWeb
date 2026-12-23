@@ -190,11 +190,29 @@ and depth issues (D13, D19) apply on every size.
 | Installed (standalone) mode, notch, home bar | Needs a real device or device emulation | Real-phone test script (WP-P7) |
 | Lighthouse | Not run yet | Before/after in WP-P6 |
 
+## Package status
+
+| Package | State | Items fixed | Notes |
+| --- | --- | --- | --- |
+| WP-P1 phone shell | Done (`feat/wp-p1-phone-shell`) | D1 (empty band under the phone composer, top/side safe areas), D2 landscape phone keeps the single-pane layout, D22 (chat is a step in browser history, slide-in from the right), D23 (touch rules, dark colour scheme) | Keyboard path uses `visualViewport`; only simulated in headless Chromium. Still open: tablet pattern and D3 at 768 px (WP-P4). |
+| WP-P2 … WP-P7 | Not started | | |
+
+After screenshots for WP-P1 are in `docs/polish/after/` with the same
+`<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
+before shot: headless Chromium has no on-screen keyboard, so a stub
+`visualViewport` of 500 px stands in for one. The headless check measured a
+0 px gap between the phone composer and the tab bar at 360×740, 390×844,
+430×932 and 844×390 (was ~96 px), no horizontal overflow at any size, Back
+closing the chat and Forward reopening it at the four phone sizes, and no
+history entry pushed on the wide layouts. `tablet-portrait__chat-short.jpg` is
+kept in `after/` to show that the 768 px chat column (D3) is unchanged until
+WP-P4. Missed-call bubbles in the shots are test data, as in `before/`.
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
    breakpoints by width and height (D2), phone stack and transitions (D22), touch
-   rules (D23).
+   rules (D23). — **done** (see Package status).
 2. **WP-P2** chat: fix D8 first, then D7, D9, D17, D18, D15, D16, D26 entry on
    phone, attachment menu, media bubbles with fixed aspect ratios.
 3. **WP-P3** calls: D10, D11, D12 (layout only).

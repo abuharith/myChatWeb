@@ -132,7 +132,7 @@ export function ConversationList({
         <div
           ref={scrollRef}
           data-testid="conversation-scroller"
-          className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 md:pb-3"
+          className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2 pb-4 md:pb-3"
         >
           {loading && conversations.length === 0 ? (
             <div className="space-y-2 px-2 pt-2">

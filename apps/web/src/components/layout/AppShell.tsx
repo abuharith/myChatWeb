@@ -15,6 +15,7 @@ import {
   watchConversationLink,
 } from '../../lib/deepLink';
 import { loadScreen, saveScreen, SCREEN_LABELS, type ScreenId } from '../../lib/nav';
+import { useVisualViewport } from '../../hooks/useVisualViewport';
 import { clearWelcomePending, isWelcomePending } from '../../lib/welcome';
 import { startZoneHeartbeat } from '../../lib/zoneHeartbeat';
 import { useCallStore } from '../../store/call';
@@ -68,6 +69,7 @@ export function AppShell() {
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const loadNotifications = useNotificationStore((state) => state.load);
   const phase = useCallStore((state) => state.phase);
+  const viewport = useVisualViewport();
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
 
@@ -132,7 +134,10 @@ export function AppShell() {
   }, [syncTimeZone]);
 
   return (
-    <div className="relative z-10 flex h-[100dvh] w-full flex-col-reverse overflow-hidden md:flex-row">
+    <div
+      className="app-shell z-10 flex w-full flex-col-reverse overflow-hidden md:flex-row"
+      data-keyboard={viewport.keyboardOpen ? 'open' : 'closed'}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[200] focus:border focus:border-[color:var(--titan-gold-500)] focus:bg-[color:var(--abyss)] focus:px-3 focus:py-2 focus:text-sm focus:text-bone"

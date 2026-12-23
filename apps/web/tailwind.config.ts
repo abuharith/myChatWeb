@@ -8,6 +8,20 @@ import type { Config } from 'tailwindcss';
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
+    /**
+     * `md` is the shell layout breakpoint. It needs both width and height so a
+     * phone in landscape (844×390) keeps the single-pane phone layout instead
+     * of splitting 224 px of rail and 330 px of list out of a 390 px viewport.
+     * src/lib/layout.ts holds the same query for JavaScript; a test checks the
+     * two stay in step.
+     */
+    screens: {
+      sm: '640px',
+      md: { raw: '(min-width: 768px) and (min-height: 500px)' },
+      lg: '1024px',
+      xl: '1280px',
+      '2xl': '1536px',
+    },
     extend: {
       colors: {
         void: {
