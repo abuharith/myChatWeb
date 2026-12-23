@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { UserSettingsDTO } from '@voidlink/shared';
+
+const apiGet = vi.hoisted(() => vi.fn());
+const apiPatch = vi.hoisted(() => vi.fn());
+const playSound = vi.hoisted(() => vi.fn(() => true));
+const refreshUser = vi.hoisted(() => vi.fn(async () => {}));
+const pushRefresh = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock('../lib/api', () => ({
+  api: { get: apiGet, post: vi.fn(), patch: apiPatch, delete: vi.fn() },
+  ApiError: class ApiError extends Error {},
+}));
+vi.mock('../lib/sound', () => ({ playSound }));
+vi.mock('../store/auth', () => ({
+  useAuthStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({
+      user: { displayName: 'Ashka Vorn', avatarUrl: null },
+      refreshUser,
+    }),
+}));
+vi.mock('../store/push', () => {
+  const state = {
+    status: 'off',
+    busy: false,
+    error: null,
+    message: null,
+    refresh: pushRefresh,
+    enable: vi.fn(),
+    disable: vi.fn(),
+    sendTest: vi.fn(),
+  };
+  return {
+    usePushStore: (selector: (value: typeof state) => unknown) => selector(state),
+  };
+});
+
+import { SettingsScreen } from './SettingsScreen';
+import { useSettingsStore } from '../store/settings';
+import { useUiStore } from '../store/ui';
+import { useToastStore } from '../store/toast';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+function makeSettings(overrides: Partial<UserSettingsDTO> = {}): UserSettingsDTO {
+  return {
+    readReceipts: true,
+    lastSeenVisible: true,
+    whoCanCall: 'CONTACTS',
+    whoCanMessage: 'EVERYONE',
+    storyVisibility: 'CONTACTS',
+    themeIntensity: 1,
+    reducedMotion: false,
+    lowPowerMode: false,
+    highContrast: false,
+    largerText: false,
+    ambientHum: false,
+    grainEnabled: true,
+    masterVolume: 0.7,
+    soundPack: 'titan',
+    soundOnMessage: true,
+    soundOnCall: true,
+    soundOnSend: true,
+    pushEnabled: true,
+    desktopEnabled: true,
+    dndStartsAt: null,
+    dndEndsAt: null,
+    timeZone: null,
+    ...overrides,
+  };
+}
+
+let current = makeSettings();
+
+function renderScreen(settings: UserSettingsDTO = current) {
+  current = settings;
+  useSettingsStore.setState({ settings, status: 'ready', error: null, sessions: [] });
+  return render(React.createElement(SettingsScreen));
+}
+
+function toastMessages(): string[] {
+  return useToastStore.getState().toasts.map((toast) => toast.message);
+}
+
+describe('Settings screen (WP8)', () => {
+  beforeAll(() => {
+    apiGet.mockImplementation(async (url: string) =>
+      url.includes('sessions')
+        ? [
+            {
+              id: 's1',
+              userAgent:
+                'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              createdAt: '2026-12-20T10:00:00.000Z',
+              lastUsedAt: '2026-12-22T10:00:00.000Z',
+              expiresAt: '2027-01-20T10:00:00.000Z',
+              current: false,
+            },
+          ]
+        : {},
+    );
+  });
+
+  beforeEach(() => {
+    cleanup();
+    apiPatch.mockReset();
+    playSound.mockClear();
+    apiPatch.mockImplementation(async (_url: string, patch: Partial<UserSettingsDTO>) => ({
+      ...current,
+      ...patch,
+    }));
+    useUiStore.setState({
+      lowPower: false,
+      forceReducedMotion: false,
+      highContrast: false,
+      largerText: false,
+      grainEnabled: true,
+      themeIntensity: 1,
+    });
+    useToastStore.getState().clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('puts the five sections in one scrollable row of 44 px tabs', () => {
+    renderScreen();
+    const tabs = screen.getByTestId('settings-tabs');
+    expect(tabs.className).toContain('overflow-x-auto');
+    expect(tabs.className).not.toContain('flex-wrap');
+    const buttons = Array.from(tabs.querySelectorAll('button'));
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Profile',
+      'Privacy',
+      'Notifications',
+      'Appearance',
+      'Devices',
+    ]);
+    for (const button of buttons) {
+      expect(button.className).toContain('min-h-11');
+      expect(button.className).toContain('shrink-0');
+    }
+  });
+
+  it('applies High contrast and Larger text at once and confirms the save', async () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+
+    fireEvent.click(screen.getByRole('switch', { name: /High contrast/ }));
+    expect(useUiStore.getState().highContrast).toBe(true);
+    expect(useSettingsStore.getState().settings?.highContrast).toBe(true);
+    await waitFor(() => expect(toastMessages()).toContain('Appearance saved.'));
+    expect(apiPatch).toHaveBeenCalledWith('/v1/users/me/settings', { highContrast: true });
+
+    fireEvent.click(screen.getByRole('switch', { name: /Larger text/ }));
+    expect(useUiStore.getState().largerText).toBe(true);
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/v1/users/me/settings', { largerText: true }),
+    );
+    expect(screen.getByText('Makes all text about one tenth larger.')).toBeTruthy();
+    expect(screen.getByText('Stronger borders and brighter text on every screen.')).toBeTruthy();
+    // Two quick saves share one confirmation instead of stacking copies.
+    expect(
+      toastMessages().filter((message) => message === 'Appearance saved.').length,
+    ).toBe(1);
+  });
+
+  it('reverts an appearance switch and shows the error when the save fails', async () => {
+    apiPatch.mockRejectedValueOnce(new Error('offline'));
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+
+    fireEvent.click(screen.getByRole('switch', { name: /High contrast/ }));
+    expect(useUiStore.getState().highContrast).toBe(true);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('alert').textContent).toBe('Could not save that setting');
+    expect(useUiStore.getState().highContrast).toBe(false);
+    expect(toastMessages()).not.toContain('Appearance saved.');
+  });
+
+  it('previews theme intensity while the slider moves and saves once on release', async () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const slider = screen.getByLabelText('Theme intensity');
+
+    fireEvent.change(slider, { target: { value: '1.3' } });
+    expect(useUiStore.getState().themeIntensity).toBe(1.3);
+    expect(screen.getByText('130%')).toBeTruthy();
+    expect(apiPatch).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(slider);
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/v1/users/me/settings', { themeIntensity: 1.3 }),
+    );
+    await waitFor(() => expect(toastMessages()).toContain('Appearance saved.'));
+    expect(apiPatch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('How strong the glow and colour are. Changes show at once.')).toBeTruthy();
+  });
+
+  it('previews a sound pack, plays the sample and saves the choice', async () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play preview' }));
+    expect(playSound).toHaveBeenCalledWith('titan', 'message', 0.7);
+
+    const select = screen.getByLabelText(/Sound pack/);
+    fireEvent.change(select, { target: { value: 'monolith' } });
+    expect(playSound).toHaveBeenCalledWith('monolith', 'message', 0.7);
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/v1/users/me/settings', { soundPack: 'monolith' }),
+    );
+    await waitFor(() => expect(toastMessages()).toContain('Sound saved.'));
+
+    // Silent has nothing to play, so the preview button is off.
+    current = { ...current, soundPack: 'monolith' };
+    useSettingsStore.setState({ settings: { ...current, soundPack: 'silent' } });
+    cleanup();
+    renderScreen({ ...current, soundPack: 'silent' });
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(
+      (screen.getByRole('button', { name: 'Play preview' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByText('Silent has no sounds.')).toBeTruthy();
+  });
+
+  it('explains every notification toggle and select', () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    for (const hint of [
+      /The tones for new messages, calls and sends\./,
+      /Loudness of the sounds and previews\./,
+      /Play a short tone when a new message arrives\./,
+      /Ring when someone calls you\./,
+      /Play a soft click when a message leaves\./,
+      /Show a notification while VoidLink is open in this browser\./,
+    ]) {
+      expect(screen.getByText(hint)).toBeTruthy();
+    }
+    expect(screen.getByText(/Push notifications pause inside this window/)).toBeTruthy();
+  });
+
+  it('replaces the roadmap copy in the profile hint', () => {
+    renderScreen();
+    expect(
+      screen.getByText('Paste a link to an image. It shows on your profile and in chats.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/later pass/i)).toBeNull();
+  });
+
+  it('names devices in plain words and keeps the whole Sign out button', async () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Devices' }));
+
+    const name = await screen.findByText('Chrome on Linux');
+    expect(screen.queryByText(/Mozilla\/5\.0/)).toBeNull();
+    expect(name.getAttribute('title')).toContain('Mozilla/5.0');
+    const signOut = screen.getByRole('button', { name: 'Sign out' });
+    expect(signOut.className).toContain('min-h-11');
+    expect(signOut.className).toContain('shrink-0');
+    expect(signOut.textContent).toBe('Sign out');
+  });
+});

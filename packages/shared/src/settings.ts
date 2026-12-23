@@ -46,6 +46,8 @@ export const updateSettingsSchema = z.object({
   themeIntensity: z.number().min(THEME_INTENSITY.min).max(THEME_INTENSITY.max).optional(),
   reducedMotion: z.boolean().optional(),
   lowPowerMode: z.boolean().optional(),
+  highContrast: z.boolean().optional(),
+  largerText: z.boolean().optional(),
   ambientHum: z.boolean().optional(),
   grainEnabled: z.boolean().optional(),
 
@@ -84,6 +86,8 @@ export interface UserSettingsDTO {
   themeIntensity: number;
   reducedMotion: boolean;
   lowPowerMode: boolean;
+  highContrast: boolean;
+  largerText: boolean;
   ambientHum: boolean;
   grainEnabled: boolean;
 

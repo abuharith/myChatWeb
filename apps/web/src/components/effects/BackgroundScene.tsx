@@ -22,6 +22,7 @@ function supportsWebGL(): boolean {
  */
 export function BackgroundScene() {
   const lowPower = useUiStore((state) => state.lowPower);
+  const grainEnabled = useUiStore((state) => state.grainEnabled);
   const reducedMotion = useEffectiveReducedMotion();
   const [webgl, setWebgl] = useState(false);
 
@@ -46,7 +47,7 @@ export function BackgroundScene() {
 
       <TitanMonolith />
       <CursorAura />
-      <div className="grain-layer absolute inset-0 z-20" />
+      {grainEnabled ? <div className="grain-layer absolute inset-0 z-20" /> : null}
     </div>
   );
 }

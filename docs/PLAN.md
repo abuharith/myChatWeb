@@ -1534,3 +1534,20 @@ padding and gaps are smaller). Tests `callControls.dom.test.ts` and
 still unverified: real touch, group controls (no LiveKit here), and a real
 connected call (no ICE candidates; the active and poor state was set in the
 store).
+
+**Settings you can understand (WP8).** The `feat/wp8-settings` branch makes the
+Settings screen plain and working. The five sections sit in one scrollable row
+of 44 px tabs; every switch and select has a one-line hint; switches are 44 px
+wide with a clear knob. Theme intensity now previews at once (it scales the glow
+tokens) and saves on release. Sound packs preview through Web Audio tones with a
+Play preview button, and Silent turns the button off. High contrast and Larger
+text are new account settings (`highContrast`, `largerText`; additive migration
+`20261222000000_settings_accessibility`) that add classes on the page root.
+Film grain now turns the grain layer off. Saves confirm with one toast per panel;
+a failed save reverts the switch and shows the error. The Profile hint drops the
+roadmap copy; Devices shows plain names ("Chrome on Linux") and a full 44 px
+Sign out button. Tests: `settingsScreen.dom.test.ts`, `lib/sound.test.ts`,
+`lib/deviceName.test.ts`, `styles/contrast.test.ts`, server `settings.test.ts`.
+Shots 44–48 in `docs/ux-audit/`; `docs/KNOWN-GAPS.md` lists what is still
+unverified (real phone, screen reader, other screens with the two new modes,
+app-wide message/call sounds).

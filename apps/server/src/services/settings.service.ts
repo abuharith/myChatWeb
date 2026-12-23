@@ -22,6 +22,8 @@ function toDto(row: Awaited<ReturnType<typeof repo.ensure>>): UserSettingsDTO {
     themeIntensity: row.themeIntensity,
     reducedMotion: row.reducedMotion,
     lowPowerMode: row.lowPowerMode,
+    highContrast: row.highContrast,
+    largerText: row.largerText,
     ambientHum: row.ambientHum,
     grainEnabled: row.grainEnabled,
     masterVolume: row.masterVolume,

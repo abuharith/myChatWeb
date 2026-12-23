@@ -129,6 +129,8 @@ describe('settings', () => {
       .expect(200);
     expect(defaults.body.data.readReceipts).toBe(true);
     expect(defaults.body.data.masterVolume).toBeCloseTo(0.7);
+    expect(defaults.body.data.highContrast).toBe(false);
+    expect(defaults.body.data.largerText).toBe(false);
 
     const patched = await request(app)
       .patch('/v1/users/me/settings')
@@ -166,6 +168,34 @@ describe('settings', () => {
       .set(auth(readerToken))
       .send({ themeIntensity: 0.5, masterVolume: 2 })
       .expect(400);
+  });
+
+  it('stores the High contrast and Larger text switches on the account', async () => {
+    const patched = await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ highContrast: true, largerText: true })
+      .expect(200);
+    expect(patched.body.data).toMatchObject({ highContrast: true, largerText: true });
+
+    const reloaded = await request(app)
+      .get('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .expect(200);
+    expect(reloaded.body.data).toMatchObject({ highContrast: true, largerText: true });
+
+    await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ highContrast: 'yes' })
+      .expect(400);
+
+    const off = await request(app)
+      .patch('/v1/users/me/settings')
+      .set(auth(readerToken))
+      .send({ highContrast: false, largerText: false })
+      .expect(200);
+    expect(off.body.data).toMatchObject({ highContrast: false, largerText: false });
   });
 
   it('stores a quiet-hours window on the account clock', async () => {

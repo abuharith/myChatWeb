@@ -374,12 +374,26 @@ profiles, and a new account for the ban check. Not two browser products.
 - Blocks stop direct messages and calls, but a shared group conversation is not
   split or hidden.
 
-## Settings (6a)
+## Settings (WP8)
 
 - The avatar field takes an image URL. It does not reuse the presign upload picker yet.
-- `themeIntensity` is stored and returned but does not yet multiply the CSS glow.
-- Sound packs are stored and exposed; no audio plays them yet.
-- Sessions show the user agent, not a friendly device name.
+- Theme intensity scales the glow tokens (violet, gold and gem shadows); it does not
+  retune the nebula shader or gradient stops.
+- High contrast raises the hairline and glass tokens, removes panel blur and lifts
+  dimmed bone text to full bone. It does not change photos, media or the scene.
+- Larger text scales rem-based text by 12.5%; icons, fixed pixel sizes and the
+  viewport layout stay the same. Checked on the Settings screen only.
+- Sound packs preview through Web Audio tones in Settings (Play preview and on pack
+  change). Message, call and send sounds do not play in the chat or call screens yet.
+  Browsers without Web Audio play nothing; a page with no user gesture can stay silent.
+- High contrast and Larger text are new columns (`highContrast`, `largerText`,
+  migration `20261222000000_settings_accessibility`); older settings rows get false.
+- Sessions show a plain browser and system name (for example "Chrome on Linux"), with
+  the raw user agent only as a tooltip. Unknown agents show "Unknown device".
+- Rapid saves in one panel share one toast while it is visible.
+- Viewed in headless Chromium at 360×800 only (shots 44–48 in `docs/ux-audit/`). Not
+  tried on a real phone or with a screen reader; High contrast and Larger text were
+  not checked across every screen.
 
 ## Search
 
