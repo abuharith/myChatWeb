@@ -119,9 +119,11 @@ Run after the stack is up. It checks:
 - the Socket.IO WebSocket upgrade works through nginx,
 - a presigned upload, completion and download round-trip works (it creates a
   throwaway `smoke_*` account; remove it in Admin when done),
-- LiveKit answers on `http://<TAILSCALE_IP>:7880`, and a LiveKit WebSocket
-  upgrade through `wss://<host>:7443` works (it creates and deletes a
-  throwaway `smoke-*` room),
+- LiveKit answers on `http://<TAILSCALE_IP>:7880`, and LiveKit signaling works:
+  it creates and deletes a throwaway `smoke-*` room over the Twirp HTTPS API at
+  `https://<host>:7443` and upgrades the WebSocket over `wss://<host>:7443`. If
+  this fails, the message prints the `LIVEKIT_URL` it expects
+  (`wss://<host>:7443`) next to the value found in `.env.production`,
 - the API entrypoint calls no package downloader, and `prisma` and `tsx` are
   installed in the image,
 - coturn accepts TCP on `<TAILSCALE_IP>:3478`.
@@ -343,9 +345,21 @@ The app stops answering when the laptop suspends, sleeps or closes its lid.
   `LIVEKIT_URL=wss://<host>:7443` in `.env.production`, that
   `tailscale serve status` lists 7443 as tailnet only, that
   `tailscale funnel status` shows Funnel off, and read
-  `scripts/prod-compose.sh logs livekit`. `scripts/smoke.sh` tests the LiveKit
-  WebSocket over HTTPS. 1-to-1 calls do not use LiveKit and keep working
-  without it.
+  `scripts/prod-compose.sh logs livekit`. `scripts/smoke.sh` tests LiveKit
+  signaling (room create over `https://<host>:7443`, WebSocket upgrade over
+  `wss://<host>:7443`). 1-to-1 calls do not use LiveKit and keep working
+  without it. An older `.env.production` may still say
+  `LIVEKIT_URL=wss://<host>:7880`; browsers on an HTTPS page block that, so fix
+  that one line and start the stack again:
+
+  ```bash
+  sed -i 's|^LIVEKIT_URL=.*|LIVEKIT_URL=wss://<host>:7443|' .env.production
+  scripts/prod-compose.sh up -d
+  ```
+
+  Do not re-run `node scripts/generate-secrets.mjs --force` for this. `--force`
+  changes the database password, so the API can no longer connect to the
+  existing database.
 - **Uploads fail (photo, video or voice note).** The presigned `PUT` goes
   directly to MinIO on `https://<host>:9443`. If `S3_PUBLIC_ENDPOINT` is wrong or
   port 9443 is not served, the browser shows a network error. Check

@@ -170,8 +170,8 @@ if command -v node >/dev/null 2>&1; then
   livekit_secret="$(env_value LIVEKIT_API_SECRET)"
   livekit_url="$(env_value LIVEKIT_URL)"
   if [ -z "$livekit_key" ] || [ -z "$livekit_secret" ]; then
-    fail "LiveKit keys are missing in $ENV_FILE" "Run: node scripts/generate-secrets.mjs --host ${host} --ip ${ip} --force"
-  elif wss_out="$(node --input-type=module - "$livekit_key" "$livekit_secret" "wss://${host}:7443" <<'NODE' 2>&1
+    fail "LiveKit keys are missing in $ENV_FILE" "Run: node scripts/generate-secrets.mjs --host ${host} --ip ${ip} --force. Warning: --force changes the database password, so the API can no longer connect to the existing database."
+  elif wss_out="$(node --input-type=module - "$livekit_key" "$livekit_secret" "https://${host}:7443" <<'NODE' 2>&1
 import { createHmac } from 'node:crypto';
 const [apiKey, apiSecret, base] = process.argv.slice(2);
 const b64 = (value) => Buffer.from(value).toString('base64url');
@@ -217,13 +217,13 @@ try {
   await twirp('DeleteRoom', admin, { room }).catch(() => {});
 }
 function host_display(value) {
-  return value.replace(/^wss:\/\//, '');
+  return value.replace(/^https?:\/\//, '');
 }
 NODE
 )"; then
     pass "LiveKit WebSocket upgrade over HTTPS works ($wss_out)"
   else
-    fail "LiveKit WebSocket upgrade over HTTPS (wss://${host}:7443) failed" "$wss_out — check LIVEKIT_URL=${livekit_url:-empty} in $ENV_FILE, that scripts/tailscale-serve.sh mounted HTTPS 7443 to 127.0.0.1:7880, and 'scripts/prod-compose.sh logs livekit'."
+    fail "LiveKit WebSocket upgrade over HTTPS (wss://${host}:7443) failed" "$wss_out — LIVEKIT_URL expected wss://${host}:7443, found '${livekit_url:-empty}' in $ENV_FILE. Edit that one line and restart: sed -i 's|^LIVEKIT_URL=.*|LIVEKIT_URL=wss://${host}:7443|' $ENV_FILE && scripts/prod-compose.sh up -d. Do NOT re-run generate-secrets.mjs --force: --force changes the database password and the API can no longer connect to the existing database. Also check that scripts/tailscale-serve.sh mounted HTTPS 7443 to 127.0.0.1:7880, and 'scripts/prod-compose.sh logs livekit'."
   fi
 fi
 

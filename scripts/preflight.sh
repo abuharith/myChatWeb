@@ -23,6 +23,10 @@ env_value() {
   sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -n 1
 }
 
+# --force rewrites every secret, including the database password. On an existing
+# install that leaves the API unable to connect to the current database.
+FORCE_WARNING="Do NOT re-run generate-secrets.mjs --force on an existing install: --force changes the database password and the API can no longer connect to the existing database."
+
 # --- Docker and Compose -----------------------------------------------------
 if command -v docker >/dev/null 2>&1; then
   pass "Docker installed ($(docker --version 2>/dev/null | head -n 1))"
@@ -77,7 +81,7 @@ if [ -f "$ENV_FILE" ]; then
   if [ "$(env_value NODE_ENV)" = "production" ]; then
     pass "NODE_ENV is production"
   else
-    fail "NODE_ENV is not production in $ENV_FILE" "Regenerate the file with: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+    fail "NODE_ENV is not production in $ENV_FILE" "Set NODE_ENV=production in $ENV_FILE, then run scripts/prod-compose.sh up -d. Regenerating with 'node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force' also resets it. $FORCE_WARNING"
   fi
 
   required_keys=(
@@ -99,7 +103,7 @@ if [ -f "$ENV_FILE" ]; then
   if [ ${#missing[@]} -eq 0 ] && [ ${#empty[@]} -eq 0 ]; then
     pass "All required values are set in $ENV_FILE"
   else
-    fail "Values missing or empty in $ENV_FILE: ${missing[*]:-} ${empty[*]:-}" "Regenerate with: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+    fail "Values missing or empty in $ENV_FILE: ${missing[*]:-} ${empty[*]:-}" "Fill in the missing lines in $ENV_FILE, then run scripts/prod-compose.sh up -d. Regenerating with 'node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force' also fills them. $FORCE_WARNING"
   fi
 
   public_host="$(env_value PUBLIC_HOST)"
@@ -109,7 +113,7 @@ if [ -f "$ENV_FILE" ]; then
     if [ "$livekit_url" = "$expected_livekit_url" ]; then
       pass "LIVEKIT_URL uses the HTTPS WebSocket proxy ($livekit_url)"
     else
-      fail "LIVEKIT_URL is '${livekit_url:-empty}', expected $expected_livekit_url" "Set LIVEKIT_URL=$expected_livekit_url in $ENV_FILE (group calls need wss:// through tailscale serve on 7443), or rerun: node scripts/generate-secrets.mjs --host $public_host --ip ${tailscale_ip:-<tailscale-ip>} --force"
+      fail "LIVEKIT_URL is '${livekit_url:-empty}', expected $expected_livekit_url" "Re-edit that one line, then start the stack again: sed -i 's|^LIVEKIT_URL=.*|LIVEKIT_URL=$expected_livekit_url|' $ENV_FILE && scripts/prod-compose.sh up -d. Group calls need wss:// through tailscale serve on 7443 (an older .env.production may still say :7880, which browsers block on an HTTPS page). $FORCE_WARNING"
     fi
   fi
 
@@ -117,7 +121,7 @@ if [ -f "$ENV_FILE" ]; then
   if [ -z "$dev_hits" ]; then
     pass "$ENV_FILE has no development defaults"
   else
-    fail "$ENV_FILE contains development defaults" "Regenerate with: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+    fail "$ENV_FILE contains development defaults" "Generate real secrets with: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force. $FORCE_WARNING"
   fi
 
   env_ip="$(env_value TAILSCALE_IP)"
@@ -125,17 +129,17 @@ if [ -f "$ENV_FILE" ]; then
     if [ "$env_ip" = "$tailscale_ip" ]; then
       pass "TAILSCALE_IP matches this machine ($env_ip)"
     else
-      fail "TAILSCALE_IP ($env_ip) does not match 'tailscale ip -4' ($tailscale_ip)" "Rerun: node scripts/generate-secrets.mjs --host $(env_value PUBLIC_HOST) --ip $tailscale_ip --force"
+      fail "TAILSCALE_IP ($env_ip) does not match 'tailscale ip -4' ($tailscale_ip)" "Edit that line, then start the stack again: sed -i 's|^TAILSCALE_IP=.*|TAILSCALE_IP=$tailscale_ip|' $ENV_FILE && scripts/prod-compose.sh up -d. (Rerunning node scripts/generate-secrets.mjs --host $(env_value PUBLIC_HOST) --ip $tailscale_ip --force also fixes it. $FORCE_WARNING)"
     fi
   elif [ -z "$env_ip" ]; then
-    fail "TAILSCALE_IP is missing in $ENV_FILE" "Rerun: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+    fail "TAILSCALE_IP is missing in $ENV_FILE" "Add TAILSCALE_IP=${tailscale_ip:-<tailscale-ip>} to $ENV_FILE, then run scripts/prod-compose.sh up -d. $FORCE_WARNING"
   fi
 
   for cfg in docker/coturn.prod.conf docker/livekit.prod.yaml; do
     if [ ! -f "$cfg" ]; then
       fail "$cfg is missing" "Run: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>}"
     elif grep -qE 'devkey|devsecret|dev-turn-secret|dev-only-' "$cfg"; then
-      fail "$cfg contains a development value" "Run: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force"
+      fail "$cfg contains a development value" "Run: node scripts/generate-secrets.mjs --host <host> --ip ${tailscale_ip:-<tailscale-ip>} --force. $FORCE_WARNING"
     else
       pass "$cfg present without development defaults"
     fi
