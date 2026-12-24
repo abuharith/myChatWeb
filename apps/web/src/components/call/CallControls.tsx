@@ -50,7 +50,7 @@ export function CallControl({ icon, label, tone = 'normal', testId, onClick }: C
       onClick={onClick}
       data-testid={testId}
       className={cn(
-        'flex min-h-14 min-w-16 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs leading-none transition-colors',
+        'flex min-h-14 min-w-16 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs leading-none transition-colors sm:min-h-16 sm:min-w-20 sm:gap-1.5 sm:px-3 sm:text-sm lg:min-h-20 lg:min-w-24 lg:px-4',
         tone === 'normal' &&
           'border-[color:var(--hairline)] bg-white/[0.04] text-bone/80 hover:text-bone',
         tone === 'ember' &&
@@ -59,7 +59,9 @@ export function CallControl({ icon, label, tone = 'normal', testId, onClick }: C
           'border-[color:rgba(155,92,255,0.55)] bg-[rgba(155,92,255,0.16)] text-[color:var(--gem-violet)]',
       )}
     >
-      <span aria-hidden>{icon}</span>
+      <span aria-hidden className="[&_svg]:h-5 [&_svg]:w-5 sm:[&_svg]:h-6 sm:[&_svg]:w-6">
+        {icon}
+      </span>
       <span>{label}</span>
     </button>
   );
@@ -80,9 +82,9 @@ export function EndCallButton({
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="flex min-h-14 min-w-20 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] px-3 text-xs leading-none text-[color:var(--gem-crimson)] hover:brightness-110"
+      className="flex min-h-14 min-w-20 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[color:rgba(255,77,109,0.55)] bg-[rgba(255,77,109,0.16)] px-3 text-xs leading-none text-[color:var(--gem-crimson)] hover:brightness-110 sm:min-h-16 sm:min-w-24 sm:gap-1.5 sm:px-4 sm:text-sm lg:min-h-20 lg:min-w-28 lg:px-5"
     >
-      <span aria-hidden>
+      <span aria-hidden className="[&_svg]:h-5 [&_svg]:w-5 sm:[&_svg]:h-6 sm:[&_svg]:w-6">
         <CallIcon name="phone" />
       </span>
       <span>{label}</span>
@@ -100,7 +102,7 @@ export function CallControlsBar({
   return (
     <div
       data-testid="call-controls"
-      className="flex flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-[color:var(--hairline)] bg-[rgba(9,5,16,0.8)] px-1.5 py-3 sm:gap-3 sm:px-4 sm:py-4"
+      className="flex flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-[color:var(--hairline)] bg-[#090510] px-1.5 py-3 sm:gap-3 sm:px-4 sm:py-4 lg:py-5"
     >
       <div className="flex items-center gap-2 sm:gap-3">{children}</div>
       {/* Divider and end button stay together when the bar wraps on a narrow phone. */}

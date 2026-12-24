@@ -385,7 +385,10 @@ export function CallOverlay() {
   const isVideo = call?.kind === 'VIDEO';
 
   return (
-    <div className="fixed inset-0 z-[75] flex flex-col bg-[rgba(5,3,10,0.94)]">
+    <div
+      className="fixed inset-0 z-[75] flex flex-col bg-[var(--void-black)] pb-[var(--safe-bottom)] pt-[var(--safe-top)]"
+      data-testid="call-overlay"
+    >
       <div className="relative flex-1 overflow-hidden">
         {remoteStream ? (
           <Video
@@ -402,20 +405,33 @@ export function CallOverlay() {
         ) : null}
 
         {!hasRemoteVideo ? (
-          <div className="flex h-full flex-col items-center justify-center gap-4">
-            <div className="relative">
+          <div
+            className="relative flex h-full flex-col items-center justify-center gap-5 px-6 py-10 sm:gap-6"
+            data-testid="call-stage"
+          >
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(55% 50% at 50% 42%, rgba(75,29,122,0.4), rgba(5,3,10,0) 72%)',
+              }}
+            />
+            <div className="relative scale-[1.35] sm:scale-150 lg:scale-[1.85]">
               <div
                 aria-hidden
-                className="absolute inset-0 -z-10 animate-pulse blur-2xl"
+                className="absolute inset-0 animate-pulse blur-2xl"
                 style={{
                   background:
-                    'radial-gradient(circle, rgba(155,92,255,0.28), transparent 70%)',
+                    'radial-gradient(circle, rgba(155,92,255,0.35), transparent 70%)',
                 }}
               />
               <Avatar name={name} size="xl" gem="violet" />
             </div>
-            <div className="text-center">
-              <h2 className="font-display text-2xl tracking-[0.08em] text-bone">{name}</h2>
+            <div className="relative text-center">
+              <h2 className="font-display text-2xl tracking-[0.08em] text-bone sm:text-3xl lg:text-4xl">
+                {name}
+              </h2>
               <CallStatusLine
                 phase={phase}
                 name={name}
@@ -453,7 +469,10 @@ export function CallOverlay() {
         ) : null}
 
         {(isVideo || screenSharing) && (localStream || screenStream) ? (
-          <div className="absolute bottom-4 right-4 w-32 overflow-hidden border border-[color:var(--hairline-strong)] bg-black/60 shadow-[var(--shadow-plate)] sm:w-44">
+          <div
+            className="absolute bottom-4 right-4 w-32 overflow-hidden border border-[color:var(--hairline-strong)] bg-black shadow-[var(--shadow-plate)] sm:bottom-6 sm:right-6 sm:w-48 lg:w-56"
+            data-testid="local-tile"
+          >
             <Video
               stream={screenStream ?? localStream}
               muted

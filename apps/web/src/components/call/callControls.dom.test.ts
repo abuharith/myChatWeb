@@ -12,6 +12,7 @@ vi.mock('../../lib/ringtone', () => ({ startRingtone: vi.fn(), stopRingtone: vi.
 
 import { CallOverlay } from './CallOverlay';
 import { PreCallDialog } from './PreCallDialog';
+import { GROUP_GRID_COLUMNS } from '../../lib/callGrid';
 import { useCallStore, bindCallSocket, resetCallSession } from '../../store/call';
 import { useGroupCallStore } from '../../store/groupCall';
 import { usePreCallStore } from '../../store/precall';
@@ -228,6 +229,192 @@ describe('call overlay controls and states', () => {
 
     await screen.findByRole('dialog', { name: 'Start a voice call with Rune Kael?' });
     expect(useCallStore.getState().phase).toBe('idle');
+  });
+
+  it('paints the direct and group call surfaces opaque with safe-area padding (D10)', () => {
+    setupSocket();
+    useCallStore.setState({
+      phase: 'active',
+      call: videoCall,
+      answeredAtMs: Date.now(),
+      quality: 'GOOD',
+    });
+    const direct = render(React.createElement(CallOverlay));
+    const overlay = screen.getByTestId('call-overlay');
+    expect(overlay.className).toContain('bg-[var(--void-black)]');
+    expect(overlay.className).not.toContain('0.94');
+    expect(overlay.className).toContain('pt-[var(--safe-top)]');
+    expect(overlay.className).toContain('pb-[var(--safe-bottom)]');
+    // D12: the stage gives the field a backdrop instead of a translucent hole.
+    expect(screen.getByTestId('call-stage').className).toContain('relative');
+    expect(screen.getByTestId('call-stage').textContent).toContain('Rune Kael');
+    direct.unmount();
+
+    useCallStore.setState({ phase: 'active', call: groupCall, answeredAtMs: Date.now() });
+    useGroupCallStore.setState({ connected: true, tiles: [], answeredAtMs: Date.now() });
+    render(React.createElement(CallOverlay));
+    const group = screen.getByTestId('group-call');
+    expect(group.className).toContain('bg-[var(--void-black)]');
+    expect(group.className).not.toContain('0.94');
+    expect(group.className).toContain('pt-[var(--safe-top)]');
+    expect(group.className).toContain('pb-[var(--safe-bottom)]');
+  });
+
+  it('grows the shared call controls on wider screens without shrinking them (D12)', () => {
+    setupSocket();
+    useCallStore.setState({
+      phase: 'active',
+      call: videoCall,
+      answeredAtMs: Date.now(),
+      cameraOn: true,
+    });
+    render(React.createElement(CallOverlay));
+    for (const name of ['Mute', 'Video off', 'Share screen', 'End call']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.className).toContain('min-h-14');
+      expect(button.className).toContain('sm:min-h-16');
+      expect(button.className).toContain('lg:min-h-20');
+      expect(button.className).toContain('sm:text-sm');
+    }
+  });
+
+  it('lays out 1, 2, 3–4 and 5–9 group tiles with no empty cell (D11)', () => {
+    setupSocket();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: false,
+        media: '',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    const names = [
+      'Ashka Vorn',
+      'Rune Kael',
+      'Sable Orr',
+      'Bram Holt',
+      'Cyra Vale',
+      'Dax Marr',
+      'Elin Sorn',
+      'Fenn Ro',
+      'Ivo Marn',
+    ];
+    const tilesFor = (count: number) =>
+      names.slice(0, count).map((name, index) => ({
+        identity: `tile-${index}`,
+        name,
+        isLocal: index === 0,
+        micEnabled: index !== 2,
+        cameraEnabled: false,
+        screenSharing: index === 3,
+        video: null,
+        audio: null,
+      }));
+    const expected: [number, string][] = [
+      [1, '1'],
+      [2, '2'],
+      [3, '2-1'],
+      [4, '2-2'],
+      [5, '3-2'],
+      [6, '3-3'],
+      [7, '3-2-2'],
+      [8, '3-3-2'],
+      [9, '3-3-3'],
+    ];
+    useCallStore.setState({ phase: 'active', call: groupCall, answeredAtMs: Date.now() });
+    render(React.createElement(CallOverlay));
+    for (const [count, plan] of expected) {
+      act(() =>
+        useGroupCallStore.setState({
+          connected: true,
+          answeredAtMs: Date.now(),
+          tiles: tilesFor(count),
+        }),
+      );
+      const grid = screen.getByTestId('group-grid');
+      expect(grid.getAttribute('data-rows')).toBe(plan);
+      const tiles = screen.getAllByTestId('group-tile');
+      expect(tiles).toHaveLength(count);
+      // Eight tiles fill every row: 2 + 2 + 2 spans of the six-column grid.
+      const spans = tiles
+        .map((tile) => Number(/span (\d+)/.exec(tile.getAttribute('style') ?? '')?.[1] ?? 0))
+        .reduce((sum, span) => sum + span, 0);
+      expect(spans).toBe(GROUP_GRID_COLUMNS * plan.split('-').length);
+    }
+
+    // A tile name truncates; the mic and share markers never wrap the label.
+    act(() =>
+      useGroupCallStore.setState({
+        connected: true,
+        answeredAtMs: Date.now(),
+        tiles: tilesFor(4),
+      }),
+    );
+    const micOff = screen.getByText('Mic off');
+    expect(micOff.className).toContain('sr-only');
+    expect(micOff.parentElement?.className).toContain('shrink-0');
+    expect(screen.getByText('Sharing screen').className).toContain('sr-only');
+    const chip = micOff.closest('p');
+    expect(chip?.className).toContain('min-w-0');
+    expect(chip?.querySelector('.truncate')?.textContent).toBe('Sable Orr');
+  });
+
+  it('uses two columns on a portrait phone and stacks two tiles (D11)', () => {
+    setupSocket();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(max-width: 767.98px) and (orientation: portrait)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    const tiles = ['Ashka Vorn', 'Rune Kael'].map((name, index) => ({
+      identity: `tile-${index}`,
+      name,
+      isLocal: index === 0,
+      micEnabled: true,
+      cameraEnabled: false,
+      screenSharing: false,
+      video: null,
+      audio: null,
+    }));
+    useCallStore.setState({ phase: 'active', call: groupCall, answeredAtMs: Date.now() });
+    useGroupCallStore.setState({ connected: true, answeredAtMs: Date.now(), tiles });
+    render(React.createElement(CallOverlay));
+    expect(screen.getByTestId('group-grid').getAttribute('data-rows')).toBe('1-1');
+    // Leave matchMedia absent for the tests that follow (the hook handles it).
+    vi.stubGlobal('matchMedia', undefined);
+  });
+
+  it('uses four columns and two rows for eight tiles on a short landscape screen (D11)', () => {
+    setupSocket();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(max-height: 499.98px)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    const tiles = Array.from({ length: 8 }, (_, index) => ({
+      identity: `tile-${index}`,
+      name: `Titan ${index + 1}`,
+      isLocal: index === 0,
+      micEnabled: true,
+      cameraEnabled: false,
+      screenSharing: false,
+      video: null,
+      audio: null,
+    }));
+    useCallStore.setState({ phase: 'active', call: groupCall, answeredAtMs: Date.now() });
+    useGroupCallStore.setState({ connected: true, answeredAtMs: Date.now(), tiles });
+    render(React.createElement(CallOverlay));
+    expect(screen.getByTestId('group-grid').getAttribute('data-rows')).toBe('4-4');
+    vi.stubGlobal('matchMedia', undefined);
   });
 
   it('uses the same worded controls in a group call and offers Rejoin while it runs', async () => {
