@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ConversationDTO } from '@voidlink/shared';
 import { cn } from '../lib/cn';
+import { CHAT_COLUMN_CLASS } from '../lib/layout';
 import { useChatStore } from '../store/chat';
 import { ConversationList } from '../components/chat/ConversationList';
 import { MessageList } from '../components/chat/MessageList';
@@ -54,7 +55,8 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
   const canCall = callPhase === 'idle';
 
   return (
-    <header className="flex items-center gap-1 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-2 py-2.5 backdrop-blur-md sm:gap-3 sm:px-3 md:px-5">
+    <header className="border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-2 py-2.5 backdrop-blur-md sm:px-3 md:px-5">
+      <div className={cn(CHAT_COLUMN_CLASS, 'flex items-center gap-1 sm:gap-3')}>
       <button
         type="button"
         onClick={onBack}
@@ -100,7 +102,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
         </h1>
         <p className="truncate font-mono text-xs text-bone/60">
           {isGroup
-            ? `${conversation.participants.length} titans`
+            ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
             : status === 'ONLINE'
               ? 'online'
               : lastSeen
@@ -116,7 +118,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
           onClick={onInfo}
           aria-label="Chat details"
           title="Chat details"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] xl:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] 2xl:hidden"
         >
           <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden>
             <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -217,9 +219,10 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
             </button>
           </>
         )}
-        <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 sm:flex">
+        <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 xl:flex">
           <GemIcon gem="emerald" size={9} active /> live
         </span>
+      </div>
       </div>
     </header>
   );
@@ -269,7 +272,7 @@ function ChatDetailsSheet({
   const dialogRef = useDialogFocus(true, onClose);
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[color:rgba(5,3,10,0.72)] backdrop-blur-sm xl:hidden"
+      className="fixed inset-0 z-50 flex justify-end bg-[color:rgba(5,3,10,0.72)] backdrop-blur-sm 2xl:hidden"
       onClick={onClose}
     >
       <div
@@ -278,7 +281,7 @@ function ChatDetailsSheet({
         aria-modal="true"
         aria-label="Chat details"
         data-testid="chat-details-sheet"
-        className="flex h-full w-[min(320px,90vw)] flex-col border-l border-[color:var(--hairline)] shadow-glow-gold"
+        className="flex h-full w-[min(360px,92vw)] flex-col border-l border-[color:var(--hairline)] shadow-glow-gold"
         onClick={(event) => event.stopPropagation()}
       >
         <PeerPanel conversation={conversation} onClose={onClose} />
@@ -312,7 +315,7 @@ export function ChatsScreen() {
     <div className="flex h-full min-h-0 w-full">
       <aside
         className={cn(
-          'h-full w-full shrink-0 border-r border-[color:var(--hairline)] md:w-[330px]',
+          'h-full w-full shrink-0 border-r border-[color:var(--hairline)] md:w-[280px] xl:w-[320px]',
           activeId && 'hidden md:block',
         )}
       >
@@ -339,7 +342,7 @@ export function ChatsScreen() {
       </section>
 
       {conversation ? (
-        <PeerPanel conversation={conversation} className="hidden w-[300px] xl:flex" />
+        <PeerPanel conversation={conversation} className="hidden w-[320px] 2xl:flex" />
       ) : null}
       {conversation && infoOpen ? (
         <ChatDetailsSheet conversation={conversation} onClose={() => setInfoOpen(false)} />
