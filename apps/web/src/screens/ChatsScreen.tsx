@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ConversationDTO } from '@voidlink/shared';
 import { cn } from '../lib/cn';
 import { useChatStore } from '../store/chat';
 import { ConversationList } from '../components/chat/ConversationList';
@@ -10,21 +11,19 @@ import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
 import { formatLastSeen } from '../lib/format';
 import { useChatBackStack } from '../hooks/useChatBackStack';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useChatStore as useChat } from '../store/chat';
 import { useCallStore } from '../store/call';
 import { requestCall } from '../store/precall';
 import { NewConversationModal } from '../components/chat/NewConversationModal';
 import { SearchPanel } from '../components/chat/SearchPanel';
 
-function ChatHeader({
-  onSearch,
-  onNew,
-  onBack,
-}: {
-  onSearch: () => void;
-  onNew: () => void;
-  onBack: () => void;
-}) {
+/**
+ * The open chat's header. On a phone it keeps only what a conversation needs:
+ * back, the title, chat details and the two call buttons. Search and New chat
+ * live on the list header, so the title has room and nothing is cut.
+ */
+function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void }) {
   const conversation = useChat((state) =>
     state.conversations.find((item) => item.id === state.activeId),
   );
@@ -55,14 +54,15 @@ function ChatHeader({
   const canCall = callPhase === 'idle';
 
   return (
-    <header className="flex items-center gap-2 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-3 py-3 backdrop-blur-md sm:gap-3 md:px-5">
+    <header className="flex items-center gap-1 border-b border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.72)] px-2 py-2.5 backdrop-blur-md sm:gap-3 sm:px-3 md:px-5">
       <button
         type="button"
         onClick={onBack}
         aria-label="Back to conversations"
-        className="flex h-10 shrink-0 items-center gap-0.5 pr-1 text-bone/70 transition-colors hover:text-bone md:hidden"
+        title="Back to conversations"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-bone/70 transition-colors hover:bg-white/[0.05] hover:text-bone md:hidden"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
           <path
             d="M14 5l-7 7 7 7"
             fill="none"
@@ -72,7 +72,6 @@ function ChatHeader({
             strokeLinejoin="round"
           />
         </svg>
-        <span className="text-xs">Chats</span>
       </button>
 
       <span className="hidden shrink-0 sm:block">
@@ -111,35 +110,30 @@ function ChatHeader({
         </p>
       </div>
 
-      <div className="flex items-center gap-0.5 sm:gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
-          onClick={onSearch}
-          aria-label="Search messages"
-          title="Search messages"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/70 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] md:hidden"
+          onClick={onInfo}
+          aria-label="Chat details"
+          title="Chat details"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] xl:hidden"
         >
-          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
-            <circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M15 15l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={onNew}
-          aria-label="New conversation"
-          title="New conversation"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-bone/70 transition-colors hover:bg-white/[0.05] hover:text-[color:var(--titan-gold-300)] md:hidden"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
-            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden>
+            <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="M12 11v5.2M12 7.6v.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            />
           </svg>
         </button>
         {callNotice && callNotice.conversationId === conversation.id ? (
           <p
             role="status"
             data-testid="call-notice"
-            className="max-w-[15rem] text-right text-xs leading-snug text-[color:var(--titan-gold-300)]"
+            className="max-w-[9rem] text-right text-xs leading-snug text-[color:var(--titan-gold-300)] sm:max-w-[15rem]"
           >
             {callNotice.text}
           </p>
@@ -265,6 +259,34 @@ function EmptyChannel({ onNew }: { onNew: () => void }) {
   );
 }
 
+function ChatDetailsSheet({
+  conversation,
+  onClose,
+}: {
+  conversation: ConversationDTO;
+  onClose: () => void;
+}) {
+  const dialogRef = useDialogFocus(true, onClose);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[color:rgba(5,3,10,0.72)] backdrop-blur-sm xl:hidden"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chat details"
+        data-testid="chat-details-sheet"
+        className="flex h-full w-[min(320px,90vw)] flex-col border-l border-[color:var(--hairline)] shadow-glow-gold"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <PeerPanel conversation={conversation} onClose={onClose} />
+      </div>
+    </div>
+  );
+}
+
 export function ChatsScreen() {
   const activeId = useChatStore((state) => state.activeId);
   const conversation = useChatStore((state) =>
@@ -277,8 +299,14 @@ export function ChatsScreen() {
   const { back } = useChatBackStack(activeId, { onClose: closeActive, onOpen: select });
   const [searchOpen, setSearchOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const openSearch = () => setSearchOpen(true);
   const openNew = () => setNewOpen(true);
+
+  // Switching chats or closing the active one dismisses the details sheet.
+  useEffect(() => {
+    setInfoOpen(false);
+  }, [activeId]);
 
   return (
     <div className="flex h-full min-h-0 w-full">
@@ -301,7 +329,7 @@ export function ChatsScreen() {
       >
         {conversation ? (
           <>
-            <ChatHeader onSearch={openSearch} onNew={openNew} onBack={back} />
+            <ChatHeader onBack={back} onInfo={() => setInfoOpen(true)} />
             <MessageList key={conversation.id} conversation={conversation} />
             <Composer conversation={conversation} />
           </>
@@ -310,7 +338,12 @@ export function ChatsScreen() {
         )}
       </section>
 
-      {conversation ? <PeerPanel conversation={conversation} /> : null}
+      {conversation ? (
+        <PeerPanel conversation={conversation} className="hidden w-[300px] xl:flex" />
+      ) : null}
+      {conversation && infoOpen ? (
+        <ChatDetailsSheet conversation={conversation} onClose={() => setInfoOpen(false)} />
+      ) : null}
 
       <NewConversationModal open={newOpen} onClose={() => setNewOpen(false)} />
       <SearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />

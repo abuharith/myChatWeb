@@ -416,6 +416,47 @@ profiles, and a new account for the ban check. Not two browser products.
 - Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
   the zoomed page.
 
+## Chat polish (WP-P2)
+
+- The phone chat header shows back, title, details and the two call buttons.
+  Search messages and New conversation now live only on the chat list header on
+  the phone layout, so the title has room at 360 px; in-chat search from the
+  phone is reached by going back to the list. The "Only this chat" filter shows
+  on the wide layout, where the list and the chat share the screen.
+- Chat list: a mute marker is shown from `mutedUntil` while the mute has not run
+  out. No pin marker is shown because a conversation has no pin in the data
+  model (only messages can be pinned, and those show in the pinned tray); that
+  needs an API/DB change and was out of scope.
+- The message actions button sits beside the bubble in the free side of the row
+  and is shown on hover or keyboard focus; touch opens the same menu by
+  long-press or right-click, which shows it as the bottom sheet. The old
+  in-flow 44 px row was what made the large gap between messages on 360/390/768.
+- Thread anchoring after late media load uses a `ResizeObserver` on the thread
+  content while the reader is pinned, in a mid-history view on the wide layout.
+  Checked by jsdom test and headless Chromium; real-phone late image load was
+  not tried.
+- The dark band under the chat header was the scroller top padding plus the
+  first day divider's top margin; it is now 12 px (measured in headless
+  Chromium at 360×740).
+- The Chat details sheet on phones and tablets reuses `PeerPanel` unchanged;
+  the clipped cards visible in it are D6 and stay open for WP-P4.
+- The attach menu offers "Photo or video" and "Document or audio"; both open the
+  same hidden file input with a narrower `accept` list. There is no separate
+  camera-capture option (the system picker may still offer the camera).
+- Photo and video bubbles use the stored width and height for a fixed aspect
+  ratio, clamped to 0.8–1.78, so extreme images are cropped (`object-cover`).
+  Media uploading itself was not re-tested here (no S3 stack in this run), so
+  the photo/video bubble shapes are covered by unit and jsdom checks only.
+- New chat and search now dock as phone bottom sheets (the shared `Modal` gains
+  an opt-in `sheet` prop used by New chat; other dialogs stay centred).
+- Owner phone screenshots: only 3 of 5 arrived (chat list, status, open chat).
+  The composer with the real keyboard open, the call screen and settings are
+  still missing. The keyboard path remains simulated in headless Chromium.
+- Status screen: "New story" and "Post a story" are still two gold buttons for
+  the same action (noticed on the owner's status screenshot); left for WP-P5/6.
+- After shots exist for phone-small, phone and laptop only; tablet, desktop and
+  the rest are re-captured in WP-P7.
+
 ## Search
 
 - Rare letters outside U+00A0–U+017F, U+0180–U+024F, U+0250–U+02AF, U+1D00–U+1DBF

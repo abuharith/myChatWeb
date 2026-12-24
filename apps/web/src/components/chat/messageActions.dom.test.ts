@@ -342,6 +342,65 @@ describe('message actions menu and announcements', () => {
     expect(screen.queryByText('the first line')).toBeNull();
   });
 
+  it('floats the menu inside the window on a wide screen and keeps keyboard focus on it', async () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    try {
+      renderThread();
+      const trigger = screen.getByRole('button', { name: 'Message actions for: my reply' });
+      openActions('my reply');
+      const menu = screen.getByRole('menu', { name: 'Message actions' });
+      // The floating menu is visible before it takes focus; a hidden menu
+      // would drop focus on <body> and ignore Escape and Tab.
+      expect(menu.style.visibility).toBe('visible');
+      const left = Number.parseInt(menu.style.left, 10);
+      const top = Number.parseInt(menu.style.top, 10);
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left).toBeLessThanOrEqual(1280 - 220 - 8);
+      expect(top).toBeLessThanOrEqual(800 - 8);
+      expect(document.activeElement?.textContent).toBe('Reply');
+
+      // Tab closes the menu and puts focus back on the actions button.
+      fireEvent.keyDown(menu, { key: 'Tab' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+
+      // Reopened: Escape does the same from any item.
+      openActions('my reply');
+      const again = screen.getByRole('menu', { name: 'Message actions' });
+      fireEvent.keyDown(again, { key: 'ArrowDown' });
+      expect(document.activeElement?.textContent).toBe('React');
+      fireEvent.keyDown(again, { key: 'Escape' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    }
+  });
+
+  it('keeps the actions button out of the flow and takes the band off the first day divider', () => {
+    renderThread();
+    const trigger = screen.getByRole('button', { name: 'Message actions for: my reply' });
+    expect(trigger.parentElement?.className).toMatch(/\babsolute\b/);
+    expect(trigger.parentElement?.parentElement?.className).toContain('relative');
+    expect(trigger.className).toContain('group-hover/message:opacity-100');
+    expect(trigger.className).toContain('focus-visible:opacity-100');
+
+    const rows = document.querySelectorAll('[data-message-id]');
+    const firstDivider = rows[0]?.firstElementChild as HTMLElement;
+    expect(firstDivider.className).toContain('mt-0');
+    expect(firstDivider.className).not.toContain('my-5');
+  });
+
   it('keeps a confirm dialog for delete for everyone and names the consequence on the button', async () => {
     const tombstone = {
       ...myMessage,

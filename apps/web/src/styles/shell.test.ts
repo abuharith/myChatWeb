@@ -62,3 +62,48 @@ describe('phone shell guards (WP-P1)', () => {
     expect(indexCss).toContain('animation: pane-enter var(--dur-base) var(--ease-inertia);');
   });
 });
+
+describe('phone chat guards (WP-P2)', () => {
+  const searchPanel = read(SRC, 'components/chat/SearchPanel.tsx');
+  const modal = read(SRC, 'components/ui/Modal.tsx');
+  const input = read(SRC, 'components/ui/Input.tsx');
+  const messageList = read(SRC, 'components/chat/MessageList.tsx');
+  const conversationList = read(SRC, 'components/chat/ConversationList.tsx');
+  const actionsMenu = read(SRC, 'components/chat/MessageActionsMenu.tsx');
+
+  it('hides the dock while a chat is open and gives the composer the bottom inset', () => {
+    expect(appShell).toContain('data-chat-open');
+    expect(indexCss).toContain("[data-chat-open='true'] [data-dock='primary']");
+    expect(indexCss).toContain(
+      "[data-chat-open='true']:not([data-keyboard='open']) [data-composer]",
+    );
+    expect(indexCss).toContain('padding-bottom: max(0.75rem, var(--safe-bottom));');
+  });
+
+  it('docks search, new chat and the message menu as phone sheets', () => {
+    expect(indexCss).toContain('.sheet-phone.chamfer {');
+    expect(searchPanel).toContain('sheet-phone');
+    expect(searchPanel).toContain('whitespace-nowrap');
+    expect(modal).toContain('sheet-phone');
+    expect(actionsMenu).toContain('inset-x-0 bottom-0');
+    expect(actionsMenu).toContain("if (!ready) return;");
+  });
+
+  it('does not draw a second focus ring inside Input', () => {
+    expect(input).toContain('focus-visible:shadow-none');
+  });
+
+  it('keeps the thread tight and anchored (D7)', () => {
+    expect(messageList).toContain("index === 0 ? 'mb-4 mt-0' : 'my-5'");
+    expect(messageList).toContain('pointer-events-none absolute bottom-0');
+    expect(messageList).toContain('new ResizeObserver');
+    expect(messageList).toContain('pb-5 pt-3 md:px-6 md:py-5');
+  });
+
+  it('sizes the list header controls to 44 px and shows a mute marker (D18)', () => {
+    expect(conversationList).toContain('aria-label="Muted"');
+    expect(conversationList).toContain('tabular-nums');
+    expect(chatsScreen).toContain('xl:hidden');
+    expect(chatsScreen).toContain('ChatDetailsSheet');
+  });
+});

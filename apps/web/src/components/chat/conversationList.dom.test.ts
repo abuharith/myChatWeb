@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ConversationDTO } from '@voidlink/shared';
 import { ConversationList } from './ConversationList';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
@@ -44,5 +45,55 @@ describe('conversation list empty state', () => {
     expect(screen.getByText('No conversations yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start a chat' }));
     expect(onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses 44 px header controls, plain timestamps and a mute marker (D18)', () => {
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    const past = new Date(Date.now() - 3600_000).toISOString();
+    const row = {
+      type: 'DIRECT' as const,
+      title: null,
+      description: null,
+      avatarUrl: null,
+      myRole: 'OWNER' as const,
+      mutedUntil: future,
+      lastMessageAt: null,
+      unreadCount: 0,
+      participants: [],
+      peer: {
+        id: 'p1',
+        username: 'rune',
+        displayName: 'Rune',
+        avatarUrl: null,
+        presence: 'ONLINE' as const,
+        lastSeenAt: null,
+      },
+      lastMessage: {
+        body: 'hello',
+        type: 'TEXT' as const,
+        senderId: 'p1',
+        createdAt: new Date().toISOString(),
+      },
+    };
+    const conversations: ConversationDTO[] = [
+      { ...row, id: 'c1' },
+      { ...row, id: 'c2', title: 'Quiet', mutedUntil: past },
+    ];
+    useChatStore.setState({ conversations, loadingConversations: false });
+
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onNew: vi.fn() }));
+
+    for (const name of ['Sign out', 'Search messages', 'New conversation']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.className).toContain('h-11');
+      expect(button.className).toContain('w-11');
+    }
+
+    // Only the chat with a mute that has not run out shows the marker.
+    expect(screen.getAllByRole('img', { name: 'Muted' })).toHaveLength(1);
+
+    const stamps = document.querySelectorAll('span.tabular-nums');
+    expect(stamps.length).toBe(2);
+    for (const stamp of stamps) expect(stamp.className).not.toContain('font-mono');
   });
 });

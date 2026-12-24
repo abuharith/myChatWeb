@@ -69,6 +69,7 @@ export function AppShell() {
   const unreadCalls = useNotificationStore((state) => state.unreadCount);
   const loadNotifications = useNotificationStore((state) => state.load);
   const phase = useCallStore((state) => state.phase);
+  const activeChatId = useChatStore((state) => state.activeId);
   const viewport = useVisualViewport();
   const loadSettings = useSettingsStore((state) => state.load);
   const syncTimeZone = useSettingsStore((state) => state.syncTimeZone);
@@ -137,6 +138,9 @@ export function AppShell() {
     <div
       className="app-shell z-10 flex w-full flex-col-reverse overflow-hidden md:flex-row"
       data-keyboard={viewport.keyboardOpen ? 'open' : 'closed'}
+      data-chat-open={
+        activeScreen === 'chats' && activeChatId ? 'true' : undefined
+      }
     >
       <a
         href="#main-content"

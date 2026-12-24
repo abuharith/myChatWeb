@@ -156,10 +156,11 @@ describe('starting a call from the Calls and Chats screens', () => {
 
     const videoButton = screen.getByRole('button', { name: 'Start a video call' });
     expect(videoButton.className).toContain('h-11');
-    // The phone gap is tighter so a peer name fits between the back button and
-    // the search, new-chat and call buttons.
+    // The phone gap is tight so a peer or group name fits between the 44 px
+    // back button and the details and call buttons (search and new chat live on
+    // the list header, WP-P2).
     const header = screen.getByRole('heading', { name: 'Rune Kael' }).closest('header');
-    expect(header?.className).toContain('gap-2');
+    expect(header?.className).toContain('gap-1');
     expect(header?.className).toContain('sm:gap-3');
     fireEvent.click(videoButton);
 
