@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { WIDE_LAYOUT_QUERY, matchesWideLayout } from './layout';
+import {
+  CHAT_COLUMN_CLASS,
+  DOCKED_PANEL_QUERY,
+  RAIL_QUERY,
+  TABLET_QUERY,
+  WIDE_LAYOUT_QUERY,
+  matchesWideLayout,
+} from './layout';
 
 const tailwindConfig = readFileSync(
   resolve(__dirname, '..', '..', 'tailwind.config.ts'),
@@ -19,6 +26,22 @@ describe('shell layout breakpoint', () => {
     // The default md screen is width-only and would turn landscape phones into
     // the three-pane layout.
     expect(tailwindConfig).not.toMatch(/\bmd:\s*'768px'/);
+  });
+
+  it('keeps every wider screen height-aware too', () => {
+    for (const query of [TABLET_QUERY, RAIL_QUERY, DOCKED_PANEL_QUERY]) {
+      expect(query).toContain('(min-height: 500px)');
+      expect(tailwindConfig).toContain(`raw: '${query}'`);
+    }
+    // No wide breakpoint falls back to a width-only pixel screen; only `sm`
+    // stays width-only, inside the phone layout.
+    expect(tailwindConfig).not.toMatch(/\b(md|lg|xl|2xl):\s*'\d+px'/);
+    expect(tailwindConfig).toContain("sm: '640px'");
+  });
+
+  it('uses one centred chat column on wide screens', () => {
+    expect(CHAT_COLUMN_CLASS).toContain('mx-auto');
+    expect(CHAT_COLUMN_CLASS).toContain('max-w-[840px]');
   });
 
   it('reads the media query result', () => {

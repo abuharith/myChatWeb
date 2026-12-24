@@ -28,7 +28,10 @@ export function Panel({
   return (
     <section
       className={cn(
-        'chamfer relative overflow-hidden',
+        // shrink-0: inside a scrolling flex column (the chat details panel) a
+        // plate must keep its full height and scroll, not be squashed into its
+        // own header with the body clipped (D6).
+        'chamfer relative shrink-0 overflow-hidden',
         variant === 'heavy' ? 'glass-heavy' : 'glass',
         className,
       )}

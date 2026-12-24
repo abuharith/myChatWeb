@@ -3,6 +3,7 @@ import type { AttachmentDTO, ConversationDTO, UserSummaryDTO } from '@voidlink/s
 import { formatBytes } from '../../lib/format';
 import { replyBodyPreview } from '../../lib/reply';
 import { cn } from '../../lib/cn';
+import { CHAT_COLUMN_CLASS } from '../../lib/layout';
 import { uploadMedia } from '../../lib/media';
 import { matchMentionPeople, mentionQueryAt, type MentionQuery } from '../../lib/mentions';
 import { useVoiceRecorder, type VoiceClip } from '../../hooks/useVoiceRecorder';
@@ -580,6 +581,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         }}
       />
 
+      <div className={cn(CHAT_COLUMN_CLASS, 'relative')}>
       {!online ? (
         <p
           role="status"
@@ -898,7 +900,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               <div
                 role="menu"
                 aria-label="Attach to message"
-                className="absolute bottom-full left-2 z-30 mb-1 w-60 border border-[color:var(--hairline)] bg-[#0c0814] p-1 shadow-glow-gold"
+                className="absolute bottom-full left-0 z-30 mb-1 w-60 border border-[color:var(--hairline)] bg-[#0c0814] p-1 shadow-glow-gold"
               >
                 <button
                   type="button"
@@ -1073,7 +1075,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                   void submit();
                 }
               }}
-              placeholder={`Message ${conversation.title ?? conversation.peer?.displayName ?? 'the channel'}…`}
+              placeholder="Message…"
               aria-label="Message text"
               aria-autocomplete="list"
               aria-expanded={mention !== null && mentionPeople.length > 0}
@@ -1107,12 +1109,13 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         </div>
       )}
 
-      <p className="mt-1.5 hidden px-1 font-mono text-xs text-bone/60 md:block">
+      <p className="mt-1.5 hidden px-1 font-mono text-xs text-bone/60 lg:block">
         Enter to send · Shift+Enter for a new line · @ to mention · hold the mic to record ·
         drag, paste or attach media
       </p>
 
       <Lightbox item={stagedPreview} onClose={() => setStagedPreview(null)} />
+      </div>
     </div>
   );
 }

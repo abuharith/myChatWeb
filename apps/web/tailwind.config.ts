@@ -9,18 +9,19 @@ const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     /**
-     * `md` is the shell layout breakpoint. It needs both width and height so a
-     * phone in landscape (844×390) keeps the single-pane phone layout instead
-     * of splitting 224 px of rail and 330 px of list out of a 390 px viewport.
-     * src/lib/layout.ts holds the same query for JavaScript; a test checks the
-     * two stay in step.
+     * `md` and up are the wide shell layout breakpoints. Each needs both width
+     * and height so a phone in landscape (844×390) keeps the single-pane phone
+     * layout, and a short desktop window never mixes wide rules with it.
+     * `sm` stays width-only: it only scales controls and type inside the phone
+     * layout. src/lib/layout.ts holds the same queries for JavaScript; a test
+     * checks the two stay in step.
      */
     screens: {
       sm: '640px',
       md: { raw: '(min-width: 768px) and (min-height: 500px)' },
-      lg: '1024px',
-      xl: '1280px',
-      '2xl': '1536px',
+      lg: { raw: '(min-width: 1024px) and (min-height: 500px)' },
+      xl: { raw: '(min-width: 1280px) and (min-height: 500px)' },
+      '2xl': { raw: '(min-width: 1536px) and (min-height: 500px)' },
     },
     extend: {
       colors: {

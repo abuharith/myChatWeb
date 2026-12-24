@@ -416,6 +416,46 @@ profiles, and a new account for the ban check. Not two browser products.
 - Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
   the zoomed page.
 
+## Wide layout and consistency (WP-P4)
+
+- Layout only: no API, database or call-logic change.
+- Every wide breakpoint (`md` 768, `lg` 1024, `xl` 1280, `2xl` 1536) now also
+  needs a height of 500 px. `sm` (640) stays width-only because it only scales
+  controls inside the phone layout. A short desktop window gets the phone layout
+  (single pane, bottom dock); this was measured at 1280×420 in headless Chromium.
+- Below 1280 px the left rail is a 72 px icon strip. Its buttons keep a tooltip
+  and an accessible name, but there is no visible group label ("More") and the
+  collapse toggle is hidden until 1280 px. The expanded rail at 1280 px and up
+  still follows the saved collapse choice.
+- The conversation list is 280 px from 768 px and 320 px from 1280 px.
+- The details panel docks only from 1536 px. On tablets and laptops between
+  1024 and 1535 px the header details button opens the right sheet; it covers
+  part of the chat while open and closes with its close button, a backdrop click
+  or Escape. Group info and shared media are now reachable at those sizes too.
+- The chat header, thread and composer are capped at 840 px and centred. The
+  number is a layout choice, not measured for reading speed.
+- Not viewed on a real tablet, touch laptop or phone in landscape. The 768,
+  1024, 1536 and short-window checks ran in headless Chromium at DPR 2/1 only.
+- The tablet rail, icon size and tooltips were checked in screenshots and the
+  DOM only; hover tooltips on touch tablets do not show.
+- Button sizes grew to at least 44 px everywhere, including Contacts row
+  actions, Calls Refresh and Admin filters; a few rows wrap to a second line on
+  a narrow phone (Contacts actions). Contacts, Admin and the other screens were
+  not re-captured in this run; the 44 px rule is covered by a static test and
+  the Refresh button was measured at 44 px on the laptop.
+- Calls list (D20 refresh now 44 px, D24 layout), pre-call dialog, Admin day
+  lines (D20) and the rest of the visual system (D13, D14, D19) stay open for
+  WP-P5/6.
+- Status: the duplicate gold button is fixed by making the empty-state action
+  secondary; the screen was only captured at laptop and desktop, not at phone.
+- After shots cover phone-small, tablet-portrait, tablet-landscape, laptop and
+  desktop. Phone 390, phone-large, phone landscape and the remaining screens
+  are re-captured in WP-P7.
+- The tablet-list screen (`tablet-portrait__chat-list-full` etc.) is not
+  re-captured here; the list pane and rail are shown inside the chat shots.
+- `docs/polish/after/phone-small__chat-details.jpg` was re-captured because the
+  WP-P2 shot still showed the clipped cards.
+
 ## Call polish (WP-P3)
 
 - Layout only: no change to call logic, signalling, media, API or database.

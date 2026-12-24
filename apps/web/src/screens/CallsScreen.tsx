@@ -108,22 +108,25 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-5 py-4">
-        <div>
-          <p className="text-inscribed">Chamber of voices</p>
-          <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Calls</h1>
+      <header className="border-b border-[color:var(--hairline)] px-5 py-4 md:px-10">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between">
+          <div>
+            <p className="text-inscribed">Chamber of voices</p>
+            <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Calls</h1>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={loading || loadingMore}
+            onClick={() => void load()}
+          >
+            Refresh
+          </Button>
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          loading={loading || loadingMore}
-          onClick={() => void load()}
-        >
-          Refresh
-        </Button>
       </header>
 
       <div ref={scrollRef} data-testid="calls-scroller" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col pb-6">
         {error && calls.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
             <p className="text-sm text-[color:var(--ember)]">{error}</p>
@@ -275,6 +278,7 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
             </Button>
           </div>
         ) : null}
+        </div>
       </div>
     </div>
   );

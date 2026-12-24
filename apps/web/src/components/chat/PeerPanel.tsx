@@ -21,7 +21,7 @@ export function PeerPanel({
   onClose,
 }: {
   conversation: ConversationDTO;
-  /** Placement: the desktop column hides the panel below xl, a sheet shows it. */
+  /** Placement: the docked column shows only at 2xl; below that a sheet shows it. */
   className?: string;
   /** When set, the panel is a dismissible sheet and shows a close button. */
   onClose?: () => void;
@@ -36,7 +36,7 @@ export function PeerPanel({
   return (
     <aside
       className={cn(
-        'relative flex h-full w-full shrink-0 flex-col gap-3 overflow-y-auto border-l border-[color:var(--hairline)] bg-[#0b0613] px-3 py-4 xl:w-[300px] xl:bg-[color:rgba(9,5,16,0.6)] xl:backdrop-blur-md',
+        'relative flex h-full w-full shrink-0 flex-col gap-3 overflow-y-auto border-l border-[color:var(--hairline)] bg-[#0b0613] p-4 2xl:w-[320px] 2xl:bg-[color:rgba(9,5,16,0.72)] 2xl:backdrop-blur-md',
         className,
       )}
     >

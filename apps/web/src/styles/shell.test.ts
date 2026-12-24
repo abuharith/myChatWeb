@@ -103,7 +103,58 @@ describe('phone chat guards (WP-P2)', () => {
   it('sizes the list header controls to 44 px and shows a mute marker (D18)', () => {
     expect(conversationList).toContain('aria-label="Muted"');
     expect(conversationList).toContain('tabular-nums');
-    expect(chatsScreen).toContain('xl:hidden');
+    expect(chatsScreen).toContain('2xl:hidden');
     expect(chatsScreen).toContain('ChatDetailsSheet');
+  });
+});
+
+describe('wide layout and shared controls (WP-P4)', () => {
+  const panel = read(SRC, 'components/ui/Panel.tsx');
+  const button = read(SRC, 'components/ui/Button.tsx');
+  const peerPanel = read(SRC, 'components/chat/PeerPanel.tsx');
+  const messageList = read(SRC, 'components/chat/MessageList.tsx');
+  const statusScreen = read(SRC, 'screens/StatusScreen.tsx');
+  const callsScreen = read(SRC, 'screens/CallsScreen.tsx');
+
+  it('docks the details panel only at 2xl and opens it as a sheet below that', () => {
+    expect(chatsScreen).toContain('hidden w-[320px] 2xl:flex');
+    expect(chatsScreen).not.toMatch(/(?<!2)xl:hidden/);
+    expect(chatsScreen).toContain('w-[min(360px,92vw)]');
+    expect(peerPanel).toContain('2xl:w-[320px]');
+    expect(peerPanel).not.toContain('xl:w-[300px]');
+  });
+
+  it('keeps the rail as an icon strip until xl', () => {
+    expect(gemDock).toContain("collapsed ? 'md:w-[72px]' : 'md:w-[72px] xl:w-56'");
+    expect(gemDock).toContain("'md:sr-only'");
+    expect(gemDock).toContain("!collapsed && 'xl:not-sr-only'");
+  });
+
+  it('gives the tablet chat room at 768 px', () => {
+    expect(chatsScreen).toContain('md:w-[280px] xl:w-[320px]');
+    expect(chatsScreen).toContain('CHAT_COLUMN_CLASS');
+    expect(chatsScreen).toContain("'member' : 'members'");
+  });
+
+  it('caps the chat column and keeps the header, thread and composer aligned (D4)', () => {
+    expect(composer).toContain('CHAT_COLUMN_CLASS');
+    expect(messageList).toContain('CHAT_COLUMN_CLASS');
+  });
+
+  it('never squashes a plate inside a scrolling column (D6)', () => {
+    expect(panel).toContain('relative shrink-0 overflow-hidden');
+  });
+
+  it('gives every button a 44 px touch target', () => {
+    expect(button).toContain("sm: 'min-h-11");
+    expect(button).toContain("md: 'min-h-11");
+    expect(button).toContain("lg: 'min-h-12");
+    expect(button).not.toContain("sm: 'h-8");
+  });
+
+  it('keeps one gold action on Status and centres Calls and Status', () => {
+    expect((statusScreen.match(/variant="gold"/g) ?? []).length).toBe(1);
+    expect(statusScreen).toContain('max-w-3xl');
+    expect(callsScreen).toContain('max-w-3xl');
   });
 });

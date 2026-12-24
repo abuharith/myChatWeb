@@ -16,6 +16,7 @@ import {
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { copyToClipboard } from '../../lib/clipboard';
+import { CHAT_COLUMN_CLASS } from '../../lib/layout';
 import { formatDay, formatTime } from '../../lib/format';
 import { replyAuthorName, replyBodyPreview } from '../../lib/reply';
 import { useAuthStore } from '../../store/auth';
@@ -803,6 +804,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         data-testid="message-scroller"
         tabIndex={-1}
       >
+        {/* One centred column on wide screens (D4); the scroller itself keeps
+            the full width so the scrollbar stays at the pane edge. */}
+        <div className={CHAT_COLUMN_CLASS}>
         {topSpacer > 0 ? (
           <div aria-hidden data-testid="top-spacer" style={{ height: topSpacer }} />
         ) : null}
@@ -1180,6 +1184,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
             }
           }}
         />
+        </div>
       </div>
 
       {showJump ? (

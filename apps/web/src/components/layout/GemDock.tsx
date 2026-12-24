@@ -199,8 +199,10 @@ export function GemDock({
           onClick={() => onSelect(item.id)}
           className={cn(
             'group relative flex min-h-[56px] w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 outline-none transition-colors duration-200 focus-visible:shadow-focus',
-            'md:min-h-0 md:flex-row md:justify-start md:gap-3 md:px-3 md:py-2',
-            collapsed && 'md:justify-center md:px-0',
+            // Below xl the rail is an icon strip (72 px) so a tablet keeps room
+            // for the list and the chat; labels return at xl unless collapsed.
+            'md:min-h-0 md:flex-row md:justify-center md:gap-3 md:px-0 md:py-2',
+            !collapsed && 'xl:justify-start xl:px-3',
             isActive ? 'text-bone' : 'text-bone/70 hover:text-bone',
           )}
         >
@@ -262,7 +264,8 @@ export function GemDock({
           <span
             className={cn(
               'max-w-full truncate text-xs leading-[1.4]',
-              collapsed ? 'md:sr-only' : undefined,
+              'md:sr-only',
+              !collapsed && 'xl:not-sr-only',
               isActive ? 'font-medium text-bone' : undefined,
               isRinging ? 'text-[color:var(--gem-emerald)]' : undefined,
             )}
@@ -281,11 +284,11 @@ export function GemDock({
       className={cn(
         'z-40 flex w-full shrink-0 flex-col border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.9)] pb-[var(--safe-bottom)] backdrop-blur-md',
         'md:h-full md:border-r md:border-t-0 md:pb-[var(--safe-bottom)]',
-        collapsed ? 'md:w-[72px]' : 'md:w-56',
+        collapsed ? 'md:w-[72px]' : 'md:w-[72px] xl:w-56',
         className,
       )}
     >
-      <div className="hidden items-center justify-between gap-2 px-3 pb-1 pt-3 md:flex">
+      <div className="hidden items-center justify-between gap-2 px-3 pb-1 pt-3 xl:flex">
         {!collapsed ? (
           <span className="font-display text-sm tracking-[0.12em] text-[color:var(--titan-gold-300)]">
             VoidLink
@@ -312,14 +315,14 @@ export function GemDock({
         </button>
       </div>
 
-      <div className="flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:px-2 md:pb-3">
+      <div className="flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:px-2 md:pb-3 md:pt-3 xl:pt-0">
         <ul className="flex flex-1 flex-row items-stretch md:flex-col md:gap-1">
           {PRIMARY_ITEMS.map(renderItem)}
         </ul>
 
         <div className="hidden md:mt-3 md:block md:border-t md:border-[color:var(--hairline)] md:pt-3">
           {!collapsed ? (
-            <p className="px-3 pb-1 font-mono text-xs uppercase tracking-[0.14em] text-bone/70">
+            <p className="hidden px-3 pb-1 font-mono text-xs uppercase tracking-[0.14em] text-bone/70 xl:block">
               More
             </p>
           ) : null}

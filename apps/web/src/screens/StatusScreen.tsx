@@ -93,17 +93,20 @@ export function StatusScreen() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-5 py-4">
-        <div>
-          <p className="text-inscribed">Fleeting visions</p>
-          <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Status</h1>
+      <header className="border-b border-[color:var(--hairline)] px-5 py-4 md:px-10">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between">
+          <div>
+            <p className="text-inscribed">Fleeting visions</p>
+            <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Status</h1>
+          </div>
+          <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
+            New story
+          </Button>
         </div>
-        <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
-          New story
-        </Button>
       </header>
 
       <div ref={scrollRef} data-testid="status-scroller" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col pb-6">
         {error ? (
           <p className="border-b border-[color:var(--hairline)] px-5 py-2 text-xs text-[color:var(--ember)]">
             {error}
@@ -130,7 +133,7 @@ export function StatusScreen() {
             <Button
               className="mt-5"
               size="sm"
-              variant="gold"
+              variant="metal"
               onClick={() => setComposerOpen(true)}
             >
               Post the first story
@@ -183,7 +186,7 @@ export function StatusScreen() {
                 <p className="text-sm text-bone/60">
                   Your contacts have not posted a story yet.
                 </p>
-                <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
+                <Button size="sm" variant="metal" onClick={() => setComposerOpen(true)}>
                   Post a story
                 </Button>
               </div>
@@ -194,6 +197,7 @@ export function StatusScreen() {
             </p>
           </>
         ) : null}
+        </div>
       </div>
 
       <StoryComposer open={composerOpen} onClose={() => setComposerOpen(false)} />

@@ -97,4 +97,28 @@ describe('gem dock navigation', () => {
     renderDock();
     expect(screen.getByRole('button', { name: 'Expand navigation' })).toBeTruthy();
   });
+
+  it('is an icon strip below xl and shows labels only from xl when expanded', () => {
+    renderDock();
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(nav.className).toContain('md:w-[72px]');
+    expect(nav.className).toContain('xl:w-56');
+
+    const chats = screen.getByRole('button', { name: 'Chats' });
+    const spans = chats.querySelectorAll('span');
+    const label = spans[spans.length - 1]!;
+    expect(label.className).toContain('md:sr-only');
+    expect(label.className).toContain('xl:not-sr-only');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse navigation' }));
+    const collapsedLabel = screen
+      .getByRole('button', { name: 'Chats' })
+      .querySelectorAll('span');
+    const hidden = collapsedLabel[collapsedLabel.length - 1]!;
+    expect(hidden.className).toContain('md:sr-only');
+    expect(hidden.className).not.toContain('xl:not-sr-only');
+    expect(screen.getByRole('navigation', { name: 'Primary' }).className).not.toContain(
+      'xl:w-56',
+    );
+  });
 });

@@ -161,6 +161,15 @@ describe('phone chat back stack', () => {
     expect(screen.queryByRole('dialog', { name: 'Chat details' })).toBeNull();
   });
 
+  it('keeps the details entry below 2xl and centres the header column', async () => {
+    await renderWithActive('conv-1');
+    const info = screen.getByRole('button', { name: 'Chat details' });
+    expect(info.className).toContain('2xl:hidden');
+    const header = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(header?.firstElementChild?.className).toContain('max-w-[840px]');
+    expect(header?.firstElementChild?.className).toContain('mx-auto');
+  });
+
   it('reopens the chat on Forward and does not push on the wide layout', async () => {
     const onOpen = vi.fn();
     const { closeActive, view } = await renderWithActive(null);
