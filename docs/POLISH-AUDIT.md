@@ -196,7 +196,8 @@ and depth issues (D13, D19) apply on every size.
 | --- | --- | --- | --- |
 | WP-P1 phone shell | Done (`feat/wp-p1-phone-shell`) | D1 (empty band under the phone composer, top/side safe areas), D2 landscape phone keeps the single-pane layout, D22 (chat is a step in browser history, slide-in from the right), D23 (touch rules, dark colour scheme) | Keyboard path uses `visualViewport`; only simulated in headless Chromium. Still open: tablet pattern and D3 at 768 px (WP-P4). |
 | WP-P2 chat | Done (`feat/wp-p2-chat`) | D8 (message actions menu takes focus and closes on Escape/Tab at ≥ 640 px), D7 (actions button no longer reserves a 44 px row, first day divider has no top margin, thread re-pins while media loads), D9 (phone message sheet is full width, opaque, docked to the bottom edge), D17 (phone chat header: back, title, details, calls only; group title fits at 360 px), D18 (44 px sign-out/search/new in the list, plain tabular timestamps, mute marker), D15 (search as a phone sheet, single input border, one-line "Only this chat", 44 px close, no empty body), D16 (new chat as a phone sheet, "New conversation" title, no empty hole), D26 entry on phone (Chat details sheet opens the existing panel), attach menu (Photo or video / Document or audio), fixed aspect ratios for photo and video bubbles. Owner requests: dark band under the chat header cut to 12 px, dock hidden while a chat is open on the phone layout (composer takes the bottom inset). | Pin marker for a conversation is not added: the data model has no conversation pin (only message pins). The details sheet reuses `PeerPanel`, so the D6 card clipping stays until WP-P4. Headless Chromium only: no real-phone keyboard run yet. |
-| WP-P3 … WP-P7 | Not started | | |
+| WP-P3 calls | Done (`feat/wp-p3-calls`) | D10 (direct and group call surfaces are opaque, self-view tile is black, controls bar is solid, overlays clear the phone safe areas), D11 (group grid plan for 1 / 2 / 3–4 / 5–9 tiles with no empty cell: portrait phone 2 columns, short landscape up to 5 columns, wide up to 3; 8 tiles are 2-2-2-2 / 4-4 / 3-3-2; a tile name truncates and the mic-off / sharing markers are icons with screen-reader words, no wrap), D12 (1:1 field gets an opaque stage with a radial backdrop, larger avatar and name on wide screens, and controls grow to 64 px at `sm` and 80 px at `lg`; phone controls stay 56 px). Layout only: no call logic, API or DB change. | No real connected call in this VM (no ICE candidates, no LiveKit): states were set in the call stores, as in Step 0. Safe-area padding was not tried on a real notch. Calls list (D24/D20) and the pre-call dialog are unchanged. |
+| WP-P4 … WP-P7 | Not started | | |
 
 After screenshots for WP-P1 are in `docs/polish/after/` with the same
 `<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
@@ -227,6 +228,22 @@ Escape and Tab, and returns focus to the actions button. The details sheet
 shows `PeerPanel` (Details, Group info, Members, Invite links, Quiet, Exit,
 Shared media, The ward); the card clipping seen there is D6 (WP-P4).
 
+WP-P3 after screenshots (same folder): `phone-small__call-active`,
+`phone-small__call-ringing`, `phone-small__call-weak`,
+`phone-small__group-call-2`, `phone-small__group-call-4`,
+`phone-small__group-call-8`, `phone__call-active`, `phone__group-call-8`,
+`phone-landscape__call-active`, `phone-landscape__group-call-8`,
+`laptop__call-active`, `laptop__group-call-8`, `desktop__call-active`,
+`desktop__group-call-2`, `desktop__group-call-4`, `desktop__group-call-8`.
+The headless check at 360×740, 390×844, 844×390, 1280×800 and 1920×1080
+measured: both call overlays paint `rgb(5, 3, 10)` (no chat shows through) and
+no sideways overflow; the self-view tile is `rgb(0, 0, 0)` and is 128×73 at
+360 px; group rows are 1-1 / 2-2 / 2-2-2-2 for 2 / 4 / 8 tiles on a portrait
+phone, 4-4 for 8 tiles at 844×390, and 2 / 2-2 / 3-3-2 for 2 / 4 / 8 tiles on
+the laptop and desktop; tile names are not clipped in any captured tile, the
+name/mic chip is one 20–22 px line, and every tile fills its row (no empty
+cell). Controls grow from 56 px (phone) to 64 px (`sm`) to 80 px (`lg`).
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
@@ -234,7 +251,7 @@ Shared media, The ward); the card clipping seen there is D6 (WP-P4).
    rules (D23). — **done** (see Package status).
 2. **WP-P2** chat: fix D8 first, then D7, D9, D17, D18, D15, D16, D26 entry on
    phone, attachment menu, media bubbles with fixed aspect ratios.
-3. **WP-P3** calls: D10, D11, D12 (layout only).
+3. **WP-P3** calls: D10, D11, D12 (layout only). — **done** (see Package status).
 4. **WP-P4** tablet/laptop/desktop: D3, D4, D5, D6, D26, breakpoints at
    639/640 and 1023/1024.
 5. **WP-P5** visual system: D13, D14, D19, D20, self-hosted fonts (≤ 100 KB,

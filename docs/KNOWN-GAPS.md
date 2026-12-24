@@ -416,6 +416,34 @@ profiles, and a new account for the ban check. Not two browser products.
 - Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
   the zoomed page.
 
+## Call polish (WP-P3)
+
+- Layout only: no change to call logic, signalling, media, API or database.
+- Both call overlays are now opaque, with safe-area padding on the top and
+  bottom. The insets resolve to 0 on a desktop browser; the notch and home bar
+  on a real phone were not checked.
+- Direct call states (ringing, active, weak) and the group tiles were set in the
+  call stores in headless Chromium, as in Step 0. This VM has no ICE candidates
+  and no LiveKit server, so a real connected call, remote video and real group
+  media were not seen. The self-view tile used Chromium's fake camera stream.
+- Group grid plans: portrait phone stacks in 1–2 columns, a short viewport
+  (landscape phone) uses up to 5 columns and 1–2 rows, and a wide layout uses
+  up to 3 columns. Eight tiles are 2-2-2-2 (portrait), 4-4 (short) or 3-3-2
+  (wide). A tile never gets shorter than 6.5rem; if a room has more tiles than
+  fit, the grid scrolls.
+- Tile names truncate on one line. "Mic off" and "Sharing screen" are now
+  icons with a title and a screen-reader label instead of visible text, so the
+  label chip stays one line. Checked with the seeded names only, not with very
+  long display names.
+- The 1:1 active field has an opaque stage with a radial backdrop, a larger
+  avatar and name at `sm`/`lg`, and larger controls at `sm` (64 px) and `lg`
+  (80 px). Phone controls stay 56 px. The self-view tile is black and wider at
+  `sm`/`lg`.
+- Calls list (D20 refresh button 32 px, D24 layout), pre-call dialog tweaks and
+  the incoming call banner are unchanged; they stay for WP-P5/6.
+- After shots exist for phone-small, phone, phone-landscape, laptop and
+  desktop only; the other sizes are re-captured in WP-P7.
+
 ## Chat polish (WP-P2)
 
 - The phone chat header shows back, title, details and the two call buttons.
