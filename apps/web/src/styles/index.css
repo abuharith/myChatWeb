@@ -321,6 +321,21 @@
   [data-keyboard='open'] [data-dock='primary'] {
     display: none;
   }
+
+  /* An open chat owns the whole phone screen: the tab bar steps away and the
+     composer carries the bottom safe-area inset the dock was carrying. */
+  [data-chat-open='true'] [data-dock='primary'] {
+    display: none;
+  }
+
+  [data-chat-open='true']:not([data-keyboard='open']) [data-composer] {
+    padding-bottom: max(0.75rem, var(--safe-bottom));
+  }
+
+  /* Phone bottom sheets round the top edge instead of cutting a chamfer. */
+  .sheet-phone.chamfer {
+    clip-path: none;
+  }
 }
 
 /* The bottom inset is only needed while the tab bar is visible. */

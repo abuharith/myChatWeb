@@ -3,6 +3,7 @@ import type { AttachmentDTO, MessageDTO } from '@voidlink/shared';
 import { cn } from '../../../lib/cn';
 import { formatBytes } from '../../../lib/format';
 import { useAttachmentUrls } from '../../../hooks/useAttachmentUrls';
+import { mediaAspect } from '../../../lib/mediaAspect';
 import { Blurhash } from './Blurhash';
 import { VoiceNote } from './VoiceNote';
 
@@ -80,11 +81,9 @@ function MediaImage({
       onClick={() => void open()}
       aria-label="Open photo"
       className="relative block w-[250px] max-w-full overflow-hidden border border-[color:var(--hairline)] bg-black/40"
+      data-media-aspect="photo"
       style={{
-        aspectRatio:
-          attachment.width && attachment.height
-            ? `${attachment.width} / ${attachment.height}`
-            : '4 / 3',
+        aspectRatio: mediaAspect(attachment.width, attachment.height, 4 / 3),
       }}
     >
       {attachment.blurhash && !loaded ? <Blurhash hash={attachment.blurhash} /> : null}
@@ -126,7 +125,9 @@ function MediaVideo({
       type="button"
       onClick={() => void open()}
       aria-label="Play video"
-      className="relative flex h-[160px] w-[250px] max-w-full items-center justify-center overflow-hidden border border-[color:var(--hairline)] bg-black/50"
+      data-media-aspect="video"
+      style={{ aspectRatio: mediaAspect(attachment.width, attachment.height, 16 / 9) }}
+      className="relative flex w-[250px] max-w-full items-center justify-center overflow-hidden border border-[color:var(--hairline)] bg-black/50"
     >
       {thumbnailUrl ? (
         <img

@@ -57,10 +57,16 @@ export function MessageActionsMenu({
     setPosition({ left, top });
   }, [anchor, items.length, sheet]);
 
-  // The first item takes focus so arrow keys and Enter work at once.
+  // The first item takes focus so arrow keys and Enter work at once. On the
+  // floating menu the element is `visibility: hidden` until the layout pass
+  // has placed it; focusing before that silently fails and leaves focus on
+  // <body>, where the key handler never sees Escape or Tab. Wait for the
+  // position, then focus.
+  const ready = sheet || position !== null;
   useEffect(() => {
+    if (!ready) return;
     buttonsRef.current[0]?.focus();
-  }, []);
+  }, [ready]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const buttons = buttonsRef.current.filter(
@@ -119,10 +125,10 @@ export function MessageActionsMenu({
         aria-label="Message actions"
         onKeyDown={handleKeyDown}
         className={cn(
-          'fixed z-[91] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.98)] shadow-glow-gold',
+          'fixed z-[91] border border-[color:var(--hairline)] shadow-glow-gold',
           sheet
-            ? 'inset-x-2 bottom-2 max-h-[70vh] overflow-y-auto rounded-t-xl p-1'
-            : 'min-w-[210px] max-w-[260px] p-1',
+            ? 'inset-x-0 bottom-0 max-h-[70vh] overflow-y-auto rounded-t-2xl border-x-0 border-b-0 bg-[#0d0715] px-2 pb-[max(0.5rem,var(--safe-bottom))] pt-1'
+            : 'min-w-[210px] max-w-[260px] bg-[#0d0715] p-1',
         )}
         style={
           sheet

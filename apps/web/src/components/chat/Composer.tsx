@@ -58,6 +58,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const [voiceHint, setVoiceHint] = useState(readVoiceHint);
   const [stagedPreview, setStagedPreview] = useState<LightboxItem | null>(null);
   const [slideOffset, setSlideOffset] = useState(0);
+  /** The small attach menu above the + button: photo/video, or a document. */
+  const [attachOpen, setAttachOpen] = useState(false);
 
   const send = useChatStore((state) => state.send);
   const online = useChatStore((state) => state.online);
@@ -156,6 +158,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     setMentionIndex(0);
     setSlideOffset(0);
     setStagedPreview(null);
+    setAttachOpen(false);
     uploadAbortRef.current?.abort();
     uploadAbortRef.current = null;
     if (voiceUrlRef.current) {
@@ -203,6 +206,16 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     if (replyTargetId) textareaRef.current?.focus();
   }, [replyTargetId]);
 
+  // Escape closes the attach menu wherever focus is on the composer.
+  useEffect(() => {
+    if (!attachOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAttachOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [attachOpen]);
+
   // Choosing Edit loads the message text into the composer and focuses it.
   useEffect(() => {
     if (!editTargetId) return;
@@ -230,6 +243,15 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const cancelUpload = () => {
     uploadAbortRef.current?.abort();
     setUploading(null);
+  };
+
+  /** Opens the system picker with one kind of file; the menu closes first. */
+  const pickFiles = (accept: string) => {
+    setAttachOpen(false);
+    const element = fileRef.current;
+    if (!element) return;
+    element.accept = accept;
+    element.click();
   };
 
   const dismissVoiceHint = () => {
@@ -865,10 +887,49 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         </div>
       ) : (
         <div className="flex items-end gap-2">
+          {attachOpen ? (
+            <>
+              <div
+                aria-hidden
+                data-testid="attach-backdrop"
+                className="fixed inset-0 z-20"
+                onClick={() => setAttachOpen(false)}
+              />
+              <div
+                role="menu"
+                aria-label="Attach to message"
+                className="absolute bottom-full left-2 z-30 mb-1 w-60 border border-[color:var(--hairline)] bg-[#0c0814] p-1 shadow-glow-gold"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => pickFiles('image/*,video/*')}
+                  className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-bone/85 transition-colors hover:bg-[rgba(75,29,122,0.35)] hover:text-bone focus:bg-white/10 focus:outline-none"
+                >
+                  <GemIcon gem="amber" size={16} />
+                  Photo or video
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => pickFiles('application/pdf,text/plain,application/zip,audio/*')}
+                  className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-bone/85 transition-colors hover:bg-[rgba(75,29,122,0.35)] hover:text-bone focus:bg-white/10 focus:outline-none"
+                >
+                  <GemIcon gem="cyan" size={16} />
+                  Document or audio
+                </button>
+                <p className="px-3 pb-1.5 pt-1 text-xs leading-relaxed text-bone/60">
+                  You can also drag or paste a file into this chat.
+                </p>
+              </div>
+            </>
+          ) : null}
           <div className="flex items-center gap-0.5 pb-1">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => setAttachOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={attachOpen}
               title="Attach photo, video or file"
               aria-label="Attach media"
               className="flex h-11 w-11 items-center justify-center text-bone/70 transition-colors hover:text-[color:var(--titan-gold-300)]"

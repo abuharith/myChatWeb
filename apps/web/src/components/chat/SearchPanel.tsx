@@ -111,24 +111,28 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
       role="dialog"
       aria-modal="true"
       aria-label="Search messages"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[color:rgba(5,3,10,0.78)] px-3 py-10 backdrop-blur-sm md:py-16"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[color:rgba(5,3,10,0.78)] backdrop-blur-sm md:items-start md:px-3 md:py-16"
     >
-      <div className="chamfer glass-heavy relative w-full max-w-xl">
+      <div
+        data-testid="search-panel"
+        className="sheet-phone glass-heavy chamfer relative flex max-h-[88dvh] w-full max-w-xl flex-col rounded-t-2xl md:max-h-none md:rounded-none"
+      >
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(242,212,114,0.35),transparent)]"
         />
+        <div
+          aria-hidden
+          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/20 md:hidden"
+        />
 
-        <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-4 py-3">
-          <div>
-            <p className="text-inscribed">Search</p>
-            <h2 className="font-display text-lg tracking-[0.08em] text-bone">The archive</h2>
-          </div>
+        <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-4 py-3 md:px-6">
+          <h2 className="font-display text-lg tracking-[0.08em] text-bone">Search messages</h2>
           <button
             type="button"
             onClick={close}
             aria-label="Close search"
-            className="flex h-8 w-8 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
+            className="flex h-11 w-11 -mr-2 shrink-0 items-center justify-center text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -142,7 +146,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           </button>
         </header>
 
-        <div className="space-y-2.5 px-4 py-3">
+        <div className="space-y-2.5 px-4 py-3 md:px-6">
           <Input
             ref={inputRef}
             type="search"
@@ -152,8 +156,8 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             aria-label="Search messages"
             autoComplete="off"
           />
-          <div className="flex items-center justify-between gap-2">
-            <p className="font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 flex-1 basis-40 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
               {loading
                 ? 'searching…'
                 : hits.length > 0
@@ -166,7 +170,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 aria-pressed={conversationId === activeId}
                 onClick={() => setConversationId(conversationId === activeId ? null : activeId)}
                 className={cn(
-                  'border px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
+                  'min-h-11 shrink-0 whitespace-nowrap border px-2.5 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
                   conversationId === activeId
                     ? 'border-[color:var(--titan-gold-500)] text-[color:var(--titan-gold-300)]'
                     : 'border-[color:var(--hairline)] text-bone/60 hover:text-bone/70',
@@ -178,7 +182,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           </div>
         </div>
 
-        <div className="max-h-[55vh] min-h-[120px] overflow-y-auto border-t border-[color:var(--hairline)] px-2 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-[color:var(--hairline)] px-2 pb-[max(0.5rem,var(--safe-bottom))] pt-2 md:max-h-[55vh] md:flex-none md:pb-2">
           {error ? (
             <p role="alert" className="px-2 py-6 text-center text-xs text-[color:var(--ember)]">
               {error}

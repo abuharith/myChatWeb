@@ -89,9 +89,10 @@ export function NewConversationModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="New link"
-      title="Seek a titan"
-      description="Find someone by sigil or display name, then open a direct channel."
+      sheet
+      eyebrow="Direct chat"
+      title="New conversation"
+      description="Find someone by username or name, then open a direct chat."
       footer={
         <Button size="sm" variant="ghost" onClick={onClose}>
           Close
@@ -111,7 +112,7 @@ export function NewConversationModal({
 
         {error ? <p className="text-xs text-[color:var(--ember)]">{error}</p> : null}
 
-        <div className="min-h-[120px] space-y-1">
+        <div className="space-y-1">
           {searching && results.length === 0 ? (
             <p className="py-6 text-center text-xs text-bone/60">Searching the void…</p>
           ) : null}

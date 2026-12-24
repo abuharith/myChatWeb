@@ -218,6 +218,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   };
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const metrics = useRef<{
@@ -385,6 +386,25 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     };
     anchor.current = readAnchor(element);
   }, [messages, conversation.id, focusedId, hasMoreNewer, topSpacer]);
+
+  // Photos, videos and fonts settle after the first paint, and a long thread
+  // then grows below the reader. While the reader is pinned to the newest row,
+  // follow that growth so the thread stays anchored to the newest message
+  // instead of drifting up by however much the media added. A reader who has
+  // scrolled away, a jump to an old message, or a mid-history page is left
+  // alone.
+  useEffect(() => {
+    const element = scrollRef.current;
+    const content = contentRef.current;
+    if (!element || !content || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!pinned.current || focusedId || hasMoreNewer) return;
+      const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+      if (distance > 1) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [conversation.id, focusedId, hasMoreNewer]);
 
   // A live message while the reader is scrolled away is announced by the jump
   // pill, not by yanking the viewport; count what arrived since they left.
@@ -779,7 +799,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         // The window corrects the offset itself; the browser's own scroll
         // anchoring would apply the same delta again and overshoot the bottom.
         style={{ overflowAnchor: 'none' }}
-        className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 py-5 md:px-6"
+        className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-5 pt-3 md:px-6 md:py-5"
         data-testid="message-scroller"
         tabIndex={-1}
       >
@@ -827,8 +847,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           </div>
         ) : null}
 
-        <div className="space-y-2.5">
-          {messages.map((message) => {
+        <div ref={contentRef} className="space-y-2.5">
+          {messages.map((message, index) => {
             const day = formatDay(message.createdAt);
             const showDay = day !== lastDay;
             lastDay = day;
@@ -855,7 +875,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 )}
               >
                 {showDay ? (
-                  <div className="my-5 flex items-center gap-3">
+                  <div
+                    className={cn(
+                      'flex items-center gap-3',
+                      // The first divider needs no air above it: the scroller
+                      // padding is all the gap under the chat header.
+                      index === 0 ? 'mb-4 mt-0' : 'my-5',
+                    )}
+                  >
                     <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />
                     <span className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
                       {day}
@@ -864,6 +891,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   </div>
                 ) : null}
 
+                <div className="relative">
                 <Bubble
                   mine={mine}
                   author={
@@ -946,6 +974,40 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   )}
                 </Bubble>
 
+                {/* Sits beside the bubble in the free side of the row, so the
+                    button takes no height and leaves no band between messages.
+                    Shown on hover or keyboard focus; touch uses a long-press. */}
+                {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
+                  <div
+                    className={cn(
+                      'pointer-events-none absolute bottom-0',
+                      mine ? 'left-0' : 'right-0',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      data-message-actions={message.id}
+                      aria-label={`Message actions for: ${messageSummary(message)}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menu?.messageId === message.id}
+                      title="Message actions"
+                      onClick={(event) => openMenuFromButton(event, message)}
+                      className={cn(
+                        'pointer-events-none flex h-11 w-11 items-center justify-center rounded-full text-bone/60 opacity-0 transition-opacity hover:text-[color:var(--titan-gold-300)] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100',
+                        menu?.messageId === message.id &&
+                          'pointer-events-auto text-[color:var(--titan-gold-300)] opacity-100',
+                      )}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                        <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+                        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                        <circle cx="19" cy="12" r="1.6" fill="currentColor" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : null}
+                </div>
+
                 {reactionError ? (
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
                     <span role="alert" className="text-xs text-[color:var(--ember)]">
@@ -967,31 +1029,6 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {pinErrors[message.id]}
                     </span>
-                  </div>
-                ) : null}
-
-                {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
-                  <div className={cn('-mt-0.5 flex', mine ? 'justify-end' : 'justify-start')}>
-                    <button
-                      type="button"
-                      data-message-actions={message.id}
-                      aria-label={`Message actions for: ${messageSummary(message)}`}
-                      aria-haspopup="menu"
-                      aria-expanded={menu?.messageId === message.id}
-                      title="Message actions"
-                      onClick={(event) => openMenuFromButton(event, message)}
-                      className={cn(
-                        'flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-opacity hover:text-[color:var(--titan-gold-300)] focus-visible:opacity-100 md:opacity-0 md:group-hover/message:opacity-100',
-                        menu?.messageId === message.id &&
-                          'text-[color:var(--titan-gold-300)] md:opacity-100',
-                      )}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
-                        <circle cx="5" cy="12" r="1.6" fill="currentColor" />
-                        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-                        <circle cx="19" cy="12" r="1.6" fill="currentColor" />
-                      </svg>
-                    </button>
                   </div>
                 ) : null}
 

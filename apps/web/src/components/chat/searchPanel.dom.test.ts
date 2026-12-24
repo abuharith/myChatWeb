@@ -129,6 +129,27 @@ describe('search panel', () => {
     expect(useSearchStore.getState().query).toBe('');
   });
 
+  it('docks to the phone bottom as a sheet with 44 px controls and a one-line chat filter', () => {
+    useSearchStore.setState({ query: 'monolith', hits: [hit] });
+    useChatStore.setState({ activeId: 'c1' });
+    render(React.createElement(SearchPanel, { open: true, onClose: vi.fn() }));
+
+    const panel = screen.getByTestId('search-panel');
+    expect(panel.className).toContain('sheet-phone');
+    expect(panel.className).toContain('rounded-t-2xl');
+
+    const close = screen.getByRole('button', { name: 'Close search' });
+    expect(close.className).toContain('h-11');
+    expect(close.className).toContain('w-11');
+
+    const only = screen.getByRole('button', { name: 'Only this chat' });
+    expect(only.className).toContain('whitespace-nowrap');
+    expect(only.className).toContain('min-h-11');
+
+    const input = screen.getByRole('searchbox');
+    expect(input.className).toContain('focus-visible:shadow-none');
+  });
+
   it('moves focus into the dialog and returns it on close', async () => {
     useSearchStore.setState({ query: 'monolith', hits: [hit] });
     const trigger = document.createElement('button');

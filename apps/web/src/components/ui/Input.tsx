@@ -48,7 +48,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={cn(
-            'h-11 w-full min-w-0 bg-transparent text-base text-bone outline-none',
+            // The wrapper border turns gold on focus, so the field itself does
+            // not draw the global focus ring as a second box inside it.
+            'h-11 w-full min-w-0 bg-transparent text-base text-bone outline-none focus-visible:shadow-none',
             'placeholder:text-bone/60',
             className,
           )}

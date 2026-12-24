@@ -195,7 +195,8 @@ and depth issues (D13, D19) apply on every size.
 | Package | State | Items fixed | Notes |
 | --- | --- | --- | --- |
 | WP-P1 phone shell | Done (`feat/wp-p1-phone-shell`) | D1 (empty band under the phone composer, top/side safe areas), D2 landscape phone keeps the single-pane layout, D22 (chat is a step in browser history, slide-in from the right), D23 (touch rules, dark colour scheme) | Keyboard path uses `visualViewport`; only simulated in headless Chromium. Still open: tablet pattern and D3 at 768 px (WP-P4). |
-| WP-P2 … WP-P7 | Not started | | |
+| WP-P2 chat | Done (`feat/wp-p2-chat`) | D8 (message actions menu takes focus and closes on Escape/Tab at ≥ 640 px), D7 (actions button no longer reserves a 44 px row, first day divider has no top margin, thread re-pins while media loads), D9 (phone message sheet is full width, opaque, docked to the bottom edge), D17 (phone chat header: back, title, details, calls only; group title fits at 360 px), D18 (44 px sign-out/search/new in the list, plain tabular timestamps, mute marker), D15 (search as a phone sheet, single input border, one-line "Only this chat", 44 px close, no empty body), D16 (new chat as a phone sheet, "New conversation" title, no empty hole), D26 entry on phone (Chat details sheet opens the existing panel), attach menu (Photo or video / Document or audio), fixed aspect ratios for photo and video bubbles. Owner requests: dark band under the chat header cut to 12 px, dock hidden while a chat is open on the phone layout (composer takes the bottom inset). | Pin marker for a conversation is not added: the data model has no conversation pin (only message pins). The details sheet reuses `PeerPanel`, so the D6 card clipping stays until WP-P4. Headless Chromium only: no real-phone keyboard run yet. |
+| WP-P3 … WP-P7 | Not started | | |
 
 After screenshots for WP-P1 are in `docs/polish/after/` with the same
 `<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
@@ -207,6 +208,24 @@ closing the chat and Forward reopening it at the four phone sizes, and no
 history entry pushed on the wide layouts. `tablet-portrait__chat-short.jpg` is
 kept in `after/` to show that the 768 px chat column (D3) is unchanged until
 WP-P4. Missed-call bubbles in the shots are test data, as in `before/`.
+
+WP-P2 after screenshots (same folder): `phone-small__chat-list-full`,
+`phone-small__chat-short`, `phone-small__chat-long`, `phone-small__attach-menu`,
+`phone-small__message-sheet`, `phone-small__group-chat`,
+`phone-small__chat-details`, `phone-small__search`, `phone-small__new-chat`,
+`phone__chat-short`, `phone__chat-keyboard-sim`, `laptop__search` and
+`laptop__message-menu`. The headless check at 360×740 and 390×844 measured: the
+dock is hidden while a chat is open and back on the list; the composer ends at
+the bottom edge (740 / 844, and 500 with the stub keyboard); the band under the
+chat header is 12 px; gaps between bubbles are 10 px (37 px where a reply or
+reaction row sits in between); the long thread opens 0 px from the newest row;
+"The War Room" is not clipped at 360 px; all header controls are 44×44; search,
+new chat and the message menu sheets end at the bottom edge with no sideways
+overflow; `Only this chat` is one 44 px row on the laptop; and on the laptop the
+floating menu is visible before it takes focus, has focus on "Reply", closes on
+Escape and Tab, and returns focus to the actions button. The details sheet
+shows `PeerPanel` (Details, Group info, Members, Invite links, Quiet, Exit,
+Shared media, The ward); the card clipping seen there is D6 (WP-P4).
 
 ## Order of work from this audit
 
@@ -224,8 +243,19 @@ WP-P4. Missed-call bubbles in the shots are test data, as in `before/`.
 7. **WP-P7** full re-capture into `docs/polish/after/`, update this table, add
    the 10-step phone test script.
 
-## Owner inputs needed before WP-P2
+## Owner inputs (real phone)
 
-Nothing was pasted into the screenshot block. Please send 5 screenshots from the
-real phone: **chat list, open chat, composer with the keyboard open, call screen,
-settings**. Those guide WP-P2 first, before the rest of the polish work.
+Three screenshots came in before WP-P2: **chat list, status and open chat**.
+They were used as the WP-P2 defect list:
+
+- Open chat: the dark band under the header (about 30 px) is now 12 px; the
+  dock is hidden while a chat is open, so the composer sits at the bottom edge
+  and the thread gets the space back.
+- The tall panel with the bell and green bar on the open-chat shot is the
+  Android volume slider, not the app.
+- Status: "New story" and "Post a story" are two gold buttons for the same
+  action; logged for WP-P5/6 (not changed in WP-P2).
+
+Still missing: **composer with the keyboard open, call screen, settings**. The
+call screen shot would help WP-P3. Until then, the keyboard path is checked in
+headless Chromium with a stub `visualViewport` only.

@@ -1,4 +1,5 @@
 import type { ConversationDTO } from '@voidlink/shared';
+import { cn } from '../../lib/cn';
 import { formatLastSeen } from '../../lib/format';
 import { useChatStore } from '../../store/chat';
 import { GroupAdminPanel } from './GroupAdminPanel';
@@ -14,7 +15,17 @@ function presenceLabel(presence: string | undefined): string {
   return 'offline';
 }
 
-export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
+export function PeerPanel({
+  conversation,
+  className,
+  onClose,
+}: {
+  conversation: ConversationDTO;
+  /** Placement: the desktop column hides the panel below xl, a sheet shows it. */
+  className?: string;
+  /** When set, the panel is a dismissible sheet and shows a close button. */
+  onClose?: () => void;
+}) {
   const live = useChatStore((state) => state.presence);
   const peer = conversation.peer;
   const peerPresence = peer ? (live[peer.id]?.presence ?? peer.presence) : undefined;
@@ -23,7 +34,30 @@ export function PeerPanel({ conversation }: { conversation: ConversationDTO }) {
   const isGroup = conversation.type === 'GROUP';
 
   return (
-    <aside className="hidden h-full w-[300px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.6)] px-3 py-4 backdrop-blur-md xl:flex">
+    <aside
+      className={cn(
+        'relative flex h-full w-full shrink-0 flex-col gap-3 overflow-y-auto border-l border-[color:var(--hairline)] bg-[#0b0613] px-3 py-4 xl:w-[300px] xl:bg-[color:rgba(9,5,16,0.6)] xl:backdrop-blur-md',
+        className,
+      )}
+    >
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close chat details"
+          className="absolute right-1 top-2 flex h-11 w-11 items-center justify-center rounded-full text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)]"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      ) : null}
       <div className="flex flex-col items-center px-2 pt-2 text-center">
         <Avatar
           name={title}

@@ -19,7 +19,12 @@ vi.mock('../store/chat', () => ({
 vi.mock('../components/chat/ConversationList', () => ({ ConversationList: () => null }));
 vi.mock('../components/chat/MessageList', () => ({ MessageList: () => null }));
 vi.mock('../components/chat/Composer', () => ({ Composer: () => null }));
-vi.mock('../components/chat/PeerPanel', () => ({ PeerPanel: () => null }));
+vi.mock('../components/chat/PeerPanel', () => ({
+  PeerPanel: (props: { onClose?: () => void }) =>
+    props.onClose
+      ? React.createElement('button', { type: 'button', onClick: props.onClose }, 'Close details')
+      : null,
+}));
 vi.mock('../components/chat/NewConversationModal', () => ({ NewConversationModal: () => null }));
 vi.mock('../components/chat/SearchPanel', () => ({ SearchPanel: () => null }));
 
@@ -132,6 +137,28 @@ describe('phone chat back stack', () => {
     });
     expect(closeActive).toHaveBeenCalledTimes(1);
     back.mockRestore();
+  });
+
+  it('keeps the phone header to back, details and calls, and opens details as a sheet', async () => {
+    await renderWithActive('conv-1');
+    // Search and New chat live on the list header, so the title has room.
+    expect(screen.queryByRole('button', { name: 'Search messages' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
+
+    const back = screen.getByRole('button', { name: 'Back to conversations' });
+    expect(back.className).toContain('h-11');
+    expect(back.className).toContain('w-11');
+    expect(back.textContent?.trim()).toBe('');
+
+    const info = screen.getByRole('button', { name: 'Chat details' });
+    expect(info.className).toContain('h-11');
+    expect(info.className).toContain('w-11');
+    expect(screen.queryByRole('dialog', { name: 'Chat details' })).toBeNull();
+
+    fireEvent.click(info);
+    expect(screen.getByRole('dialog', { name: 'Chat details' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(screen.queryByRole('dialog', { name: 'Chat details' })).toBeNull();
   });
 
   it('reopens the chat on Forward and does not push on the wide layout', async () => {
