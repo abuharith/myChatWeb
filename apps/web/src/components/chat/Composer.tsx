@@ -592,7 +592,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
       ) : null}
 
       {dragging ? (
-        <p className="mb-2 text-center font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
+        <p className="mb-2 text-center text-xs font-medium text-[color:var(--titan-gold-300)]">
           drop to forge an attachment
         </p>
       ) : null}
@@ -609,7 +609,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             type="button"
             onClick={dismissVoiceHint}
             aria-label="Dismiss recording hint"
-            className="flex min-h-11 shrink-0 items-center px-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)]"
+            className="flex min-h-11 shrink-0 items-center px-2 text-xs font-medium text-[color:var(--titan-gold-300)]"
           >
             Got it
           </button>
@@ -626,7 +626,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                 type="button"
                 onClick={cancelUpload}
                 aria-label="Cancel upload"
-                className="flex min-h-11 items-center px-2 uppercase tracking-[0.12em] text-bone/70 hover:text-[color:var(--ember)]"
+                className="flex min-h-11 items-center px-2 text-xs font-medium text-bone/70 hover:text-[color:var(--ember)]"
               >
                 Cancel
               </button>
@@ -697,7 +697,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                   </span>
                 )}
                 <span className="max-w-[110px]">
-                  <span className="block truncate font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
+                  <span className="block truncate text-xs font-medium text-bone/60">
                     {attachment.kind.toLowerCase()}
                   </span>
                   <span className="block font-mono text-xs text-bone/60">
@@ -722,7 +722,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               aria-pressed={viewOnce}
               onClick={() => setViewOnce((current) => !current)}
               className={cn(
-                'flex min-h-11 items-center border px-3 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
+                'flex min-h-11 items-center border px-3 text-xs font-medium transition-colors',
                 viewOnce
                   ? 'border-[color:var(--titan-gold-500)] bg-[rgba(201,162,39,0.16)] text-[color:var(--titan-gold-300)]'
                   : 'border-[color:var(--hairline)] text-bone/60',
@@ -826,7 +826,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               type="button"
               onClick={cancelRecording}
               aria-label="Cancel recording"
-              className="flex min-h-11 items-center px-3 font-mono text-xs uppercase tracking-[0.12em] text-bone/70 hover:text-[color:var(--ember)]"
+              className="flex min-h-11 items-center px-3 text-xs font-medium text-bone/70 hover:text-[color:var(--ember)]"
             >
               Cancel
             </button>
@@ -838,7 +838,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
                 void toPreview();
               }}
               aria-label="Finish recording"
-              className="flex min-h-11 items-center border border-[color:rgba(201,162,39,0.5)] px-3 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)]"
+              className="flex min-h-11 items-center border border-[color:rgba(201,162,39,0.5)] px-3 text-xs font-medium text-[color:var(--titan-gold-300)]"
             >
               Done
             </button>
@@ -850,7 +850,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
           className="flex flex-col gap-2 border border-[color:var(--hairline)] bg-black/30 p-2 sm:flex-row sm:items-center"
         >
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)]">
+            <p className="text-xs font-medium text-[color:var(--titan-gold-300)]">
               Voice note preview · {clock(voicePreview.clip.durationMs)}
             </p>
             {voicePreview.url ? (
@@ -872,7 +872,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               onClick={() => void sendVoicePreview()}
               disabled={sendingVoice}
               aria-label="Send voice note"
-              className="flex min-h-11 items-center border border-[color:rgba(201,162,39,0.5)] bg-titan px-3 font-mono text-xs uppercase tracking-[0.12em] text-bone disabled:opacity-50"
+              className="flex min-h-11 items-center border border-[color:rgba(201,162,39,0.5)] bg-titan px-3 text-xs font-medium text-bone disabled:opacity-50"
             >
               Send voice note
             </button>
@@ -881,7 +881,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               onClick={discardVoicePreview}
               disabled={sendingVoice}
               aria-label="Delete recording"
-              className="flex min-h-11 items-center px-3 font-mono text-xs uppercase tracking-[0.12em] text-bone/70 hover:text-[color:var(--ember)] disabled:opacity-50"
+              className="flex min-h-11 items-center px-3 text-xs font-medium text-bone/70 hover:text-[color:var(--ember)] disabled:opacity-50"
             >
               Delete
             </button>

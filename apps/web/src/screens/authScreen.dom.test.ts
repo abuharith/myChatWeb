@@ -79,7 +79,7 @@ describe('auth screen', () => {
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy());
     await waitFor(() => expect(screen.queryByLabelText('Recovery code')).toBeNull());
   });
 

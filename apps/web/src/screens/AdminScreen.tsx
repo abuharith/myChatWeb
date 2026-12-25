@@ -59,9 +59,13 @@ function StatCard({ label, value, days }: { label: string; value: string; days?:
     <div className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.5)] px-4 py-3">
       <p className="text-inscribed">{label}</p>
       <p className="mt-1 font-display text-2xl text-bone">{value}</p>
-      {days ? (
-        <p className="mt-1 truncate font-mono text-xs text-bone/60">
-          {days.map((entry) => `${dayLabel(entry.day)} ${entry.count}`).join(' · ')}
+      {days && days.length > 0 ? (
+        <p className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-xs text-bone/65">
+          {days.map((entry) => (
+            <span key={entry.day}>
+              {dayLabel(entry.day)} {entry.count}
+            </span>
+          ))}
         </p>
       ) : null}
     </div>
@@ -138,7 +142,7 @@ function ActionModal({
     <Modal
       open
       onClose={onClose}
-      eyebrow="Moderation"
+
       title={copy.title}
       description={`${copy.blurb} Target: ${name}.`}
       footer={
@@ -198,8 +202,7 @@ export function AdminScreen() {
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-4xl">
-        <p className="text-inscribed">The watch</p>
-        <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Admin</h1>
+        <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Admin</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/60">
           Reports, accounts and the week in numbers. Every action is written to the log.
         </p>
@@ -226,8 +229,8 @@ export function AdminScreen() {
         </div>
 
         <div className="mt-6">
-          <Panel eyebrow="Queue" title={`Reports (${reports.length})`} padded={false}>
-            <div className="flex flex-wrap gap-2 border-b border-[color:var(--hairline)] px-4 py-3 sm:px-5">
+          <Panel title={`Reports (${reports.length})`} padded={false}>
+            <div className="grid grid-cols-2 gap-2 border-b border-[color:var(--hairline)] px-4 py-3 sm:flex sm:flex-wrap sm:px-5">
               {STATUSES.map((option) => (
                 <Button
                   key={option}
@@ -261,7 +264,7 @@ export function AdminScreen() {
         </div>
 
         <div className="mt-6">
-          <Panel eyebrow="Look up" title="Find an account">
+          <Panel title="Find an account">
             <form
               className="flex flex-wrap items-end gap-3"
               onSubmit={(event) => {
@@ -292,7 +295,7 @@ export function AdminScreen() {
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="font-display text-lg text-bone">{lookup.user.displayName}</p>
                   <p className="text-sm text-bone/60">@{lookup.user.username}</p>
-                  <span className="border border-[color:var(--hairline)] px-2 py-0.5 text-xs uppercase tracking-[0.12em] text-bone/60">
+                  <span className="rounded-lg border border-[color:var(--hairline)] px-2 py-0.5 text-xs font-medium text-bone/65">
                     {lookup.user.role}
                   </span>
                   {lookup.user.bannedAt ? (

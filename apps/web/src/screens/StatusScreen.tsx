@@ -50,9 +50,7 @@ function GroupRow({ group, isOwn, onOpen }: GroupRowProps) {
           </p>
         </div>
         <span className="shrink-0 text-right">
-          <span className="block font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
-            {expiresIn(latest.expiresAt)}
-          </span>
+          <span className="block text-xs text-bone/60">{expiresIn(latest.expiresAt)}</span>
           {isOwn && latest.viewCount > 0 ? (
             <span className="mt-1 block text-xs text-[color:var(--titan-gold-300)]">
               {latest.viewCount} {latest.viewCount === 1 ? 'view' : 'views'}
@@ -95,10 +93,7 @@ export function StatusScreen() {
     <div className="flex h-full min-h-0 flex-col">
       <header className="border-b border-[color:var(--hairline)] px-5 py-4 md:px-10">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between">
-          <div>
-            <p className="text-inscribed">Fleeting visions</p>
-            <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Status</h1>
-          </div>
+          <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Status</h1>
           <Button size="sm" variant="gold" onClick={() => setComposerOpen(true)}>
             New story
           </Button>
@@ -115,29 +110,29 @@ export function StatusScreen() {
 
         {loading && groups.length === 0 ? (
           <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
-              Gathering visions…
-            </p>
+            <p className="text-sm text-bone/60">Loading stories…</p>
           </div>
         ) : null}
 
         {!loading && groups.length === 0 ? (
-          <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-6 text-center">
-            <GemIcon gem="emerald" size={38} socket />
-            <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
-              Nothing fades yet
-            </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
-              Post a photo, a video or a few words. It will stay for twenty-four hours.
-            </p>
-            <Button
-              className="mt-5"
-              size="sm"
-              variant="metal"
-              onClick={() => setComposerOpen(true)}
-            >
-              Post the first story
-            </Button>
+          <div className="flex h-full min-h-[280px] items-center justify-center px-5 py-8">
+            <div className="surface flex w-full max-w-sm flex-col items-center px-6 py-8 text-center">
+              <GemIcon gem="emerald" size={38} socket />
+              <p className="mt-4 font-display text-lg font-semibold tracking-[-0.01em] text-bone/85">
+                No stories yet
+              </p>
+              <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-bone/60">
+                Post a photo, a video or a few words. It will stay for twenty-four hours.
+              </p>
+              <Button
+                className="mt-5"
+                size="sm"
+                variant="metal"
+                onClick={() => setComposerOpen(true)}
+              >
+                Post the first story
+              </Button>
+            </div>
           </div>
         ) : null}
 
@@ -182,7 +177,7 @@ export function StatusScreen() {
             </ul>
 
             {others.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 px-5 py-6 text-center">
+              <div className="surface mx-5 my-6 flex flex-col items-center gap-3 px-5 py-6 text-center">
                 <p className="text-sm text-bone/60">
                   Your contacts have not posted a story yet.
                 </p>
@@ -192,7 +187,7 @@ export function StatusScreen() {
               </div>
             ) : null}
 
-            <p className="px-5 py-4 text-center font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
+            <p className="px-5 py-4 text-center text-xs text-bone/60">
               Stories last {Math.round(STORY_TTL_MS / 3_600_000)} hours
             </p>
           </>

@@ -11,7 +11,6 @@ import { Modal } from '../ui/Modal';
 export function RecoveryCodeDialog({
   open,
   code,
-  eyebrow = 'Account recovery',
   title,
   description,
   note,
@@ -20,7 +19,6 @@ export function RecoveryCodeDialog({
 }: {
   open: boolean;
   code: string;
-  eyebrow?: string;
   title: string;
   description: string;
   note: string;
@@ -48,7 +46,6 @@ export function RecoveryCodeDialog({
       open={open}
       onClose={onDone}
       size="sm"
-      eyebrow={eyebrow}
       title={title}
       description={description}
       footer={
@@ -62,7 +59,7 @@ export function RecoveryCodeDialog({
         </>
       }
     >
-      <div className="border border-[color:var(--titan-gold-500)]/50 bg-[color:rgba(5,3,10,0.65)] px-4 py-4 text-center">
+      <div className="rounded-lg border border-[color:var(--titan-gold-500)]/50 bg-[color:var(--panel)] px-4 py-4 text-center">
         <code className="select-all whitespace-nowrap font-mono text-base tracking-[0.06em] text-[color:var(--titan-gold-300)] sm:text-xl sm:tracking-[0.12em]">
           {code}
         </code>

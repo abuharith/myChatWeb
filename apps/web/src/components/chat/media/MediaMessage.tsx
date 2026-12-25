@@ -46,7 +46,7 @@ function ViewOnceShroud({
             </>
           )}
         </svg>
-        <span className="font-mono text-xs uppercase tracking-[0.16em]">
+        <span className="text-xs font-medium">
           {opened ? 'opened once' : 'view once'}
         </span>
         {!opened ? (

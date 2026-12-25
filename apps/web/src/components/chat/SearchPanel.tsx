@@ -115,19 +115,15 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     >
       <div
         data-testid="search-panel"
-        className="sheet-phone glass-heavy chamfer relative flex max-h-[88dvh] w-full max-w-xl flex-col rounded-t-2xl md:max-h-none md:rounded-none"
+        className="sheet-phone glass-heavy relative flex max-h-[88dvh] w-full max-w-xl flex-col rounded-b-none rounded-t-2xl md:max-h-none md:rounded-2xl"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(242,212,114,0.35),transparent)]"
-        />
         <div
           aria-hidden
           className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/20 md:hidden"
         />
 
         <header className="flex items-center justify-between border-b border-[color:var(--hairline)] px-4 py-3 md:px-6">
-          <h2 className="font-display text-lg tracking-[0.08em] text-bone">Search messages</h2>
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-bone">Search messages</h2>
           <button
             type="button"
             onClick={close}
@@ -157,7 +153,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             autoComplete="off"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 flex-1 basis-40 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
+            <p className="min-w-0 flex-1 basis-40 text-xs font-medium text-bone/60">
               {loading
                 ? 'searching…'
                 : hits.length > 0
@@ -170,7 +166,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 aria-pressed={conversationId === activeId}
                 onClick={() => setConversationId(conversationId === activeId ? null : activeId)}
                 className={cn(
-                  'min-h-11 shrink-0 whitespace-nowrap border px-2.5 font-mono text-xs uppercase tracking-[0.12em] transition-colors',
+                  'min-h-11 shrink-0 whitespace-nowrap border px-2.5 text-xs font-medium transition-colors',
                   conversationId === activeId
                     ? 'border-[color:var(--titan-gold-500)] text-[color:var(--titan-gold-300)]'
                     : 'border-[color:var(--hairline)] text-bone/60 hover:text-bone/70',
@@ -218,7 +214,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                     className="w-full px-2.5 py-2 text-left transition-colors hover:bg-white/[0.04]"
                   >
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate font-display text-[0.78rem] tracking-[0.04em] text-bone/85">
+                      <span className="truncate text-xs font-medium text-bone/85">
                         {titleOf(hit.message.conversationId)}
                       </span>
                       <span className="shrink-0 font-mono text-xs text-bone/60">
@@ -243,7 +239,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 type="button"
                 onClick={() => void loadMore()}
                 disabled={loading}
-                className="border border-[color:var(--hairline)] px-3 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 transition-colors hover:text-[color:var(--titan-gold-300)] disabled:opacity-40"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-bone/65 transition-colors hover:text-[color:var(--titan-gold-300)] disabled:opacity-40"
               >
                 Load more
               </button>

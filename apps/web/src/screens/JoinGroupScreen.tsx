@@ -81,8 +81,7 @@ export function JoinGroupScreen({
     <div className="relative z-10 flex min-h-[100dvh] w-full items-center justify-center px-4 py-10">
       <Panel variant="heavy" className="w-full max-w-md">
         <div className="flex flex-col items-center px-6 py-8 text-center">
-          <p className="text-inscribed">Invitation</p>
-          <h1 className="mt-2 font-display text-xl tracking-[0.08em] text-bone">
+          <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">
             Join a group
           </h1>
 
@@ -100,7 +99,7 @@ export function JoinGroupScreen({
                     size="lg"
                     gem="amber"
                   />
-                  <h2 className="mt-3 font-display text-lg tracking-[0.05em] text-bone/90">
+                  <h2 className="mt-3 font-display text-lg font-semibold tracking-[-0.01em] text-bone/90">
                     {group.title ?? 'Group'}
                   </h2>
                   {group.description ? (
@@ -108,7 +107,7 @@ export function JoinGroupScreen({
                       {group.description}
                     </p>
                   ) : null}
-                  <p className="mt-1 font-mono text-xs uppercase tracking-[0.14em] text-bone/60">
+                  <p className="mt-1 text-xs font-medium text-bone/60">
                     {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
                   </p>
                 </div>

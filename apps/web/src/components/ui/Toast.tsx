@@ -14,7 +14,7 @@ function ToastRow({ item }: { item: ToastItem }) {
     <div
       role={item.tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'glass-heavy chamfer pointer-events-auto flex w-full max-w-sm items-center gap-3 border px-4 py-3 md:max-w-md',
+        'glass-heavy pointer-events-auto flex w-full max-w-sm items-center gap-3 border px-4 py-3 md:max-w-md',
         item.tone === 'error'
           ? 'border-[color:rgba(255,90,31,0.45)]'
           : 'border-[color:var(--hairline)]',

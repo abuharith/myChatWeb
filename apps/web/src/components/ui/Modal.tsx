@@ -8,7 +8,6 @@ export interface ModalProps {
   open: boolean;
   onClose: () => void;
   title?: string;
-  eyebrow?: string;
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
@@ -32,7 +31,6 @@ export function Modal({
   open,
   onClose,
   title,
-  eyebrow,
   description,
   children,
   footer,
@@ -125,17 +123,13 @@ export function Modal({
             animate="visible"
             exit="exit"
             className={cn(
-              'glass-heavy chamfer relative z-10 w-full overflow-hidden outline-none',
+              'glass-heavy rounded-2xl relative z-10 w-full overflow-hidden outline-none',
               sheet &&
-                'sheet-phone flex max-h-[88dvh] flex-col rounded-t-2xl md:block md:max-h-none md:rounded-none',
+                'sheet-phone flex max-h-[88dvh] flex-col rounded-b-none rounded-t-2xl md:block md:max-h-none md:rounded-2xl',
               SIZES[size],
               className,
             )}
           >
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(242,212,114,0.5),transparent)]"
-            />
             {sheet ? (
               <div
                 aria-hidden
@@ -143,16 +137,17 @@ export function Modal({
               />
             ) : null}
 
-            {(title || eyebrow) && (
+            {(title || description) && (
               <header
                 className={cn(
                   'border-b border-[color:var(--hairline)]',
                   sheet ? 'px-5 pb-3 pt-4 md:px-6 md:pb-4 md:pt-5' : 'px-6 pb-4 pt-5',
                 )}
               >
-                {eyebrow ? <p className="text-inscribed mb-1">{eyebrow}</p> : null}
                 {title ? (
-                  <h2 className="font-display text-xl tracking-[0.06em] text-bone">{title}</h2>
+                  <h2 className="font-display text-xl font-semibold tracking-[-0.01em] text-bone">
+                    {title}
+                  </h2>
                 ) : null}
                 {description ? (
                   <p className="mt-1.5 text-sm text-bone-dim">{description}</p>
@@ -183,7 +178,7 @@ export function Modal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-11 px-4 text-xs uppercase tracking-[0.14em] text-bone/70 transition-colors hover:text-[color:var(--titan-gold-300)]"
+                  className="min-h-11 px-4 text-sm font-medium text-bone/70 transition-colors hover:text-[color:var(--titan-gold-300)]"
                 >
                   Close
                 </button>

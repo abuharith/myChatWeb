@@ -306,13 +306,13 @@ export function CallOverlay() {
         <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-3 z-[75] w-[min(22rem,calc(100vw-1.5rem))] md:bottom-5 md:right-5">
           <div
             role="alert"
-            className="glass-heavy chamfer border border-[color:rgba(255,90,31,0.35)] p-3.5"
+            className="glass-heavy border border-[color:rgba(255,90,31,0.35)] p-3.5"
           >
             <p className="text-sm text-[color:var(--ember)]">{error}</p>
             <button
               type="button"
               onClick={dismiss}
-              className="mt-1 min-h-11 px-2 font-mono text-xs uppercase tracking-[0.14em] text-bone/70 hover:text-bone"
+              className="mt-1 min-h-11 px-2 text-xs font-medium text-bone/70 hover:text-bone"
             >
               Dismiss
             </button>
@@ -350,7 +350,7 @@ export function CallOverlay() {
       <div className="pointer-events-none fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-3 z-[75] w-[min(22rem,calc(100vw-1.5rem))] md:bottom-5 md:right-5">
         <div
           role="status"
-          className="glass-heavy chamfer pointer-events-auto flex flex-wrap items-center gap-3 border border-[color:var(--hairline)] p-3.5"
+          className="glass-heavy pointer-events-auto flex flex-wrap items-center gap-3 border border-[color:var(--hairline)] p-3.5"
         >
           <GemIcon gem="crimson" size={22} className="shrink-0 opacity-80" />
           <div className="min-w-0 flex-1">
@@ -429,7 +429,7 @@ export function CallOverlay() {
               <Avatar name={name} size="xl" gem="violet" />
             </div>
             <div className="relative text-center">
-              <h2 className="font-display text-2xl tracking-[0.08em] text-bone sm:text-3xl lg:text-4xl">
+              <h2 className="font-display text-2xl font-semibold tracking-[-0.01em] text-bone sm:text-3xl lg:text-4xl">
                 {name}
               </h2>
               <CallStatusLine

@@ -76,7 +76,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="Fleeting vision"
+
       title="New story"
       description="It disappears after twenty-four hours."
       footer={

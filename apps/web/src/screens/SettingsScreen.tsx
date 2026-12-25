@@ -218,7 +218,7 @@ function ProfileSection() {
   };
 
   return (
-    <Panel eyebrow="The creed" title="Profile">
+    <Panel title="Profile">
       <div className="space-y-4">
         <Input
           label="Display name"
@@ -244,7 +244,7 @@ function ProfileSection() {
 
 function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
   return (
-    <Panel eyebrow="Who sees what" title="Privacy">
+    <Panel title="Privacy">
       <Switch
         label="Read receipts"
         hint="When off, the other side never hears that you read a message."
@@ -320,7 +320,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
 
       {on ? (
         <div className="flex flex-wrap items-center gap-3 pb-2 pl-1">
-          <label className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
+          <label className="flex items-center gap-2 text-xs text-bone/65">
             From
             <input
               type="time"
@@ -330,7 +330,7 @@ function QuietHours({ settings }: { settings: UserSettingsDTO }) {
               className="min-h-11 border border-[color:var(--hairline)] bg-black/40 px-2 py-1 font-mono text-xs text-bone"
             />
           </label>
-          <label className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60">
+          <label className="flex items-center gap-2 text-xs text-bone/65">
             To
             <input
               type="time"
@@ -363,9 +363,7 @@ function PushOnThisDevice() {
 
   return (
     <div className="mt-4 border-t border-[color:var(--hairline)] pt-4">
-      <p className="text-xs uppercase tracking-[0.12em] text-bone/60">
-        Push on this device
-      </p>
+      <p className="text-sm font-medium text-bone">Push on this device</p>
       <p className="mt-1 text-xs text-bone/60">
         Get a notification here when the tab is closed.
       </p>
@@ -419,7 +417,7 @@ function PushOnThisDevice() {
 function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
   const silent = settings.soundPack === 'silent';
   return (
-    <Panel eyebrow="The horn" title="Notifications">
+    <Panel title="Notifications">
       <Select
         label="Sound pack"
         hint="The tones for new messages, calls and sends."
@@ -485,7 +483,7 @@ function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
 
 function AppearanceSection({ settings }: { settings: UserSettingsDTO }) {
   return (
-    <Panel eyebrow="The forge" title="Appearance">
+    <Panel title="Appearance">
       <SliderSetting
         label="Theme intensity"
         hint="How strong the glow and colour are. Changes show at once."
@@ -563,7 +561,7 @@ function SessionsSection() {
   }, [loadSessions]);
 
   return (
-    <Panel eyebrow="Bound devices" title="Devices and sessions">
+    <Panel title="Devices and sessions">
       {sessions.length === 0 ? (
         <p className="text-sm text-bone/60">No other sessions.</p>
       ) : (
@@ -577,7 +575,7 @@ function SessionsSection() {
                 >
                   {deviceLabel(session.userAgent)}
                   {session.current ? (
-                    <span className="ml-2 text-xs uppercase tracking-[0.12em] text-bone/60">
+                    <span className="ml-2 text-xs font-medium text-bone/60">
                       this one
                     </span>
                   ) : null}
@@ -626,13 +624,12 @@ export function SettingsScreen() {
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-3xl">
-        <p className="text-inscribed">The creed</p>
-        <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Settings</h1>
+        <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Settings</h1>
 
         <nav
           aria-label="Settings sections"
           data-testid="settings-tabs"
-          className="-mx-1 mt-6 flex gap-2 overflow-x-auto px-1 pb-1"
+          className="mt-5 flex flex-wrap gap-2"
         >
           {SECTIONS.map((item) => (
             <button
@@ -641,10 +638,10 @@ export function SettingsScreen() {
               onClick={() => setSection(item.id)}
               aria-current={section === item.id ? 'page' : undefined}
               className={cn(
-                'min-h-11 shrink-0 whitespace-nowrap border px-4 text-xs uppercase tracking-[0.12em]',
+                'min-h-11 shrink-0 whitespace-nowrap rounded-lg border px-4 text-sm font-medium transition-colors',
                 section === item.id
-                  ? 'border-[color:var(--titan-gold-500)] text-bone'
-                  : 'border-[color:var(--hairline)] text-bone/60 hover:text-bone',
+                  ? 'border-[color:var(--titan-gold-500)] bg-[color:rgba(201,162,39,0.12)] text-bone'
+                  : 'border-[color:var(--hairline)] text-bone/70 hover:border-[color:var(--hairline-strong)] hover:text-bone',
               )}
             >
               {item.label}

@@ -4,7 +4,6 @@ import { cn } from '../../lib/cn';
 export interface PanelProps {
   children: ReactNode;
   title?: string;
-  eyebrow?: string;
   actions?: ReactNode;
   footer?: ReactNode;
   padded?: boolean;
@@ -13,11 +12,14 @@ export interface PanelProps {
   variant?: 'default' | 'heavy';
 }
 
-/** Translucent obsidian plate with a gold hairline and chamfered corners. */
+/**
+ * Opaque obsidian surface: one hairline, one radius, one title. The chamfer,
+ * the inner glow line and the eyebrow heading were removed in WP-P5 (D19) so a
+ * plate reads as one calm card and the scene behind never shows through.
+ */
 export function Panel({
   children,
   title,
-  eyebrow,
   actions,
   footer,
   padded = true,
@@ -31,27 +33,20 @@ export function Panel({
         // shrink-0: inside a scrolling flex column (the chat details panel) a
         // plate must keep its full height and scroll, not be squashed into its
         // own header with the body clipped (D6).
-        'chamfer relative shrink-0 overflow-hidden',
+        'relative shrink-0 overflow-hidden',
         variant === 'heavy' ? 'glass-heavy' : 'glass',
         className,
       )}
     >
-      {/* inner top highlight */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(242,212,114,0.35),transparent)]"
-      />
-
-      {(title || eyebrow || actions) && (
-        <header className="flex items-start justify-between gap-4 border-b border-[color:var(--hairline)] px-5 py-3.5">
-          <div className="min-w-0">
-            {eyebrow ? <p className="text-inscribed mb-1">{eyebrow}</p> : null}
-            {title ? (
-              <h2 className="truncate font-display text-lg tracking-[0.08em] text-bone">
-                {title}
-              </h2>
-            ) : null}
-          </div>
+      {(title || actions) && (
+        <header className="flex items-center justify-between gap-4 border-b border-[color:var(--hairline)] px-5 py-3.5">
+          {title ? (
+            <h2 className="min-w-0 truncate font-display text-lg font-semibold tracking-[-0.01em] text-bone">
+              {title}
+            </h2>
+          ) : (
+            <span />
+          )}
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
         </header>
       )}

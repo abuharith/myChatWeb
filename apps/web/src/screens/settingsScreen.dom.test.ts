@@ -128,11 +128,11 @@ describe('Settings screen (WP8)', () => {
     cleanup();
   });
 
-  it('puts the five sections in one scrollable row of 44 px tabs', () => {
+  it('puts the five sections in wrapping 44 px tabs', () => {
     renderScreen();
     const tabs = screen.getByTestId('settings-tabs');
-    expect(tabs.className).toContain('overflow-x-auto');
-    expect(tabs.className).not.toContain('flex-wrap');
+    expect(tabs.className).toContain('flex-wrap');
+    expect(tabs.className).not.toContain('overflow-x-auto');
     const buttons = Array.from(tabs.querySelectorAll('button'));
     expect(buttons.map((button) => button.textContent)).toEqual([
       'Profile',
@@ -144,6 +144,8 @@ describe('Settings screen (WP8)', () => {
     for (const button of buttons) {
       expect(button.className).toContain('min-h-11');
       expect(button.className).toContain('shrink-0');
+      expect(button.className).not.toContain('uppercase');
+      expect(button.className).toContain('text-sm');
     }
   });
 

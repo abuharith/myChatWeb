@@ -66,7 +66,7 @@ export function PeerPanel({
           gem={isGroup ? 'amber' : 'violet'}
           presence={!isGroup && peerPresence === 'ONLINE' ? 'online' : !isGroup && peerPresence === 'AWAY' ? 'away' : !isGroup && peerPresence === 'DND' ? 'dnd' : !isGroup ? 'offline' : undefined}
         />
-        <h2 className="mt-3 font-display text-lg tracking-[0.06em] text-bone">{title}</h2>
+        <h2 className="mt-3 font-display text-lg font-semibold tracking-[-0.01em] text-bone">{title}</h2>
         {peer ? <p className="font-mono text-xs text-bone/60">@{peer.username}</p> : null}
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-bone/60">
           <span
@@ -87,7 +87,7 @@ export function PeerPanel({
         </p>
       </div>
 
-      <Panel eyebrow="Channel" title="Details" className="mt-2">
+      <Panel title="Details" className="mt-2">
         <dl className="space-y-2 text-xs">
           <div className="flex items-center justify-between">
             <dt className="text-bone/60">Type</dt>
@@ -110,7 +110,7 @@ export function PeerPanel({
 
       <SharedMediaPanel conversationId={conversation.id} />
 
-      <Panel eyebrow="Security" title="The ward">
+      <Panel title="Security">
         <p className="text-xs leading-relaxed text-bone/60">
           Access tokens live 15 minutes; refresh tokens rotate every use and reuse revokes the
           session family. Message bodies are stored behind Postgres at rest.

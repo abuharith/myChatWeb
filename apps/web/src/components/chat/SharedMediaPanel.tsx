@@ -137,7 +137,7 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
   const voices = items.filter((item) => item.kind === 'VOICE');
 
   return (
-    <Panel eyebrow="Shared" title="Media">
+    <Panel title="Shared media">
       {!loaded && !error ? (
         <p className="text-xs text-bone/60">Loading media…</p>
       ) : null}
@@ -148,7 +148,7 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
           <button
             type="button"
             onClick={() => setReloadToken((value) => value + 1)}
-            className="border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
+            className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-bone/65 hover:text-bone"
           >
             Retry
           </button>

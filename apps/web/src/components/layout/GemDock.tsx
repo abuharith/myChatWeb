@@ -8,6 +8,7 @@ import {
   type ScreenId,
 } from '../../lib/nav';
 import { GemIcon } from '../ui/GemIcon';
+import { Wordmark } from '../ui/Wordmark';
 import type { GemTone } from '../../lib/gems';
 
 interface DockItem {
@@ -289,11 +290,7 @@ export function GemDock({
       )}
     >
       <div className="hidden items-center justify-between gap-2 px-3 pb-1 pt-3 xl:flex">
-        {!collapsed ? (
-          <span className="font-display text-sm tracking-[0.12em] text-[color:var(--titan-gold-300)]">
-            VoidLink
-          </span>
-        ) : null}
+        {!collapsed ? <Wordmark size="sm" /> : null}
         <button
           type="button"
           onClick={toggleCollapsed}
@@ -322,7 +319,7 @@ export function GemDock({
 
         <div className="hidden md:mt-3 md:block md:border-t md:border-[color:var(--hairline)] md:pt-3">
           {!collapsed ? (
-            <p className="hidden px-3 pb-1 font-mono text-xs uppercase tracking-[0.14em] text-bone/70 xl:block">
+            <p className="hidden px-3 pb-1 text-xs font-medium text-bone/70 xl:block">
               More
             </p>
           ) : null}

@@ -26,23 +26,17 @@ const ENERGY = [
 
 function Section({
   id,
-  eyebrow,
   title,
   description,
   children,
 }: {
   id: string;
-  eyebrow: string;
   title: string;
   description?: string;
   children: ReactNode;
 }) {
   return (
     <section id={id} className="scroll-mt-28">
-      <div className="mb-3 flex items-center gap-3">
-        <span aria-hidden className="h-px w-7 bg-[color:var(--hairline-strong)]" />
-        <p className="text-inscribed">{eyebrow}</p>
-      </div>
       <h2 className="font-display text-xl tracking-[0.1em] text-bone md:text-2xl">{title}</h2>
       {description ? (
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-bone-dim">{description}</p>
@@ -123,7 +117,7 @@ export function DesignSystem() {
         {/* ── palette ────────────────────────────────────────── */}
         <Section
           id="palette"
-          eyebrow="01 · Chromatic law"
+
           title="Void, titan and armour"
           description="Purple is energy, gold is civilisation, and the six gems are the only saturated colours in the product. Surfaces are stone; accents are jewellery."
         >
@@ -142,7 +136,7 @@ export function DesignSystem() {
         {/* ── gems ───────────────────────────────────────────── */}
         <Section
           id="gems"
-          eyebrow="02 · Six power gems"
+
           title="Semantic jewellery"
           description="Each gem is a socketed object with a soft glow, used for one meaning only. The dock maps them to the six surfaces of the product."
         >
@@ -181,11 +175,11 @@ export function DesignSystem() {
         {/* ── typography ─────────────────────────────────────── */}
         <Section
           id="type"
-          eyebrow="03 · Inscription"
+
           title="Cinzel, Space Grotesk, JetBrains Mono"
           description="Wide, engraved headings for names and titles; a geometric UI face for reading; monospace numerals for timestamps, call timers and file sizes."
         >
-          <Panel eyebrow="Display" title="The Titan Remembers">
+          <Panel title="The Titan Remembers">
             <div className="space-y-4">
               <p className="gold-text font-display text-2xl uppercase tracking-[0.14em]">
                 VoidLink · Est. MMXXVI
@@ -213,7 +207,7 @@ export function DesignSystem() {
         {/* ── buttons ────────────────────────────────────────── */}
         <Section
           id="buttons"
-          eyebrow="04 · Forged controls"
+
           title="Buttons and fields"
           description="Metal plates with a gold rim and a light sweep. Focus is always gold; the primary action carries a violet aura."
         >
@@ -269,13 +263,13 @@ export function DesignSystem() {
         {/* ── bubbles ────────────────────────────────────────── */}
         <Section
           id="bubbles"
-          eyebrow="05 · Conversation"
+
           title="Chamfered armour bubbles"
           description="Sent messages carry the titan gradient and a gold edge; received messages are obsidian glass. Corners are cut, never rounded, and the sending edge is chamfered."
         >
           <Panel
             title="Ashka Vorn"
-            eyebrow="Direct link"
+
             actions={
               <div className="flex items-center gap-2">
                 <GemIcon gem="emerald" size={16} active />
@@ -344,12 +338,12 @@ export function DesignSystem() {
         {/* ── avatars + panels ───────────────────────────────── */}
         <Section
           id="avatars"
-          eyebrow="06 · Presence"
+
           title="Hexagonal frames, gem rings"
           description="Avatars are chamfered hexagons ringed by the gem of their role. Presence is a single bead — emerald, amber, crimson — never a badge cloud."
         >
           <div className="grid gap-3 md:grid-cols-[1.2fr_1fr]">
-            <Panel title="The six" eyebrow="Participants">
+            <Panel title="The six">
               <div className="flex flex-wrap items-end gap-5">
                 <div className="flex flex-col items-center gap-2">
                   <Avatar name="Ashka Vorn" presence="online" gem="violet" size="xl" />
@@ -392,7 +386,7 @@ export function DesignSystem() {
 
             <Panel
               variant="heavy"
-              eyebrow="Pinned"
+
               title="The sixth gem"
               footer="Pinned by Ashka · 21:05"
               actions={<GemIcon gem="amber" size={18} active />}
@@ -413,7 +407,7 @@ export function DesignSystem() {
         {/* ── atmosphere ─────────────────────────────────────── */}
         <Section
           id="atmosphere"
-          eyebrow="07 · Atmosphere"
+
           title="Nebula, monolith, cursor light"
           description="A 5-octave fbm nebula renders on a single full-screen plane (lazy-loaded Three.js), under a colossal original monolith silhouette. Low power drops the shader, blur and grain; reduced motion stills the drift."
         >
@@ -457,7 +451,7 @@ export function DesignSystem() {
         {/* ── dock note ──────────────────────────────────────── */}
         <Section
           id="dock"
-          eyebrow="08 · Gem dock"
+
           title="Six sockets, six destinations"
           description="Fixed right on desktop, bottom on mobile. The active gem brightens and sheds particles; arrow keys move roving focus. Try it — it is live on this page."
         >
@@ -480,7 +474,7 @@ export function DesignSystem() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        eyebrow="Portal"
+
         title="Summoning ritual"
         description="Modals ride a cosmic portal: blurred violet bloom behind a chamfered obsidian plate. Focus is trapped, Esc closes."
         footer={

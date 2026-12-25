@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { GEM_KEYS, GEMS } from '../../lib/gems';
 import { GemIcon } from '../ui/GemIcon';
+import { Wordmark } from '../ui/Wordmark';
 
 /** Six gems assemble into a socketed ring, then the app opens. */
 export function LoadingVeil() {
@@ -48,9 +49,9 @@ export function LoadingVeil() {
         />
       </div>
 
-      <div className="text-center">
-        <p className="gold-text font-display text-lg uppercase tracking-[0.3em]">VoidLink</p>
-        <p className="mt-2 text-inscribed">socketing the six gems</p>
+      <div className="flex flex-col items-center text-center">
+        <Wordmark size="md" />
+        <p className="mt-2 text-xs text-bone/65">Loading your chats…</p>
       </div>
     </div>
   );
