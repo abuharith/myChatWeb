@@ -54,15 +54,19 @@ Each gem ships as `--gem-{name}` plus `--gem-{name}-glow: color-mix(in oklab, va
 Gem rings on avatars: `box-shadow: 0 0 0 1px var(--gem-x), 0 0 18px -4px var(--gem-x-glow)`.
 
 ### Structure
+Panels and modals are opaque since WP-P5: one fill, one hairline, one 12 px
+radius, no blur, no inner glow and no chamfer. Only the modal backdrop and the
+call overlays use blur.
 ```css
 --hairline:        rgba(201, 162, 39, 0.18);
 --hairline-strong: rgba(201, 162, 39, 0.34);
---hairline-inner:  rgba(237, 231, 246, 0.06);
---glass:           rgba(20, 16, 32, 0.62);
---glass-heavy:     rgba(13, 7, 21, 0.86);
---blur-panel:      18px;
+--panel:           #0d0817;  /* .glass, .surface */
+--panel-raised:    #120c1d;  /* .glass-heavy */
+--radius-panel:    12px;
+--glass:           var(--panel);
+--glass-heavy:     var(--panel-raised);
+--blur-panel:      0px;
 --noise-opacity:   0.035;
---inner-glow:      inset 0 1px 0 rgba(237,231,246,0.06);
 ```
 
 ### Gradients
@@ -78,38 +82,50 @@ Gem rings on avatars: `box-shadow: 0 0 0 1px var(--gem-x), 0 0 18px -4px var(--g
 
 ## 2. Typography
 
+Two families only, since WP-P5. **Space Grotesk** is the display and UI face
+(titles, body, buttons); **JetBrains Mono** is kept for data only (usernames,
+recovery codes, timers, day counts). Cinzel was removed.
+
 | Role | Family | Weights | Tracking |
 | --- | --- | --- | --- |
-| Display / titles | **Cinzel** (fallback `Cormorant SC`, serif) | 500–700 | `0.14em` uppercase for labels, `0.06em` for headlines |
-| UI / body | **Space Grotesk** (fallback Inter) | 400/500/600 | `0` body, `0.02em` buttons |
-| Numerals / timers | **JetBrains Mono** | 400/500 | `0.04em`, `tabular-nums` |
+| Titles and UI / body | **Space Grotesk** (fallback system sans) | 400–700 | `-0.01em` on headings and titles, `0` elsewhere |
+| Numerals / codes / timers | **JetBrains Mono** | 400–700 | `0`, `tabular-nums` for times |
 
-All three are SIL Open Font License; self-hosted WOFF2 in `apps/web/public/fonts`
-(`font-display: swap`, `unicode-range` latin subset only for first paint).
+Both are SIL Open Font License (latin subset), self-hosted as WOFF2 in
+`apps/web/public/fonts/`: `space-grotesk-latin.woff2` (22,288 B) and
+`jetbrains-mono-latin.woff2` (31,432 B), 53,720 B together. `font-display: swap`
+with a latin `unicode-range`; text outside latin falls back to the system font.
+No font requests leave the origin.
 
 ```css
---font-display: "Cinzel", "Cormorant SC", ui-serif, Georgia, serif;
---font-ui:      "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
---font-mono:    "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+--font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+--font-ui:      'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+--font-mono:    'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 ```
+
+**Case rule.** Labels, buttons, tabs, timestamps and headings are sentence case.
+Do not use `text-transform: uppercase` or wide letter-spacing on labels. The
+`.text-inscribed` utility is a small 12 px medium sentence-case label. Buttons
+carry no uppercase or `0.08em` tracking.
 
 ### Scale (1.25 ratio, clamped)
 | Token | Size | Line-height | Use |
 | --- | --- | --- | --- |
-| `--text-xs` | `0.75rem` | 1.35 | timestamps, meta |
-| `--text-sm` | `0.8125rem` | 1.45 | message body, list previews |
+| `--text-xs` | `0.75rem` | 1.35–1.4 | timestamps, meta, labels (12 px floor) |
+| `--text-sm` | `0.8125rem` | 1.45 | message body, list previews, inputs on dense forms |
 | `--text-base` | `0.9375rem` | 1.55 | inputs, body |
 | `--text-lg` | `1.125rem` | 1.4 | panel titles |
-| `--text-xl` | `1.375rem` | 1.3 | screen titles |
-| `--text-2xl` | `1.75rem` | 1.2 | section headers |
-| `--text-display` | `clamp(2rem, 4vw, 3rem)` | 1.05 | auth headline |
+| `--text-title` | `1.5rem` | 1.25 | every screen and dialog heading (`text-title`) |
+| `--text-xl` | `1.375rem` | 1.3 | dialog titles |
+| `--text-2xl` | `1.75rem` | 1.2 | section headers (docs page) |
+| `--text-display` | `clamp(2rem, 4vw, 3rem)` | 1.05 | auth headline (hidden below `sm`) |
 
 Gold gradient text utility:
 ```css
 .text-gold {
   background: var(--grad-gold-text);
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  letter-spacing: .06em;
+  letter-spacing: -0.01em;
 }
 ```
 
@@ -118,14 +134,13 @@ Gold gradient text utility:
 ## 3. Space, radius, chamfer
 
 - Spacing scale: 4px base — `--space-1..12` = 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96.
-- Debossed 0.5px inset on every panel top edge; 1px hairline all around.
-- **No border-radius above 6px** except avatars (hexagon) and the gem sockets (circle).
-- Chamfer recipes:
+- Panels, modals and empty-state cards: 1px hairline, `--radius-panel` 12px,
+  opaque `--panel` or `--panel-raised`. Buttons and tabs use `rounded-lg` (8px).
+- No chamfer on panels or modals (removed in WP-P5). Chat bubbles keep their
+  chat shape: the sent bubble chamfers the top-right corner only.
 ```css
-/* armour plate — panels, modals */
+/* legacy helper, kept only for the unrouted DesignSystem page */
 --chamfer-sm: 8px;  --chamfer-md: 12px;  --chamfer-lg: 18px;
-clip-path: polygon(var(--chamfer-md) 0, 100% 0, 100% calc(100% - var(--chamfer-md)),
-                   calc(100% - var(--chamfer-md)) 100%, 0 100%, 0 var(--chamfer-md));
 /* sent bubble: chamfer the top-right (sending) corner only */
 clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
 ```
@@ -186,18 +201,19 @@ scales above 1.06. All loops pause when `document.hidden` or tab not focused.
 ## 6. Component tokens
 
 ```css
-/* Buttons — forged metal */
+/* Buttons — sentence case, rounded-lg, never under 44 px */
 --btn-bg: linear-gradient(180deg, #241C34, #15101F);
 --btn-bg-primary: var(--grad-titan);
 --btn-rim: 1px solid rgba(201,162,39,.34);
---btn-h: 40px; --btn-h-sm: 32px; --btn-h-lg: 48px;
---btn-font: 500 var(--text-sm)/1 var(--font-ui); letter-spacing: .04em;
+--btn-h-sm: 44px; --btn-h: 44px; --btn-h-lg: 48px;
+--btn-font: 500 var(--text-sm)/1 var(--font-ui); letter-spacing: 0;
 
 /* Bubbles */
 --bubble-sent: var(--grad-titan);
---bubble-received: rgba(20,16,32,.72);
+--bubble-received: var(--obsidian);  /* opaque since WP-P5 */
 --bubble-edge: 1px solid rgba(201,162,39,.16);
 --bubble-max: min(68ch, 72%);
+/* Reaction chips: min-height 44px, min-width 44px, rounded-lg */
 
 /* Composer */
 --composer-bg: rgba(13,7,21,.82);
@@ -212,6 +228,18 @@ scales above 1.06. All loops pause when `document.hidden` or tab not focused.
 Contrast: body text `--bone` on `--abyss` = 15.2:1; `--ash` on `--abyss` = 5.4:1 (AA);
 gold `--titan-gold-300` on `--obsidian` = 11.8:1. Gem colours are used for accents, icons
 and ≥16px semibold labels, never for paragraph text.
+
+---
+
+## 6b. Brand
+
+- The product name, tagline and dev-only build label live in
+  `apps/web/src/lib/brand.ts` (`BRAND`). Do not hard-code "VoidLink" in screens.
+- The `Wordmark` component (`components/ui/Wordmark.tsx`) pairs `/logo.svg` with
+  `BRAND.name`; it is used on the sign-in screen, in the dock and on the loading
+  veil. Sizes: `sm` (dock), `md` (loading), `lg` (sign-in).
+- Page title is plain "VoidLink"; the old lore copy in `<title>` and meta
+  description is gone.
 
 ---
 

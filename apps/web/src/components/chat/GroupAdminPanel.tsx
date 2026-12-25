@@ -268,10 +268,10 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
       ) : null}
 
       {canManage ? (
-        <Panel eyebrow="Group" title="Info">
+        <Panel title="Info">
           <div className="space-y-2.5 text-xs">
             <label className="block">
-              <span className="mb-1 block text-xs uppercase tracking-[0.12em] text-bone/60">
+              <span className="mb-1 block text-xs font-medium text-bone/60">
                 Group name
               </span>
               <input
@@ -283,7 +283,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs uppercase tracking-[0.12em] text-bone/60">
+              <span className="mb-1 block text-xs font-medium text-bone/60">
                 Description
               </span>
               <textarea
@@ -299,11 +299,11 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
               <button
                 type="button"
                 onClick={saveInfo}
-                className="border border-[color:var(--hairline)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] transition-colors hover:border-[color:var(--titan-gold-500)]/60"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-[color:var(--titan-gold-300)] transition-colors hover:border-[color:var(--titan-gold-500)]/60"
               >
                 Save info
               </button>
-              <label className="cursor-pointer border border-[color:var(--hairline)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 transition-colors hover:text-bone">
+              <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-bone/60 transition-colors hover:text-bone">
                 {photoBusy ? 'Uploading…' : 'Change photo'}
                 <input
                   type="file"
@@ -317,12 +317,12 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
           </div>
         </Panel>
       ) : conversation.description ? (
-        <Panel eyebrow="Group" title="About">
+        <Panel title="About">
           <p className="text-xs leading-relaxed text-bone/55">{conversation.description}</p>
         </Panel>
       ) : null}
 
-      <Panel eyebrow="Roster" title="Members">
+      <Panel title="Members">
         <ul className="space-y-2" aria-label="Group members">
           {conversation.participants.map((member) => {
             const status = member.presence;
@@ -359,7 +359,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                       <span className="truncate font-mono text-xs text-bone/60">
                         @{member.username}
                       </span>
-                      <span className="border border-[color:var(--hairline)] px-1 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--titan-gold-300)]/80">
+                      <span className="border border-[color:var(--hairline)] px-1 text-xs font-medium text-[color:var(--titan-gold-300)]/80">
                         {ROLE_LABEL[member.role]}
                       </span>
                     </span>
@@ -373,7 +373,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                         onClick={() =>
                           setRole(member, member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN')
                         }
-                        className="font-mono text-xs uppercase tracking-[0.1em] text-bone/60 hover:text-bone"
+                        className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-bone/65 hover:text-bone"
                       >
                         {member.role === 'ADMIN' ? 'Demote' : 'Make admin'}
                       </button>
@@ -382,7 +382,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                       <button
                         type="button"
                         onClick={() => setRemoving(member)}
-                        className="font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--ember)]/70 hover:text-[color:var(--ember)]"
+                        className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-[color:var(--ember)]/75 hover:text-[color:var(--ember)]"
                       >
                         Remove
                       </button>
@@ -410,7 +410,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
               <button
                 type="button"
                 onClick={searchPeople}
-                className="border border-[color:var(--hairline)] px-2 font-mono text-xs uppercase tracking-[0.1em] text-bone/60 hover:text-bone"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-bone/60 hover:text-bone"
               >
                 Search
               </button>
@@ -431,7 +431,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                   <button
                     type="button"
                     onClick={() => addMember(user)}
-                    className="shrink-0 border border-[color:var(--hairline)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--titan-gold-300)] hover:border-[color:var(--titan-gold-500)]/60"
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[color:var(--hairline)] px-2.5 text-xs font-medium text-[color:var(--titan-gold-300)] hover:border-[color:var(--titan-gold-500)]/60"
                   >
                     Add
                   </button>
@@ -442,7 +442,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
       </Panel>
 
       {canManage ? (
-        <Panel eyebrow="Invites" title="Invite links">
+        <Panel title="Invite links">
           <div className="space-y-2.5 text-xs">
             <div className="flex gap-1.5">
               <select
@@ -470,7 +470,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
             <button
               type="button"
               onClick={createInvite}
-              className="border border-[color:var(--hairline)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] hover:border-[color:var(--titan-gold-500)]/60"
+              className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-[color:var(--titan-gold-300)] hover:border-[color:var(--titan-gold-500)]/60"
             >
               Create link
             </button>
@@ -495,7 +495,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                       <button
                         type="button"
                         onClick={() => copyInvite(invite)}
-                        className="font-mono text-xs uppercase tracking-[0.1em] text-bone/60 hover:text-bone"
+                        className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-bone/65 hover:text-bone"
                       >
                         Copy
                       </button>
@@ -503,7 +503,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
                         <button
                           type="button"
                           onClick={() => revokeInvite(invite)}
-                          className="font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--ember)]/70 hover:text-[color:var(--ember)]"
+                          className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-[color:var(--ember)]/75 hover:text-[color:var(--ember)]"
                         >
                           Revoke
                         </button>
@@ -519,7 +519,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
         </Panel>
       ) : null}
 
-      <Panel eyebrow="Quiet" title="Mute">
+      <Panel title="Mute">
         {conversation.mutedUntil ? (
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-bone/55">
@@ -528,7 +528,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
             <button
               type="button"
               onClick={toggleMute}
-              className="shrink-0 border border-[color:var(--hairline)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-bone/65 hover:text-bone"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[color:var(--hairline)] px-2.5 text-xs font-medium text-bone/65 hover:text-bone"
             >
               Unmute
             </button>
@@ -552,7 +552,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
             <button
               type="button"
               onClick={toggleMute}
-              className="shrink-0 border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.1em] text-bone/65 hover:text-bone"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[color:var(--hairline)] px-2.5 text-xs font-medium text-bone/65 hover:text-bone"
             >
               Mute group
             </button>
@@ -560,7 +560,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
         )}
       </Panel>
 
-      <Panel eyebrow="Exit" title="Leave">
+      <Panel title="Leave">
         {confirmLeave ? (
           <div className="space-y-2 text-xs">
             <p className="text-bone/55">
@@ -572,14 +572,14 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
               <button
                 type="button"
                 onClick={leaveGroup}
-                className="border border-[color:rgba(255,90,31,0.5)] px-2 py-1 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--ember)]"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[color:rgba(255,90,31,0.5)] px-3 text-xs font-medium text-[color:var(--ember)]"
               >
                 Confirm leave
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmLeave(false)}
-                className="font-mono text-xs uppercase tracking-[0.1em] text-bone/60 hover:text-bone"
+                className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-bone/65 hover:text-bone"
               >
                 Cancel
               </button>
@@ -589,7 +589,7 @@ export function GroupAdminPanel({ conversation }: { conversation: ConversationDT
           <button
             type="button"
             onClick={() => setConfirmLeave(true)}
-            className="font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--ember)]/80 hover:text-[color:var(--ember)]"
+            className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-[color:var(--ember)]/80 hover:text-[color:var(--ember)]"
           >
             Leave group
           </button>

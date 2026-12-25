@@ -72,6 +72,7 @@ const config: Config = {
         base: ['var(--text-base)', { lineHeight: '1.55' }],
         lg: ['var(--text-lg)', { lineHeight: '1.4' }],
         xl: ['var(--text-xl)', { lineHeight: '1.3' }],
+        title: ['var(--text-title)', { lineHeight: '1.25' }],
         '2xl': ['var(--text-2xl)', { lineHeight: '1.2' }],
         display: ['var(--text-display)', { lineHeight: '1.05' }],
       },

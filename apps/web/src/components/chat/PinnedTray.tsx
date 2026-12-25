@@ -58,7 +58,7 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
               />
             </svg>
           </span>
-          <span className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-amber)]">
+          <span className="shrink-0 text-xs font-medium text-[color:var(--gem-amber)]">
             {pins.length} pinned
           </span>
           <span className="truncate text-xs text-bone/60">
@@ -76,7 +76,7 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
           <button
             type="button"
             onClick={() => void loadPinned(conversation.id)}
-            className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-bone/65 hover:text-bone"
           >
             Reload
           </button>
@@ -110,14 +110,14 @@ export function PinnedTray({ conversation }: { conversation: ConversationDTO }) 
                   setOpen(false);
                   void focusMessage(conversation.id, message.id, message.seq);
                 }}
-                className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--titan-gold-300)]"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-bone/65 hover:text-[color:var(--titan-gold-300)]"
               >
                 Jump
               </button>
               <button
                 type="button"
                 onClick={() => void pinMessage(message.id, false)}
-                className="shrink-0 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-[color:var(--ember)]"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-bone/65 hover:text-[color:var(--ember)]"
               >
                 Unpin
               </button>

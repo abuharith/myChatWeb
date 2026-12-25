@@ -94,7 +94,7 @@ export function Lightbox({
       {item && !burning ? (
         <>
           <div className="absolute left-0 right-0 top-0 z-10 flex items-center justify-between px-4 py-3">
-            <p className="font-mono text-xs uppercase tracking-[0.18em] text-bone/60">
+            <p className="text-xs font-medium text-bone/60">
               {item.viewOnce ? 'view once · closes for good' : item.kind === 'IMAGE' ? 'photo' : 'video'}
             </p>
             <div className="flex items-center gap-2">

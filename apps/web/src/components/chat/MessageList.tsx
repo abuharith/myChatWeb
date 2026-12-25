@@ -831,7 +831,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         {messages.length === 0 && !loading ? (
           <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
             <GemIcon gem="azure" size={38} socket />
-            <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
+            <p className="mt-4 font-display text-lg font-semibold tracking-[-0.01em] text-bone/85">
               No messages yet
             </p>
             <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-bone/60">
@@ -888,9 +888,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     )}
                   >
                     <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,rgba(201,162,39,0.18))]" />
-                    <span className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
-                      {day}
-                    </span>
+                    <span className="text-xs font-medium text-bone/65">{day}</span>
                     <span className="h-px flex-1 bg-[linear-gradient(90deg,rgba(201,162,39,0.18),transparent)]" />
                   </div>
                 ) : null}
@@ -1107,7 +1105,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     <button
                       type="button"
                       onClick={() => retry(message.clientId)}
-                      className="inline-flex min-h-11 items-center px-2 text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] underline decoration-dotted"
+                      className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-[color:var(--titan-gold-300)] underline decoration-dotted"
                     >
                       Retry
                     </button>
@@ -1192,7 +1190,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           <button
             type="button"
             onClick={jumpToNewest}
-            className="pointer-events-auto flex items-center gap-2 border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.94)] px-3.5 py-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] shadow-glow-gold"
+            className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-lg border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.96)] px-3.5 py-2 text-xs font-medium text-[color:var(--titan-gold-300)] shadow-glow-gold"
           >
             {jumpLabel}
             <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden>

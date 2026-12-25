@@ -198,7 +198,8 @@ and depth issues (D13, D19) apply on every size.
 | WP-P2 chat | Done (`feat/wp-p2-chat`) | D8 (message actions menu takes focus and closes on Escape/Tab at ≥ 640 px), D7 (actions button no longer reserves a 44 px row, first day divider has no top margin, thread re-pins while media loads), D9 (phone message sheet is full width, opaque, docked to the bottom edge), D17 (phone chat header: back, title, details, calls only; group title fits at 360 px), D18 (44 px sign-out/search/new in the list, plain tabular timestamps, mute marker), D15 (search as a phone sheet, single input border, one-line "Only this chat", 44 px close, no empty body), D16 (new chat as a phone sheet, "New conversation" title, no empty hole), D26 entry on phone (Chat details sheet opens the existing panel), attach menu (Photo or video / Document or audio), fixed aspect ratios for photo and video bubbles. Owner requests: dark band under the chat header cut to 12 px, dock hidden while a chat is open on the phone layout (composer takes the bottom inset). | Pin marker for a conversation is not added: the data model has no conversation pin (only message pins). The details sheet reuses `PeerPanel`, so the D6 card clipping stays until WP-P4. Headless Chromium only: no real-phone keyboard run yet. |
 | WP-P3 calls | Done (`feat/wp-p3-calls`) | D10 (direct and group call surfaces are opaque, self-view tile is black, controls bar is solid, overlays clear the phone safe areas), D11 (group grid plan for 1 / 2 / 3–4 / 5–9 tiles with no empty cell: portrait phone 2 columns, short landscape up to 5 columns, wide up to 3; 8 tiles are 2-2-2-2 / 4-4 / 3-3-2; a tile name truncates and the mic-off / sharing markers are icons with screen-reader words, no wrap), D12 (1:1 field gets an opaque stage with a radial backdrop, larger avatar and name on wide screens, and controls grow to 64 px at `sm` and 80 px at `lg`; phone controls stay 56 px). Layout only: no call logic, API or DB change. | No real connected call in this VM (no ICE candidates, no LiveKit): states were set in the call stores, as in Step 0. Safe-area padding was not tried on a real notch. Calls list (D24/D20) and the pre-call dialog are unchanged. |
 | WP-P4 wide layout and consistency | Done (`feat/wp-p4-wide-layout`) | D3 (768 px tablet: the rail is a 72 px icon strip below `xl` and the list is 280 px at `md` / 320 px at `xl`, so the chat pane is 416 px instead of 214 px; header title and composer fit, textarea 208 px). D4 (chat header, thread and composer share one 840 px centred column; at 1920 the thread is 840 px, not 1090 px). D5 (the details panel docks only at 1536 px and up; at 1024–1535 the header details button opens the 360 px sheet, so the 1280 laptop chat keeps 736 px). D6 (`Panel` is `shrink-0`, so cards in a scrolling column keep their height and scroll instead of clipping to their headers; the docked panel is 320 px with 16 px padding). D26 (group info and shared media open by sheet on phone, tablet and laptop). Breakpoints (768, 1024, 1280 and 1536 all need height ≥ 500 px, so a short window keeps the phone layout; `sm` 640 is the only width-only step). Consistency: every `Button` is at least 44 px, Status has one gold action, Calls and Status use the same centred `max-w-3xl` column as Contacts, the group header says “N members”, the composer placeholder is “Message…” and never wraps, the voice/Enter hint shows from `lg`. | Headless Chromium only: no real tablet, no on-screen keyboard. The tablet rail is icon-only; its items keep tooltips and names. Layout only: no API, DB or call-logic change. |
-| WP-P5 … WP-P7 | Not started | | |
+| WP-P5 visual system | Done (`feat/wp-p5-visual-system`) | D13 (two self-hosted latin fonts only: Space Grotesk for titles/UI and JetBrains Mono for data, 53,720 B together; Cinzel and every Google Fonts link removed; one `text-title` 1.5rem size for screen and panel headings; labels, buttons, tabs and timestamps are sentence case and no longer wide-tracked). D14 (sign-in tabs removed: each form has a plain heading and a 44 px switch link under the form; Forgot password and the password Show/Hide toggle are 44 px; the big marketing headline is hidden below `sm`, so the register button sits at 556–605 px in a 360×740 viewport without scrolling). D19 (`.glass`, `.glass-heavy` and the new `.surface` are opaque `--panel` #0d0817 / `--panel-raised` #120c1d with a 12 px radius, no blur, no inner glow and no chamfer; Panel and Modal lose the eyebrow, the highlight line and the chamfer; Settings tabs wrap instead of scrolling sideways; empty states on Calls, Status and Chats use opaque cards). D20 (Admin filters are a 2-column grid on phones and wrap on wide; stat-card day counts wrap instead of truncating; reaction chips are 44×44; “Forwarded” is sentence case; small text buttons gained 44 px targets). Wordmark component and `lib/brand.ts`; `docs/DESIGN-TOKENS.md` updated. | Headless Chromium at 360×740, 1280×800 and 1920×1080 only: no real phone, no screen reader. The latin subset only covers Latin text; other scripts fall back to system fonts. Chat bubbles keep their chamfered corner. No API, DB or call-logic change. |
+| WP-P6 … WP-P7 | Not started | | |
 
 After screenshots for WP-P1 are in `docs/polish/after/` with the same
 `<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
@@ -275,6 +276,49 @@ WP-P4 after screenshots (same folder): `phone-small__chat-short`,
 - 360×740, 640×844 and 1280×420 (short window): phone layout, bottom dock,
   Back closes the chat, no sideways overflow. All details cards unclipped.
 
+WP-P5 after screenshots (same folder): `phone-small__sign-in`,
+`phone-small__register`, `phone-small__settings-profile`,
+`phone-small__settings-privacy`, `phone-small__settings-notifications`,
+`phone-small__settings-appearance`, `phone-small__settings-devices`,
+`phone-small__chat-short`, `phone-small__group-chat`,
+`phone-small__contacts`, `phone-small__calls`, `phone-small__status`,
+`phone-small__search`, `phone-small__new-chat`, `phone-small__admin`,
+`laptop__sign-in`, `laptop__register`, `laptop__settings-profile`,
+`laptop__settings-privacy`, `laptop__settings-notifications`,
+`laptop__settings-appearance`, `laptop__settings-devices`,
+`laptop__chat-short`, `laptop__group-chat`, `laptop__contacts`,
+`laptop__calls`, `laptop__status`, `laptop__search`, `laptop__new-chat`,
+`laptop__admin`, `desktop__sign-in`, `desktop__settings-profile`,
+`desktop__settings-notifications`, `desktop__settings-appearance`,
+`desktop__chat-short`, `desktop__group-chat`, `desktop__contacts`,
+`desktop__calls`, `desktop__status`, `desktop__admin`. The headless check
+measured:
+
+- Fonts: the sign-in page requests only `/fonts/space-grotesk-latin.woff2` and
+  `/fonts/jetbrains-mono-latin.woff2`; no other host is contacted for fonts;
+  both families report loaded. Files are 22,288 B + 31,432 B = 53,720 B.
+- Sign in at 360×740: no tabs, heading “Welcome back”, the big masthead `h1` is
+  hidden, the panel is `rgb(18, 12, 29)` with `backdrop-filter: none` and a
+  12 px radius; Show (47×44), Forgot password (150×44) and Create account
+  (122×44) are at least 44 px high; Sign in ends at 505 px.
+- Register at 360×740: first field starts at 482 px, Create account ends at
+  682 px, so the submit button and the Sign in switch link fit in the viewport
+  without scrolling (measured after the masthead was hidden below `sm`).
+- Settings at 360 px: the five tabs wrap into two rows (Profile / Privacy /
+  Notifications, then Appearance / Devices), all 44 px high, none clipped, no
+  `overflow-x`, no horizontal overflow; at 1280 and 1920 they stay on one row.
+- Chat: both seeded reaction chips (🔥 1, 👍 1) are 44×44; received bubbles paint
+  `rgb(20, 16, 32)` with no blur; panels are opaque with a 12 px radius and no
+  `clip-path`.
+- Admin: report filters are a 2-column grid on 360 px; “Messages · 7d” and
+  “Calls · 7d” day counts wrap in their cards and are not clipped.
+- No text under 12 px on any captured screen at any of the three sizes, and no
+  horizontal page overflow.
+
+Not captured in this run: calls overlay and story viewer/composer with the new
+type, short window and the tablet sizes (they are re-captured in WP-P7). The
+Docs page (`DesignSystem.tsx`) is not routed and not part of the app.
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
@@ -286,7 +330,8 @@ WP-P4 after screenshots (same folder): `phone-small__chat-short`,
 4. **WP-P4** tablet/laptop/desktop: D3, D4, D5, D6, D26, breakpoints at
    639/640 and 1023/1024. — **done** (see Package status).
 5. **WP-P5** visual system: D13, D14, D19, D20, self-hosted fonts (≤ 100 KB,
-   ≤ 2 families), wordmark/brand constant, tokens doc.
+   ≤ 2 families), wordmark/brand constant, tokens doc. — **done** (see Package
+   status).
 6. **WP-P6** D21, skeletons, optimistic send, motion, Lighthouse.
 7. **WP-P7** full re-capture into `docs/polish/after/`, update this table, add
    the 10-step phone test script.

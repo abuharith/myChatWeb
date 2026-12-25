@@ -97,10 +97,10 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
       </span>
 
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-display text-base tracking-[0.05em] text-bone">
+        <h1 className="truncate font-display text-base font-semibold tracking-[-0.01em] text-bone">
           {title}
         </h1>
-        <p className="truncate font-mono text-xs text-bone/60">
+        <p className="truncate text-xs text-bone/65">
           {isGroup
             ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
             : status === 'ONLINE'
@@ -147,7 +147,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
             data-testid="join-group-call"
             title="Join the call in progress"
             aria-label="Join the group call"
-            className="flex min-h-11 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
+            className="flex min-h-11 items-center gap-1.5 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 text-xs font-medium text-[color:var(--gem-emerald)] transition-colors hover:brightness-110"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden>
               <path
@@ -219,7 +219,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
             </button>
           </>
         )}
-        <span className="hidden items-center gap-1.5 border border-[color:var(--hairline)] px-2 py-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60 xl:flex">
+        <span className="hidden items-center gap-1.5 rounded-lg border border-[color:var(--hairline)] px-2 py-1 text-xs font-medium text-bone/65 xl:flex">
           <GemIcon gem="emerald" size={9} active /> live
         </span>
       </div>
@@ -241,7 +241,7 @@ function EmptyChannel({ onNew }: { onNew: () => void }) {
         />
         <GemIcon gem="violet" size={54} socket active />
       </div>
-      <h2 className="mt-6 font-display text-xl tracking-[0.1em] text-bone/85">
+      <h2 className="mt-6 font-display text-xl font-semibold tracking-[-0.01em] text-bone/90">
         Choose a conversation
       </h2>
       <p className="mt-2 max-w-sm text-sm leading-relaxed text-bone/60">
@@ -250,8 +250,8 @@ function EmptyChannel({ onNew }: { onNew: () => void }) {
       <Button className="mt-5" size="sm" variant="gold" onClick={onNew}>
         New conversation
       </Button>
-      <div className="mt-8 w-full max-w-sm border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.55)] p-4 text-left">
-        <p className="text-inscribed">Getting started</p>
+      <div className="surface mt-8 w-full max-w-sm p-4 text-left">
+        <p className="text-sm font-medium text-bone">Getting started</p>
         <ol className="mt-2 space-y-2 text-sm leading-relaxed text-bone/80">
           <li>1. Find someone in Contacts and add them.</li>
           <li>2. Open the chat and send a message.</li>

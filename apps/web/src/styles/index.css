@@ -65,7 +65,7 @@
   h4 {
     font-family: var(--font-display);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: -0.01em;
   }
 
   ::selection {
@@ -140,21 +140,27 @@
     animation: pane-enter var(--dur-base) var(--ease-inertia);
   }
 
-  /* Stone + metal glass */
+  /* Opaque panel surface. One hairline and one radius; no inner glow, no
+     blur and no see-through background, so the scene behind never bleeds into
+     text or cards (D19). */
   .glass {
-    background: var(--glass);
+    background: var(--panel);
     border: 1px solid var(--hairline);
-    box-shadow: var(--inner-glow);
-    backdrop-filter: blur(var(--blur-panel)) saturate(125%);
-    -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(125%);
+    border-radius: var(--radius-panel);
   }
 
   .glass-heavy {
-    background: var(--glass-heavy);
+    background: var(--panel-raised);
     border: 1px solid var(--hairline);
-    box-shadow: var(--inner-glow), var(--shadow-plate);
-    backdrop-filter: blur(calc(var(--blur-panel) + 6px)) saturate(120%);
-    -webkit-backdrop-filter: blur(calc(var(--blur-panel) + 6px)) saturate(120%);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-plate);
+  }
+
+  /* The same opaque surface for empty states and small cards outside a Panel. */
+  .surface {
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-panel);
   }
 
   /* Film grain — applied as an overlay layer */
@@ -234,8 +240,7 @@
   }
 
   .bubble-fill-received {
-    background: rgba(20, 16, 32, 0.82);
-    backdrop-filter: blur(6px);
+    background: var(--obsidian);
   }
 
   .bubble-sent-shape {
@@ -302,10 +307,12 @@
 }
 
 @layer utilities {
+  /* Small label: sentence case, 12 px, medium weight. The old wide-tracked
+     uppercase style is gone (D13). */
   .text-inscribed {
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     font-size: var(--text-xs);
+    font-weight: 500;
     color: var(--bone-dim);
   }
 

@@ -53,8 +53,7 @@ export function MoreScreen({
       className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10"
     >
       <div className="mx-auto w-full max-w-3xl">
-        <p className="text-inscribed">The rest</p>
-        <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">More</h1>
+        <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">More</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/70">
           Media, settings and admin tools live here.
         </p>
@@ -72,7 +71,7 @@ export function MoreScreen({
               >
                 <GemIcon gem={link.gem} size={28} socket active />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-display text-base tracking-[0.06em] text-bone">
+                  <span className="block font-display text-base font-semibold tracking-[-0.01em] text-bone">
                     {link.label}
                   </span>
                   <span className="mt-0.5 block text-sm leading-relaxed text-bone/70">

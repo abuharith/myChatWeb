@@ -111,8 +111,7 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
       <header className="border-b border-[color:var(--hairline)] px-5 py-4 md:px-10">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between">
           <div>
-            <p className="text-inscribed">Chamber of voices</p>
-            <h1 className="mt-1 font-display text-xl tracking-[0.1em] text-bone">Calls</h1>
+            <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Calls</h1>
           </div>
           <Button
             size="sm"
@@ -144,26 +143,26 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
 
         {!error && loading && calls.length === 0 ? (
           <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-bone/60">
-              Reading the ledger…
-            </p>
+            <p className="text-sm text-bone/60">Loading calls…</p>
           </div>
         ) : null}
 
         {!error && !loading && calls.length === 0 ? (
-          <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-6 text-center">
-            <GemIcon gem="violet" size={38} socket />
-            <p className="mt-4 font-display text-lg tracking-[0.08em] text-bone/80">
-              No calls yet
-            </p>
-            <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-bone/60">
-              Start a voice or video call from a chat. It will show up here.
-            </p>
-            {onFindSomeone ? (
-              <Button className="mt-5" size="sm" variant="gold" onClick={onFindSomeone}>
-                Go to chats
-              </Button>
-            ) : null}
+          <div className="flex h-full min-h-[280px] items-center justify-center px-5 py-8">
+            <div className="surface flex w-full max-w-sm flex-col items-center px-6 py-8 text-center">
+              <GemIcon gem="violet" size={38} socket />
+              <p className="mt-4 font-display text-lg font-semibold tracking-[-0.01em] text-bone/85">
+                No calls yet
+              </p>
+              <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-bone/60">
+                Start a voice or video call from a chat. It will show up here.
+              </p>
+              {onFindSomeone ? (
+                <Button className="mt-5" size="sm" variant="gold" onClick={onFindSomeone}>
+                  Go to chats
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -244,12 +243,10 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="font-mono text-xs text-bone/60">
+                      <p className="text-xs tabular-nums text-bone/65">
                         {formatTime(call.startedAt)}
                       </p>
-                      <p className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
-                        {formatDay(call.startedAt)}
-                      </p>
+                      <p className="text-xs text-bone/60">{formatDay(call.startedAt)}</p>
                     </div>
 
                     <span

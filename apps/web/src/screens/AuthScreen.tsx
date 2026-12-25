@@ -5,6 +5,8 @@ import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
 import { Input } from '../components/ui/Input';
 import { Panel } from '../components/ui/Panel';
+import { Wordmark } from '../components/ui/Wordmark';
+import { BRAND } from '../lib/brand';
 import {
   firstErrorField,
   friendlyAuthError,
@@ -116,10 +118,16 @@ export function AuthScreen() {
 
   const heading =
     mode === 'login'
-      ? { eyebrow: 'Welcome back', title: 'Sign in' }
+      ? { title: 'Welcome back', hint: 'Sign in to your account.' }
       : mode === 'register'
-        ? { eyebrow: 'New account', title: 'Create your account' }
-        : { eyebrow: 'Account recovery', title: 'Reset your password' };
+        ? { title: 'Create your account', hint: 'It takes less than a minute.' }
+        : {
+            title: 'Reset your password',
+            hint: 'Use your recovery code to choose a new password.',
+          };
+
+  const switchButtonClass =
+    'inline-flex min-h-11 items-center px-1 text-sm font-medium text-[color:var(--titan-gold-300)] hover:text-bone';
 
   const passwordToggle = (
     <button
@@ -127,37 +135,23 @@ export function AuthScreen() {
       onClick={() => setShowPassword((value) => !value)}
       aria-label={showPassword ? 'Hide password' : 'Show password'}
       aria-pressed={showPassword}
-      className="px-1 text-xs uppercase tracking-[0.12em] text-bone/65 hover:text-bone"
+      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-xs font-medium text-bone/70 hover:text-bone"
     >
       {showPassword ? 'Hide' : 'Show'}
     </button>
   );
 
   return (
-    <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-6xl items-start px-4 py-4 md:px-8 md:py-12 lg:items-center">
-      <div className="grid w-full gap-4 md:gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-10">
+    <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-6xl items-start px-4 py-6 md:px-8 md:py-12 lg:items-center">
+      <div className="grid w-full gap-5 md:gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-10">
         {/* ── masthead ─────────────────────────────────────── */}
         <div className="max-w-xl">
-          <div className="mb-3 flex items-center gap-3 md:mb-6 md:gap-4">
-            <img
-              src="/logo.svg"
-              alt="VoidLink crest"
-              width={48}
-              height={48}
-              className="h-10 w-10 drop-shadow-[0_0_24px_rgba(155,92,255,0.35)] md:h-[66px] md:w-[66px]"
-            />
-            <div>
-              <p className="text-inscribed">Private chat, calls and stories</p>
-              {DEV ? <p className="font-mono text-xs text-bone/60">v0.3 · dev build</p> : null}
-            </div>
-          </div>
-
-          <h1 className="gold-text font-display text-[1.625rem] font-semibold uppercase leading-[1.05] tracking-[0.08em] md:text-display">
-            Speak across
-            <br />
-            the void
+          <Wordmark size="lg" />
+          <p className="mt-2 text-xs text-bone/65">{BRAND.tagline}</p>
+          {DEV ? <p className="mt-1 font-mono text-xs text-bone/60">v0.3 · dev build</p> : null}
+          <h1 className="gold-text mt-5 hidden font-display text-4xl font-semibold leading-[1.05] tracking-[-0.02em] sm:block md:mt-6 md:text-display">
+            Speak across the void
           </h1>
-
           <p className="mt-4 hidden max-w-md text-balance text-sm leading-relaxed text-bone/70 sm:block">
             Chat privately, make voice and video calls, and share photos, stories and
             voice notes with the people you choose.
@@ -175,7 +169,7 @@ export function AuthScreen() {
                       setIdentifier(person.username);
                       setPassword('voidlink-dev');
                     }}
-                    className="group flex items-center gap-2.5 rounded-[3px] border border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.55)] px-3 py-2 text-left transition-colors hover:border-[color:var(--titan-gold-500)]/60"
+                    className="group flex items-center gap-2.5 rounded-lg border border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 py-2 text-left transition-colors hover:border-[color:var(--titan-gold-500)]/60"
                   >
                     <Avatar name={person.name} gem={person.gem} size="sm" presence="online" />
                     <span>
@@ -195,34 +189,13 @@ export function AuthScreen() {
         </div>
 
         {/* ── form ─────────────────────────────────────────── */}
-        <Panel variant="heavy" className="w-full">
-          <div className="p-4 md:p-8">
-            <div className="mb-3 flex items-center justify-between md:mb-6">
-              <div>
-                <p className="text-inscribed">{heading.eyebrow}</p>
-                <h2 className="mt-1 font-display text-lg tracking-[0.08em] text-bone md:text-xl">
-                  {heading.title}
-                </h2>
-              </div>
-              <GemIcon gem={mode === 'login' ? 'violet' : 'gold'} size={34} active socket />
-            </div>
-
-            <div className="mb-4 grid grid-cols-2 gap-1 border border-[color:var(--hairline)] p-1 md:mb-5">
-              {(['login', 'register'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => switchMode(option)}
-                  aria-pressed={mode === option}
-                  className={`h-10 text-xs uppercase tracking-[0.16em] transition-colors ${
-                    mode === option
-                      ? 'bg-[color:rgba(123,47,190,0.28)] text-bone shadow-[inset_0_0_0_1px_rgba(201,162,39,0.35)]'
-                      : 'text-bone/65 hover:text-bone'
-                  }`}
-                >
-                  {option === 'login' ? 'Sign in' : 'Create account'}
-                </button>
-              ))}
+        <Panel variant="heavy" padded={false} className="w-full">
+          <div className="p-5 md:p-8">
+            <div className="mb-4 md:mb-5">
+              <h2 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">
+                {heading.title}
+              </h2>
+              <p className="mt-1 text-sm text-bone/65">{heading.hint}</p>
             </div>
 
             <form onSubmit={onSubmit} noValidate className="space-y-3 sm:space-y-4">
@@ -279,7 +252,7 @@ export function AuthScreen() {
                         <button
                           type="button"
                           onClick={() => switchMode('reset')}
-                          className="px-1 py-2 text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] hover:text-bone"
+                          className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-[color:var(--titan-gold-300)] hover:text-bone"
                         >
                           Forgot password?
                         </button>
@@ -424,15 +397,6 @@ export function AuthScreen() {
                         trailing={passwordToggle}
                         required
                       />
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => switchMode('login')}
-                          className="px-1 py-2 text-xs uppercase tracking-[0.12em] text-bone/65 hover:text-bone"
-                        >
-                          Back to sign in
-                        </button>
-                      </div>
                     </>
                   )}
                 </motion.div>
@@ -443,7 +407,7 @@ export function AuthScreen() {
                   ref={errorRef}
                   role="alert"
                   tabIndex={-1}
-                  className="border border-[color:rgba(255,90,31,0.45)] bg-[color:rgba(255,90,31,0.08)] px-3 py-2 text-sm text-[color:var(--ember)] outline-none focus-visible:shadow-focus"
+                  className="rounded-lg border border-[color:rgba(255,90,31,0.45)] bg-[color:rgba(255,90,31,0.08)] px-3 py-2 text-sm text-[color:var(--ember)] outline-none focus-visible:shadow-focus"
                 >
                   {serverError}
                 </div>
@@ -453,6 +417,40 @@ export function AuthScreen() {
                 {mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Reset password'}
               </Button>
             </form>
+
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-sm text-bone/65">
+              {mode === 'login' ? (
+                <>
+                  <span>New here?</span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register')}
+                    className={switchButtonClass}
+                  >
+                    Create account
+                  </button>
+                </>
+              ) : mode === 'register' ? (
+                <>
+                  <span>Already have an account?</span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className={switchButtonClass}
+                  >
+                    Sign in
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className={switchButtonClass}
+                >
+                  Back to sign in
+                </button>
+              )}
+            </div>
           </div>
         </Panel>
       </div>

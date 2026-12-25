@@ -185,7 +185,7 @@ function ReportModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="Speak plainly"
+
       title={`Report ${name}`}
       description="The report goes to the moderation queue. The other account is not told."
       footer={
@@ -285,8 +285,7 @@ export function ContactsScreen() {
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto px-5 pb-10 pt-10 md:px-10">
       <div className="mx-auto w-full max-w-3xl">
-        <p className="text-inscribed">The bound</p>
-        <h1 className="mt-1 font-display text-2xl tracking-[0.1em] text-bone">Contacts</h1>
+        <h1 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Contacts</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-bone/60">
           Your contacts see your stories. A contact in your close circle also sees
           close-circle stories.
@@ -295,7 +294,7 @@ export function ContactsScreen() {
         {error ? <p className="mt-4 text-sm text-[color:var(--ember)]">{error}</p> : null}
 
         <div className="mt-6">
-          <Panel eyebrow="Find a sigil" title="Add people">
+          <Panel title="Add people">
             <Input
               ref={searchRef}
               label="Search by name or username"
@@ -342,7 +341,7 @@ export function ContactsScreen() {
 
         <div className="mt-6">
           <Panel
-            eyebrow="Bound to you"
+
             title={`Contacts (${contacts.length})`}
             padded={false}
           >
@@ -372,7 +371,7 @@ export function ContactsScreen() {
         </div>
 
         <div className="mt-6">
-          <Panel eyebrow="Shut out" title={`Blocked (${blocked.length})`} padded={false}>
+          <Panel title={`Blocked (${blocked.length})`} padded={false}>
             {blocked.length === 0 ? (
               <p className="px-5 py-4 text-sm text-bone/60">
                 No blocked accounts. A block hides stories and stops messages both ways.

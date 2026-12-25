@@ -35,7 +35,7 @@ export function WelcomeDialog({
     <Modal
       open={open}
       onClose={onDismiss}
-      eyebrow="Welcome"
+
       title="Start here"
       description="Three short steps. You can do them in any order."
       footer={

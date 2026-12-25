@@ -64,7 +64,7 @@ export function ForwardDialog({
         className="w-full max-w-sm border border-[color:var(--hairline)] bg-[color:rgba(12,8,20,0.98)] p-4 shadow-glow-gold outline-none"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--titan-gold-300)]">
+        <p className="text-xs font-medium text-[color:var(--titan-gold-300)]">
           Forward to
         </p>
         {targets.length === 0 ? (
@@ -102,7 +102,7 @@ export function ForwardDialog({
           <button
             type="button"
             onClick={onClose}
-            className="font-mono text-xs uppercase tracking-[0.12em] text-bone/60 hover:text-bone"
+            className="inline-flex min-h-11 items-center rounded-lg px-1.5 text-xs font-medium text-bone/65 hover:text-bone"
           >
             Cancel
           </button>
@@ -110,7 +110,7 @@ export function ForwardDialog({
             type="button"
             onClick={() => void submit()}
             disabled={selected.size === 0 || busy}
-            className="border border-[color:rgba(201,162,39,0.5)] px-3 py-1 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--titan-gold-300)] disabled:opacity-40"
+            className="inline-flex min-h-11 items-center rounded-lg border border-[color:rgba(201,162,39,0.5)] px-3 text-xs font-medium text-[color:var(--titan-gold-300)] disabled:opacity-40"
           >
             Forward
           </button>

@@ -45,7 +45,7 @@ export function IncomingCallBanner({
         initial={reducedMotion ? false : { y: -18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        className="glass-heavy chamfer pointer-events-auto w-full max-w-xl border px-3 py-2.5 shadow-[var(--shadow-plate)] sm:max-w-2xl sm:px-4 sm:py-3"
+        className="glass-heavy pointer-events-auto w-full max-w-xl border px-3 py-2.5 shadow-[var(--shadow-plate)] sm:max-w-2xl sm:px-4 sm:py-3"
         style={{ borderColor: 'rgba(52, 211, 153, 0.42)' }}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
@@ -66,7 +66,7 @@ export function IncomingCallBanner({
           />
 
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs uppercase tracking-[0.18em] text-[color:var(--gem-emerald)]">
+            <p className="text-xs font-medium text-[color:var(--gem-emerald)]">
               Incoming {kind} call
             </p>
             <p className="truncate font-display text-base tracking-[0.05em] text-bone">

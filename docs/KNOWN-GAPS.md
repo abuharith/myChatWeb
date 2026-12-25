@@ -416,6 +416,55 @@ profiles, and a new account for the ban check. Not two browser products.
 - Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
   the zoomed page.
 
+## Visual system (WP-P5)
+
+- Visual and type pass only: no API, database or call-logic change. All 44 px
+  targets, WCAG 2.2 AA contrast, the 12 px text floor, skip link, dialog focus
+  handling and `prefers-reduced-motion` stay in place.
+- Fonts: two families only, self-hosted in `apps/web/public/fonts` — Space
+  Grotesk (display and UI, 22,288 B) and JetBrains Mono (data, 31,432 B),
+  53,720 B together, under the 100 KB limit. Both are the latin subset of the
+  OFL fonts. Text outside the latin range (Cyrillic, Arabic, CJK, Greek, …)
+  falls back to the system font, so non-latin names and messages change
+  typeface. It was not checked with a non-latin display name.
+- Cinzel and all Google Fonts links are gone from `index.html`; the headless
+  run saw only the two local font files requested. Offline first load will use
+  the fallback stack until the files are cached; the service worker caching was
+  not re-checked here.
+- Panels and modals are now opaque `#0d0817` / `#120c1d` with a 12 px radius,
+  no blur, inner glow or chamfer. Chat bubbles keep their chamfered corner and
+  the sent gradient; the legacy `.chamfer` CSS helpers still exist for the dead
+  `DesignSystem.tsx` page, which is not routed.
+- Labels, buttons, tabs, timestamps and headings are sentence case; the old
+  wide-tracked uppercase `.text-inscribed` style is gone. The lore eyebrow
+  names (“The ward”, “The creed”, “Reliquary”, …) were removed; panel titles now
+  say what the panel holds (for example “Security”, “Shared media”, “Admin”).
+  Tests that looked for the old uppercase text were updated; screen-reader
+  users will hear the new plain labels.
+- Sign-in: the Login/Create/Reset tab strip is replaced by a heading above each
+  form and a switch link below it. At 360×740 the marketing headline is hidden
+  and the register button ends at 682 px, so it fits without scrolling; this was
+  measured only in headless Chromium, and only with the short validation hints
+  that ship in the form (a long server error still pushes the button below the
+  fold and the page scrolls).
+- Settings tabs wrap to two rows at 360 px (they were clipped in a sideways
+  scroller). On very narrow or very large-text settings the list may take more
+  rows; it was checked at 360 px only.
+- Admin: filters are a two-column grid below `sm` and the day counts wrap. The
+  filter labels only exist on the reports list; the Look up form and account
+  modal were not re-captured.
+- Reaction chips are 44×44 with a 12 px emoji row; emoji rendering comes from
+  the system font (the self-hosted fonts do not carry emoji). Forwarded messages
+  now use the plain 12 px label.
+- Viewer notes: after shots exist for phone-small (360×740), laptop (1280×800)
+  and desktop (1920×1080) only. The calls overlay, story viewer/composer, the
+  welcome/recovery dialogs and the tablet sizes were changed in type but not
+  re-captured here; WP-P7 re-captures everything. Nothing was checked on a real
+  phone, with a screen reader, or by a pixel contrast scanner; contrast is still
+  covered by the token tests only.
+- Reports, Admin and Settings pages outside the captured tabs, and any non-latin
+  fallback look, were not reviewed.
+
 ## Wide layout and consistency (WP-P4)
 
 - Layout only: no API, database or call-logic change.

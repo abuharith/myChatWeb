@@ -59,7 +59,7 @@ function ReactionChip({ reaction, mine }: { reaction: BubbleReaction; mine: bool
           setShowWho(true);
         }}
         className={cn(
-          'flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-xs transition-colors',
+          'flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-2 text-xs transition-colors',
           mine
             ? 'border-[color:var(--titan-gold-500)]/70 bg-[color:rgba(201,162,39,0.14)] text-bone'
             : 'border-[color:var(--hairline)] bg-[color:rgba(13,7,21,0.85)] text-bone/80 hover:border-[color:var(--titan-gold-500)]/50',
@@ -218,9 +218,7 @@ export function Bubble({
           )}
         >
           {forwarded ? (
-            <p className="mb-1 font-mono text-xs uppercase tracking-[0.12em] text-bone/60">
-              Forwarded
-            </p>
+            <p className="mb-1 text-xs font-medium text-bone/65">Forwarded</p>
           ) : null}
 
           {replyTo ? (

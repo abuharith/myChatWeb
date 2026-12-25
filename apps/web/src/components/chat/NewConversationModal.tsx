@@ -90,7 +90,7 @@ export function NewConversationModal({
       open={open}
       onClose={onClose}
       sheet
-      eyebrow="Direct chat"
+
       title="New conversation"
       description="Find someone by username or name, then open a direct chat."
       footer={
@@ -142,7 +142,7 @@ export function NewConversationModal({
                   @{user.username}
                 </span>
               </span>
-              <span className="text-xs uppercase tracking-[0.14em] text-[color:var(--titan-gold-300)]/70">
+              <span className="text-xs font-medium text-[color:var(--titan-gold-300)]">
                 {creating === user.id ? 'Opening…' : 'Message'}
               </span>
             </button>

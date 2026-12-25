@@ -45,9 +45,7 @@ export function ConversationList({
         <header className="flex items-center gap-3 border-b border-[color:var(--hairline)] px-4 py-3.5">
           <Avatar name={me?.displayName ?? 'Void'} src={me?.avatarUrl ?? undefined} size="md" presence="online" gem="gold" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-sm tracking-[0.06em] text-bone">
-              {me?.displayName ?? 'Unknown'}
-            </p>
+            <p className="truncate text-sm font-medium text-bone">{me?.displayName ?? 'Unknown'}</p>
             <p className="flex items-center gap-1.5 font-mono text-xs text-bone/60">
               <span
                 className="h-1.5 w-1.5 rounded-full"
@@ -78,10 +76,7 @@ export function ConversationList({
 
         {/* header row */}
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
-          <div>
-            <p className="text-inscribed">Channels</p>
-            <h2 className="mt-0.5 font-display text-lg tracking-[0.08em] text-bone">Conversations</h2>
-          </div>
+          <h2 className="font-display text-title font-semibold tracking-[-0.01em] text-bone">Chats</h2>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -149,9 +144,9 @@ export function ConversationList({
           ) : null}
 
           {!loading && conversations.length === 0 ? (
-            <div className="mx-2 mt-4 border border-dashed border-[color:var(--hairline)] px-4 py-8 text-center">
+            <div className="surface mx-2 mt-4 px-4 py-8 text-center">
               <GemIcon gem="azure" size={30} socket className="mx-auto" />
-              <p className="mt-3 font-display text-sm tracking-[0.08em] text-bone/80">
+              <p className="mt-3 font-display text-base font-semibold tracking-[-0.01em] text-bone/85">
                 No conversations yet
               </p>
               <p className="mt-1 text-xs leading-relaxed text-bone/60">
@@ -246,7 +241,7 @@ export function ConversationList({
                           role="img"
                           aria-label="Group call in progress — open to join"
                           title="A group call is running"
-                          className="flex items-center gap-1 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-1.5 py-0.5 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--gem-emerald)]"
+                          className="flex items-center gap-1 rounded-full border border-[color:rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-2 py-0.5 text-xs font-medium text-[color:var(--gem-emerald)]"
                         >
                           <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden>
                             <path
