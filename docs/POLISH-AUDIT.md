@@ -188,7 +188,7 @@ and depth issues (D13, D19) apply on every size.
 | Group info forms (editing, invites, members) | Right-panel cards are clipped (D6) | Capture in WP-P4/P7 |
 | Keyboard open on phone | Headless Chromium has no on-screen keyboard; `visualViewport` is simulated only | Real-phone test script (WP-P7) |
 | Installed (standalone) mode, notch, home bar | Needs a real device or device emulation | Real-phone test script (WP-P7) |
-| Lighthouse | Not run yet | Before/after in WP-P6 |
+| Lighthouse | Not run in Step 0 | Run in WP-P6 on the sign-in page only; see below |
 
 ## Package status
 
@@ -199,7 +199,8 @@ and depth issues (D13, D19) apply on every size.
 | WP-P3 calls | Done (`feat/wp-p3-calls`) | D10 (direct and group call surfaces are opaque, self-view tile is black, controls bar is solid, overlays clear the phone safe areas), D11 (group grid plan for 1 / 2 / 3–4 / 5–9 tiles with no empty cell: portrait phone 2 columns, short landscape up to 5 columns, wide up to 3; 8 tiles are 2-2-2-2 / 4-4 / 3-3-2; a tile name truncates and the mic-off / sharing markers are icons with screen-reader words, no wrap), D12 (1:1 field gets an opaque stage with a radial backdrop, larger avatar and name on wide screens, and controls grow to 64 px at `sm` and 80 px at `lg`; phone controls stay 56 px). Layout only: no call logic, API or DB change. | No real connected call in this VM (no ICE candidates, no LiveKit): states were set in the call stores, as in Step 0. Safe-area padding was not tried on a real notch. Calls list (D24/D20) and the pre-call dialog are unchanged. |
 | WP-P4 wide layout and consistency | Done (`feat/wp-p4-wide-layout`) | D3 (768 px tablet: the rail is a 72 px icon strip below `xl` and the list is 280 px at `md` / 320 px at `xl`, so the chat pane is 416 px instead of 214 px; header title and composer fit, textarea 208 px). D4 (chat header, thread and composer share one 840 px centred column; at 1920 the thread is 840 px, not 1090 px). D5 (the details panel docks only at 1536 px and up; at 1024–1535 the header details button opens the 360 px sheet, so the 1280 laptop chat keeps 736 px). D6 (`Panel` is `shrink-0`, so cards in a scrolling column keep their height and scroll instead of clipping to their headers; the docked panel is 320 px with 16 px padding). D26 (group info and shared media open by sheet on phone, tablet and laptop). Breakpoints (768, 1024, 1280 and 1536 all need height ≥ 500 px, so a short window keeps the phone layout; `sm` 640 is the only width-only step). Consistency: every `Button` is at least 44 px, Status has one gold action, Calls and Status use the same centred `max-w-3xl` column as Contacts, the group header says “N members”, the composer placeholder is “Message…” and never wraps, the voice/Enter hint shows from `lg`. | Headless Chromium only: no real tablet, no on-screen keyboard. The tablet rail is icon-only; its items keep tooltips and names. Layout only: no API, DB or call-logic change. |
 | WP-P5 visual system | Done (`feat/wp-p5-visual-system`) | D13 (two self-hosted latin fonts only: Space Grotesk for titles/UI and JetBrains Mono for data, 53,720 B together; Cinzel and every Google Fonts link removed; one `text-title` 1.5rem size for screen and panel headings; labels, buttons, tabs and timestamps are sentence case and no longer wide-tracked). D14 (sign-in tabs removed: each form has a plain heading and a 44 px switch link under the form; Forgot password and the password Show/Hide toggle are 44 px; the big marketing headline is hidden below `sm`, so the register button sits at 556–605 px in a 360×740 viewport without scrolling). D19 (`.glass`, `.glass-heavy` and the new `.surface` are opaque `--panel` #0d0817 / `--panel-raised` #120c1d with a 12 px radius, no blur, no inner glow and no chamfer; Panel and Modal lose the eyebrow, the highlight line and the chamfer; Settings tabs wrap instead of scrolling sideways; empty states on Calls, Status and Chats use opaque cards). D20 (Admin filters are a 2-column grid on phones and wrap on wide; stat-card day counts wrap instead of truncating; reaction chips are 44×44; “Forwarded” is sentence case; small text buttons gained 44 px targets). Wordmark component and `lib/brand.ts`; `docs/DESIGN-TOKENS.md` updated. | Headless Chromium at 360×740, 1280×800 and 1920×1080 only: no real phone, no screen reader. The latin subset only covers Latin text; other scripts fall back to system fonts. Chat bubbles keep their chamfered corner. No API, DB or call-logic change. |
-| WP-P6 … WP-P7 | Not started | | |
+| WP-P6 states, motion and Lighthouse | Done (`feat/wp-p6-states-motion`) | D21: one shared `SkeletonRows` / `SkeletonBlock` replaces the plain loading text on Calls, Contacts, Status, Admin and the chat list; each of the four screens shows an alert and a 44 px "Try again" retry (also when rows are already on screen), and the empty-state cards no longer sit under a failed load. An in-app install card listens for `beforeinstallprompt` (captured at app start in `lib/install.ts`), offers Install / Not now (both 44 px), remembers Not now per device and hides itself in standalone mode; `sw.js` answers navigation fetches so Chrome can offer install. Optimistic send: the row still appears before the server answers, now rises in over 260 ms with a spinning sending glyph; the chat header says "You are offline" once. Motion: the in-app Reduced motion switch now also sets Framer Motion to `always` and stops every CSS animation/transition (`.reduce-motion *`); the OS setting stops the skeleton pulse and pane slide. Lighthouse groundwork: `AppShell` and `JoinGroupScreen` are lazy-loaded behind the existing `LoadingVeil`, the display font is preloaded, a robots.txt allows the sign-in page, and `vite preview` proxies `/v1` for local checks. | Headless Chromium only: the install prompt was triggered with a simulated event; the motion checks were measured, not watched frame by frame. Lighthouse ran once per preset on the sign-in page only. No API, DB or call-logic change. |
+| WP-P7 full re-capture | Not started | | |
 
 After screenshots for WP-P1 are in `docs/polish/after/` with the same
 `<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
@@ -319,6 +320,60 @@ Not captured in this run: calls overlay and story viewer/composer with the new
 type, short window and the tablet sizes (they are re-captured in WP-P7). The
 Docs page (`DesignSystem.tsx`) is not routed and not part of the app.
 
+WP-P6 after screenshots (same folder): `phone-small__install-prompt`,
+`phone-small__optimistic-send`, `laptop__install-prompt`,
+`laptop__optimistic-send`, and for both `phone-small` and `laptop`:
+`<size>__calls-loading`, `<size>__contacts-loading`,
+`<size>__status-loading`, `<size>__admin-loading`, `<size>__calls-error`,
+`<size>__contacts-error`, `<size>__status-error`, `<size>__admin-error`.
+The headless check (production build on `vite preview` at 4173 with the local
+API and seeded accounts; 360×740 and 1280×800) measured:
+
+- Loading skeletons: Calls, Contacts, Status and Admin show 12–20 placeholder
+  blocks (`rgb(18, 12, 29)`, 6 px bars, round 40 px avatars, `skeleton-pulse`
+  1.6 s) with a polite status label ("Loading calls", "Loading contacts",
+  "Loading stories", "Loading reports"); Admin also shows four stat-card
+  placeholders and no em dash while loading.
+- Error states: each failed screen shows a `role="alert"` message and a
+  `Try again` button 83×44 px (`min-height: 44px`); clicking it against the
+  live API cleared the alert on all four screens at both sizes. No
+  horizontal overflow and no text under 12 px in any captured state.
+- Install prompt: dispatching a simulated `beforeinstallprompt` event showed
+  the "Install VoidLink" card above the chat list with 64×44 Install and
+  78×44 Not now buttons; Not now hid the card (the choice is stored in
+  `voidlink:install-dismissed`). This was a simulated event — the real
+  browser install prompt was not seen in this VM.
+- Optimistic send: with the network set offline, the chat header read "You
+  are offline" and a sent line appeared at once as a `temp-…` bubble with the
+  `message-enter` class (260 ms), a spinning sending glyph and the "Sending"
+  status, pinned to the bottom. Reconnecting replaced it with the server row
+  (no `message-enter`, status "Sent") at both sizes.
+- Motion: with the OS reduced-motion setting the skeleton pulse is `none`
+  and `.pane-enter` runs in 0.01 ms; with the in-app Settings → Appearance →
+  Reduced motion switch on, the root gains `.reduce-motion`, the skeleton and
+  message-enter probe rules run in 0.01 ms and the switch was turned back off
+  after the check.
+- Lighthouse 12.2.1 (headless Chromium, production build, sign-in page only,
+  one run per preset; summary in `docs/polish/lighthouse.json`):
+
+| Preset | Performance | Accessibility | Best practices | SEO | FCP | LCP | TBT | Weight |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mobile, before | 85 | 100 | 96 | 92 | 2.2 s | 2.8 s | 360 ms | 256 KiB |
+| Mobile, after | 89 | 100 | 96 | 100 | 1.9 s | 2.3 s | 360 ms | 197 KiB |
+| Desktop, before | 100 | 100 | 96 | 92 | 0.5 s | 0.6 s | 30 ms | 256 KiB |
+| Desktop, after | 100 | 100 | 96 | 100 | 0.4 s | 0.5 s | 20 ms | 197 KiB |
+
+The sign-in entry script is 97 KiB gzip instead of 156 KiB because the
+signed-in shell (`AppShell`, 60.8 KiB gzip) and the invite page now load on
+demand; a font preload and `public/robots.txt` (`Allow: /`) closed the SEO
+gap. Best practices stays 96: the anonymous page probes `/v1/auth/refresh`
+once and Chromium logs the 401. The before run had no API behind the preview
+(500). The after numbers are the final run on the build produced by
+`npm run verify`; an earlier run of the same bundle scored mobile performance
+87 with TBT 400 ms (desktop TBT 40 ms), so treat the score as ±2 and TBT as
+noise on this VM. Not run on the signed-in app, on a real phone, or with a
+real install prompt.
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
@@ -332,7 +387,8 @@ Docs page (`DesignSystem.tsx`) is not routed and not part of the app.
 5. **WP-P5** visual system: D13, D14, D19, D20, self-hosted fonts (≤ 100 KB,
    ≤ 2 families), wordmark/brand constant, tokens doc. — **done** (see Package
    status).
-6. **WP-P6** D21, skeletons, optimistic send, motion, Lighthouse.
+6. **WP-P6** D21, skeletons, optimistic send, motion, Lighthouse. — **done**
+   (see Package status).
 7. **WP-P7** full re-capture into `docs/polish/after/`, update this table, add
    the 10-step phone test script.
 

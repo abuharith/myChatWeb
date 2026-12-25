@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
+import { SkeletonBlock, SkeletonRows } from '../components/ui/Skeleton';
 import { RecoveryCodeDialog } from '../components/onboarding/RecoveryCodeDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAdminStore, type ModerationChoice } from '../store/admin';
@@ -54,20 +55,39 @@ function dayLabel(day: string): string {
   return day.slice(5);
 }
 
-function StatCard({ label, value, days }: { label: string; value: string; days?: AdminDayCount[] }) {
+function StatCard({
+  label,
+  value,
+  days,
+  loading = false,
+}: {
+  label: string;
+  value: string;
+  days?: AdminDayCount[];
+  loading?: boolean;
+}) {
   return (
     <div className="border border-[color:var(--hairline)] bg-[color:rgba(5,3,10,0.5)] px-4 py-3">
       <p className="text-inscribed">{label}</p>
-      <p className="mt-1 font-display text-2xl text-bone">{value}</p>
-      {days && days.length > 0 ? (
-        <p className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-xs text-bone/65">
-          {days.map((entry) => (
-            <span key={entry.day}>
-              {dayLabel(entry.day)} {entry.count}
-            </span>
-          ))}
-        </p>
-      ) : null}
+      {loading ? (
+        <>
+          <SkeletonBlock className="mt-1.5 h-7 w-16" />
+          <SkeletonBlock className="mt-2 h-2.5 w-full" />
+        </>
+      ) : (
+        <>
+          <p className="mt-1 font-display text-2xl text-bone">{value}</p>
+          {days && days.length > 0 ? (
+            <p className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-xs text-bone/65">
+              {days.map((entry) => (
+                <span key={entry.day}>
+                  {dayLabel(entry.day)} {entry.count}
+                </span>
+              ))}
+            </p>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -208,23 +228,38 @@ export function AdminScreen() {
         </p>
 
         {error ? (
-          <p role="alert" className="mt-4 text-sm text-[color:var(--ember)]">
-            {error}
-          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm text-[color:var(--ember)]">
+              {error}
+            </p>
+            <Button size="sm" variant="metal" onClick={() => void load(status)}>
+              Try again
+            </Button>
+          </div>
         ) : null}
 
         <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatCard label="Users" value={stats ? String(stats.totalUsers) : '—'} />
-          <StatCard label="Open reports" value={stats ? String(stats.openReports) : '—'} />
+          <StatCard
+            label="Users"
+            value={stats ? String(stats.totalUsers) : '—'}
+            loading={!stats && loading}
+          />
+          <StatCard
+            label="Open reports"
+            value={stats ? String(stats.openReports) : '—'}
+            loading={!stats && loading}
+          />
           <StatCard
             label="Messages · 7d"
             value={stats ? String(total(stats.messagesPerDay)) : '—'}
             days={stats?.messagesPerDay}
+            loading={!stats && loading}
           />
           <StatCard
             label="Calls · 7d"
             value={stats ? String(total(stats.callsPerDay)) : '—'}
             days={stats?.callsPerDay}
+            loading={!stats && loading}
           />
         </div>
 
@@ -244,9 +279,9 @@ export function AdminScreen() {
               ))}
             </div>
             {loading && reports.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/60">Loading reports…</p>
+              <SkeletonRows label="Loading reports" rows={4} avatar={false} />
             ) : null}
-            {!loading && reports.length === 0 ? (
+            {!loading && !error && reports.length === 0 ? (
               <p className="px-5 py-4 text-sm text-bone/60">
                 No {STATUS_LABELS[status].toLowerCase()} reports.
               </p>

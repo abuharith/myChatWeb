@@ -112,7 +112,9 @@ this section with the dated automatic and checklist results.
   pair and a 180 px apple-touch-icon), so a phone can install VoidLink to its
   home screen. They were rendered from `apps/web/public/logo.svg` and checked in
   a desktop browser and by `src/lib/installability.test.ts`.
-- No install prompt or install button is shown inside the app yet (WP10).
+- An install card now appears above the chat list when the browser offers
+  install (WP-P6; see the WP-P6 section). It was only shown with a simulated
+  event.
 - Not yet installed to a real phone home screen, and iPhone push from the
   installed icon is not yet tried.
 
@@ -415,6 +417,57 @@ profiles, and a new account for the ban check. Not two browser products.
   OS reduced-motion setting both stop it. It was not viewed frame by frame.
 - Pinch zoom leaves the shell at the layout size on purpose, so a reader can pan
   the zoomed page.
+
+## States, motion and Lighthouse (WP-P6)
+
+- Skeletons, error cards, the install card and the optimistic send bubble were
+  viewed in headless Chromium at 360×740 and 1280×800 only, on the production
+  build served by `vite preview` with the local API. Not checked on a real
+  phone, with a screen reader, or at the other phone/tablet sizes (WP-P7
+  re-captures all sizes).
+- Install prompt: the card was shown by dispatching a simulated
+  `beforeinstallprompt` event; no real install dialog was opened in this VM.
+  Chrome only fires that event over HTTPS (or localhost) when the manifest and
+  service worker meet its install criteria, so the card stays hidden until
+  then. iOS Safari never fires it, so there is no install hint there. "Not
+  now" stores `voidlink:install-dismissed` and the card never asks again on
+  that device; there is no "show install again" control (clear site data or
+  install from the browser menu). `sw.js` gained a network-only navigation
+  fetch handler for install eligibility; it caches nothing, so the app still
+  has no offline mode, and a navigation while offline fails as before.
+- Lazy chunks: `AppShell` (60.8 KiB gzip) and `JoinGroupScreen` (1.3 KiB gzip)
+  load after sign-in behind the existing `LoadingVeil`. On a slow connection
+  the veil now also covers that fetch. Not checked on a real slow connection;
+  the sign-in page is the only bundle Lighthouse measured (entry 97 KiB +
+  motion 40 KiB gzip).
+- Optimistic send was tested by putting the browser context offline in
+  headless Chromium (queue, "Sending" bubble, reconnect flush to "Sent"). A
+  real phone losing signal mid-send, and a send that never reconnects, were
+  not tried. The queued message stays in `voidlink:queue:<userId>` until the
+  socket reconnects; media sends are refused offline with the existing
+  "Reconnect to send media" error.
+- Motion: the in-app Reduced motion switch now also passes
+  `reducedMotion="always"` to Framer Motion and sets a global
+  `.reduce-motion *` rule (0.01 ms animations and transitions), and the OS
+  setting turns off the skeleton pulse. The loading veil, typing embers,
+  sending spinner and skeleton pulse were measured by computed style only,
+  not watched frame by frame. The background canvas, cursor aura and call
+  portal keep their own reduced-motion branches, which were not re-checked in
+  this pass.
+- Chat header: while this device is offline the second line says "You are
+  offline" (it used to repeat "offline · offline" when the peer was offline
+  too).
+- Lighthouse: Lighthouse 12.2.1 in headless Chromium against the production
+  build (`vite preview` with the local API), sign-in page only, on shared VM
+  CPU: mobile 85 → 89 performance, 92 → 100 SEO, 256 → 197 KiB,
+  LCP 2.8 s → 2.3 s, TBT 360 → 360 ms; desktop 100 → 100 performance,
+  92 → 100 SEO, LCP 0.6 → 0.5 s, TBT 30 → 20 ms. Accessibility stayed 100.
+  An earlier run of the same after bundle scored mobile 87 with TBT 400 ms
+  (desktop TBT 40 ms), so the score is ±2 and TBT is noisy here. Best
+  practices stays 96 because the anonymous page probes `/v1/auth/refresh`,
+  which answers 401, and Chromium logs it; "unused JavaScript" remains in the
+  entry chunk. The signed-in app and a real network profile were not
+  measured. Summary: `docs/polish/lighthouse.json`.
 
 ## Visual system (WP-P5)
 

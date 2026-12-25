@@ -874,6 +874,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 onContextMenu={(event) => openMenuFromContext(event, message)}
                 className={cn(
                   'group/message transition-shadow duration-500',
+                  message.id.startsWith('temp-') && 'message-enter',
                   flashId === message.id &&
                     'shadow-[0_0_0_1px_rgba(201,162,39,0.55),0_0_18px_rgba(201,162,39,0.12)]',
                 )}

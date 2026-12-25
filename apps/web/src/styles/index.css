@@ -140,6 +140,42 @@
     animation: pane-enter var(--dur-base) var(--ease-inertia);
   }
 
+  /* Loading skeletons (D21): one soft pulse on the raised panel colour. Both
+     the in-app motion switch and the OS reduced-motion rule stop it. */
+  @keyframes skeleton-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  .skeleton {
+    background: var(--panel-raised);
+    border: 1px solid var(--hairline);
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+
+  /* A sent message rises into place while it is on its way to the server
+     (WP-P6). The optimistic row is already in the thread, so the reader sees
+     it at once and the server echo only replaces its status. */
+  @keyframes message-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .message-enter {
+    animation: message-enter var(--dur-base) var(--ease-inertia) both;
+  }
+
   /* Opaque panel surface. One hairline and one radius; no inner glow, no
      blur and no see-through background, so the scene behind never bleeds into
      text or cards (D19). */
@@ -348,6 +384,24 @@
 /* The bottom inset is only needed while the tab bar is visible. */
 [data-keyboard='open'] [data-composer] {
   padding-bottom: 0.75rem;
+}
+
+/* The in-app motion switch (Settings -> Appearance) stills every CSS
+   animation and transition, not only the duration tokens. Framer Motion reads
+   the same switch through MotionConfig in App.tsx. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }
 
 /* High contrast: lift the dimmed bone utilities to full bone text. The

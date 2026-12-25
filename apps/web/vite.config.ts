@@ -30,6 +30,12 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0',
     port: 3000,
+    // Local production-build checks (Lighthouse, WP-P6) talk to the same API
+    // as the dev server; production serves both from one origin.
+    proxy: {
+      '/v1': { target: 'http://127.0.0.1:4000', changeOrigin: true },
+      '/socket.io': { target: 'http://127.0.0.1:4000', changeOrigin: true, ws: true },
+    },
   },
   build: {
     target: 'es2020',

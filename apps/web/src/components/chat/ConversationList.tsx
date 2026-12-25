@@ -9,6 +9,8 @@ import { useScrollMemory } from '../../hooks/useScrollMemory';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
+import { SkeletonRows } from '../ui/Skeleton';
+import { InstallPrompt } from '../layout/InstallPrompt';
 
 function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useChatStore.getState>['presence']) {
   const peerId = conversation.peer?.id;
@@ -123,6 +125,8 @@ export function ConversationList({
           </div>
         </div>
 
+        <InstallPrompt />
+
         {/* list */}
         <div
           ref={scrollRef}
@@ -130,17 +134,7 @@ export function ConversationList({
           className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2 pb-4 md:pb-3"
         >
           {loading && conversations.length === 0 ? (
-            <div className="space-y-2 px-2 pt-2">
-              {[0, 1, 2, 3].map((row) => (
-                <div key={row} className="flex animate-pulse items-center gap-3 py-2">
-                  <div className="h-10 w-10 rounded-full bg-white/[0.05]" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-2.5 w-2/3 rounded bg-white/[0.06]" />
-                    <div className="h-2 w-1/2 rounded bg-white/[0.04]" />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <SkeletonRows label="Loading chats" rows={4} />
           ) : null}
 
           {!loading && conversations.length === 0 ? (

@@ -1,0 +1,153 @@
+{
+  "tool": "Lighthouse 12.2.1",
+  "browser": "Headless Chromium 159 (Playwright 1255), --headless=new --no-sandbox",
+  "target": "http://127.0.0.1:4173/ (production build via vite preview, local API on :4000)",
+  "scope": "Sign-in page only. Anonymous. Not run on the signed-in app. VM CPU; numbers vary between runs.",
+  "date": "2026-12-25",
+  "note": "Before build: main at 71e940a (no preview proxy, API not running: /v1/auth/refresh answered 500). After build: WP-P6 branch with lazy AppShell/JoinGroupScreen, font preload, robots.txt (Allow: /) and preview API proxy (refresh answers 401). Mobile = default Lighthouse mobile emulation; desktop = --preset=desktop. The after numbers below are the final run, made on the build produced by npm run verify; an earlier run of the same bundle scored mobile performance 87 with TBT 400 ms (desktop TBT 40 ms).",
+  "before": {
+    "mobile": {
+      "categories": {
+        "performance": 85,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 92
+      },
+      "metrics": {
+        "first-contentful-paint": "2.2 s",
+        "largest-contentful-paint": "2.8 s",
+        "total-blocking-time": "360 ms",
+        "cumulative-layout-shift": "0",
+        "speed-index": "2.2 s",
+        "interactive": "3.1 s",
+        "total-byte-weight": "Total size was 256 KiB"
+      },
+      "initialScripts": [
+        {
+          "file": "index.js",
+          "transferKiB": 156
+        },
+        {
+          "file": "motion.js",
+          "transferKiB": 40
+        }
+      ],
+      "failingAudits": [
+        "first-contentful-paint",
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "interactive",
+        "valid-source-maps",
+        "unused-javascript",
+        "robots-txt"
+      ]
+    },
+    "desktop": {
+      "categories": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 92
+      },
+      "metrics": {
+        "first-contentful-paint": "0.5 s",
+        "largest-contentful-paint": "0.6 s",
+        "total-blocking-time": "30 ms",
+        "cumulative-layout-shift": "0",
+        "speed-index": "0.7 s",
+        "interactive": "0.7 s",
+        "total-byte-weight": "Total size was 256 KiB"
+      },
+      "initialScripts": [
+        {
+          "file": "index.js",
+          "transferKiB": 156
+        },
+        {
+          "file": "motion.js",
+          "transferKiB": 40
+        }
+      ],
+      "failingAudits": [
+        "max-potential-fid",
+        "errors-in-console",
+        "valid-source-maps",
+        "unused-javascript",
+        "robots-txt"
+      ]
+    }
+  },
+  "after": {
+    "mobile": {
+      "categories": {
+        "performance": 89,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": "1.9 s",
+        "largest-contentful-paint": "2.3 s",
+        "total-blocking-time": "360 ms",
+        "cumulative-layout-shift": "0",
+        "speed-index": "1.9 s",
+        "interactive": "2.6 s",
+        "total-byte-weight": "Total size was 197 KiB"
+      },
+      "initialScripts": [
+        {
+          "file": "index.js",
+          "transferKiB": 97
+        },
+        {
+          "file": "motion.js",
+          "transferKiB": 40
+        }
+      ],
+      "failingAudits": [
+        "first-contentful-paint",
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "interactive",
+        "unused-javascript"
+      ]
+    },
+    "desktop": {
+      "categories": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 100
+      },
+      "metrics": {
+        "first-contentful-paint": "0.4 s",
+        "largest-contentful-paint": "0.5 s",
+        "total-blocking-time": "20 ms",
+        "cumulative-layout-shift": "0",
+        "speed-index": "0.7 s",
+        "interactive": "0.6 s",
+        "total-byte-weight": "Total size was 197 KiB"
+      },
+      "initialScripts": [
+        {
+          "file": "index.js",
+          "transferKiB": 97
+        },
+        {
+          "file": "motion.js",
+          "transferKiB": 40
+        }
+      ],
+      "failingAudits": [
+        "max-potential-fid",
+        "errors-in-console",
+        "unused-javascript"
+      ]
+    }
+  }
+}

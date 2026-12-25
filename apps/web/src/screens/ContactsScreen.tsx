@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
+import { SkeletonRows } from '../components/ui/Skeleton';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useContactsStore } from '../store/contacts';
 import { notify } from '../store/toast';
@@ -291,7 +292,16 @@ export function ContactsScreen() {
           close-circle stories.
         </p>
 
-        {error ? <p className="mt-4 text-sm text-[color:var(--ember)]">{error}</p> : null}
+        {error ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm text-[color:var(--ember)]">
+              {error}
+            </p>
+            <Button size="sm" variant="metal" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
 
         <div className="mt-6">
           <Panel title="Add people">
@@ -302,7 +312,11 @@ export function ContactsScreen() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {searching ? <p className="mt-3 text-xs text-bone/60">Searching…</p> : null}
+            {searching ? (
+              <p role="status" className="mt-3 text-xs text-bone/60">
+                Searching…
+              </p>
+            ) : null}
             {!searching && query.trim().length >= 2 && results.length === 0 ? (
               <p className="mt-3 text-xs text-bone/60">No account matches that name.</p>
             ) : null}
@@ -346,9 +360,9 @@ export function ContactsScreen() {
             padded={false}
           >
             {loading && contacts.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-bone/60">Loading contacts…</p>
+              <SkeletonRows label="Loading contacts" rows={4} />
             ) : null}
-            {!loading && contacts.length === 0 ? (
+            {!loading && !error && contacts.length === 0 ? (
               <div className="flex flex-col items-center gap-3 px-5 py-6 text-center">
                 <p className="text-sm text-bone/60">
                   No contacts yet. Find someone by name or username.

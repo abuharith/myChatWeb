@@ -12,3 +12,4 @@ export { Modal } from './Modal';
 export type { ModalProps } from './Modal';
 export { Panel } from './Panel';
 export type { PanelProps } from './Panel';
+export { SkeletonBlock, SkeletonRows } from './Skeleton';

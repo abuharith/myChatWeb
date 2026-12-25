@@ -5,6 +5,7 @@ import { StoryViewer } from '../components/stories/StoryViewer';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
+import { SkeletonRows } from '../components/ui/Skeleton';
 import { formatLastSeen } from '../lib/format';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAuthStore } from '../store/auth';
@@ -102,19 +103,35 @@ export function StatusScreen() {
 
       <div ref={scrollRef} data-testid="status-scroller" className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col pb-6">
-        {error ? (
-          <p className="border-b border-[color:var(--hairline)] px-5 py-2 text-xs text-[color:var(--ember)]">
-            {error}
-          </p>
-        ) : null}
-
-        {loading && groups.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="text-sm text-bone/60">Loading stories…</p>
+        {error && groups.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--hairline)] px-5 py-2">
+            <p role="alert" className="text-xs text-[color:var(--ember)]">
+              {error}
+            </p>
+            <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
+              Try again
+            </Button>
           </div>
         ) : null}
 
-        {!loading && groups.length === 0 ? (
+        {error && groups.length === 0 && !loading ? (
+          <div className="flex h-full min-h-[280px] items-center justify-center px-5 py-8">
+            <div className="surface flex w-full max-w-sm flex-col items-center gap-3 px-6 py-8 text-center">
+              <p role="alert" className="text-sm text-[color:var(--ember)]">
+                {error}
+              </p>
+              <Button size="sm" variant="metal" loading={loading} onClick={() => void load()}>
+                Try again
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {loading && groups.length === 0 && !error ? (
+          <SkeletonRows label="Loading stories" rows={4} className="pt-1" />
+        ) : null}
+
+        {!loading && !error && groups.length === 0 ? (
           <div className="flex h-full min-h-[280px] items-center justify-center px-5 py-8">
             <div className="surface flex w-full max-w-sm flex-col items-center px-6 py-8 text-center">
               <GemIcon gem="emerald" size={38} socket />

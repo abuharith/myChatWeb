@@ -3,6 +3,7 @@ import type { CallDTO, CallHistoryPage } from '@voidlink/shared';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { GemIcon } from '../components/ui/GemIcon';
+import { SkeletonRows } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDay, formatTime } from '../lib/format';
@@ -128,7 +129,9 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
         <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col pb-6">
         {error && calls.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <p className="text-sm text-[color:var(--ember)]">{error}</p>
+            <p role="alert" className="text-sm text-[color:var(--ember)]">
+              {error}
+            </p>
             <Button size="sm" variant="metal" onClick={() => void load()}>
               Try again
             </Button>
@@ -136,15 +139,18 @@ export function CallsScreen({ onFindSomeone }: { onFindSomeone?: () => void } = 
         ) : null}
 
         {error && calls.length > 0 ? (
-          <p className="border-b border-[color:var(--hairline)] px-5 py-2 text-xs text-[color:var(--ember)]">
-            {error}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--hairline)] px-5 py-2">
+            <p role="alert" className="text-xs text-[color:var(--ember)]">
+              {error}
+            </p>
+            <Button size="sm" variant="ghost" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
         ) : null}
 
         {!error && loading && calls.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center">
-            <p className="text-sm text-bone/60">Loading calls…</p>
-          </div>
+          <SkeletonRows label="Loading calls" rows={5} className="pt-1" />
         ) : null}
 
         {!error && !loading && calls.length === 0 ? (
