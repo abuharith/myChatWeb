@@ -22,6 +22,17 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
+ * Network-only fetch handler for page navigations. The app keeps no offline
+ * cache, but Chrome only offers the in-app install prompt when a service
+ * worker answers fetch events. Other requests (assets, API, media) are left
+ * to the browser so range requests and streams behave as before.
+ */
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request));
+});
+
+/**
  * Sends the device zone when a push wakes the app while it is closed, so the
  * quiet-hours window moves to the new clock without anyone opening the app.
  * The payload names the subscription and carries its token; nothing here may

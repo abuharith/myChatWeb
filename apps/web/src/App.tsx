@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import type { ConversationDTO } from '@voidlink/shared';
 import { BackgroundScene } from './components/effects/BackgroundScene';
-import { AppShell } from './components/layout/AppShell';
 import { LoadingVeil } from './components/layout/LoadingVeil';
 import { AuthScreen } from './screens/AuthScreen';
-import { JoinGroupScreen } from './screens/JoinGroupScreen';
 import { useAuthStore } from './store/auth';
-import { useChatStore } from './store/chat';
-import { useUiStore } from './store/ui';
+import { useEffectiveReducedMotion, useUiStore } from './store/ui';
+
+// The signed-in shell and the invite page load on demand, so the sign-in page
+// does not download chat screens it may never open (WP-P6 Lighthouse).
+const AppShell = lazy(() =>
+  import('./components/layout/AppShell').then((module) => ({ default: module.AppShell })),
+);
+const JoinGroupScreen = lazy(() =>
+  import('./screens/JoinGroupScreen').then((module) => ({ default: module.JoinGroupScreen })),
+);
 
 function joinCodeFromPath(pathname: string): string | null {
   const match = /^\/join\/([^/]+)\/?$/.exec(pathname);
@@ -29,6 +35,8 @@ export default function App() {
   const largerText = useUiStore((state) => state.largerText);
   const grainEnabled = useUiStore((state) => state.grainEnabled);
   const themeIntensity = useUiStore((state) => state.themeIntensity);
+  // The in-app motion switch stills Framer Motion too, not only CSS tokens.
+  const reducedMotion = useEffectiveReducedMotion();
   const [joinCode, setJoinCode] = useState<string | null>(() =>
     joinCodeFromPath(window.location.pathname),
   );
@@ -49,28 +57,34 @@ export default function App() {
 
   function leaveJoinScreen(conversation?: ConversationDTO) {
     window.history.replaceState(null, '', '/');
-    if (conversation) {
-      const store = useChatStore.getState();
-      store.addConversation(conversation);
-      store.select(conversation.id);
-    }
     setJoinCode(null);
+    if (conversation) {
+      // Loaded lazily like the shell; the store is already in memory once the
+      // session is running, so this resolves at once.
+      void import('./store/chat').then(({ useChatStore }) => {
+        const store = useChatStore.getState();
+        store.addConversation(conversation);
+        store.select(conversation.id);
+      });
+    }
   }
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <BackgroundScene />
 
       {status === 'booting' ? <LoadingVeil /> : null}
       {status === 'anonymous' ? <AuthScreen /> : null}
-      {status === 'authenticated' && joinCode ? (
-        <JoinGroupScreen
-          code={joinCode}
-          onJoined={(conversation) => leaveJoinScreen(conversation)}
-          onCancel={() => leaveJoinScreen()}
-        />
-      ) : null}
-      {status === 'authenticated' && !joinCode ? <AppShell /> : null}
+      <Suspense fallback={<LoadingVeil />}>
+        {status === 'authenticated' && joinCode ? (
+          <JoinGroupScreen
+            code={joinCode}
+            onJoined={(conversation) => leaveJoinScreen(conversation)}
+            onCancel={() => leaveJoinScreen()}
+          />
+        ) : null}
+        {status === 'authenticated' && !joinCode ? <AppShell /> : null}
+      </Suspense>
     </MotionConfig>
   );
 }

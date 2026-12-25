@@ -101,14 +101,15 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
           {title}
         </h1>
         <p className="truncate text-xs text-bone/65">
-          {isGroup
-            ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
-            : status === 'ONLINE'
-              ? 'online'
-              : lastSeen
-                ? `seen ${formatLastSeen(lastSeen)}`
-                : 'offline'}
-          {!online ? ' · offline' : ''}
+          {!online
+            ? 'You are offline'
+            : isGroup
+              ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
+              : status === 'ONLINE'
+                ? 'online'
+                : lastSeen
+                  ? `seen ${formatLastSeen(lastSeen)}`
+                  : 'offline'}
         </p>
       </div>
 

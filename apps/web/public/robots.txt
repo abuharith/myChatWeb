@@ -1,0 +1,4 @@
+# VoidLink starts on a sign-in page. Only that page is public; the app itself
+# needs an account, so there is nothing private to index.
+User-agent: *
+Allow: /

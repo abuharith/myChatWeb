@@ -192,9 +192,17 @@ translated `-120% → 120%` over 620ms on hover/focus of forged-metal buttons.
 | Loading | 6 gems assemble into socketed ring, 110ms stagger, then 400ms settle | static ring + fade |
 | Nebula | 60s drift loop, parallax 0.02 × pointer | frozen gradient |
 | Cursor Aura | 420px radial violet-gold bloom, lerp 0.12 | disabled |
+| Message enter | optimistic bubble rises 6px and fades in, 260ms `--ease-inertia`, only while it has a `temp-` id | no animation |
+| Skeleton pulse | loading blocks: opacity 1 ↔ 0.45, 1.6s ease-in-out loop, on `--panel-raised` | static block |
 
 Rules: never animate `width`/`height`/`top`/`left`; transform & opacity only. Nothing
 scales above 1.06. All loops pause when `document.hidden` or tab not focused.
+
+Since WP-P6 the in-app Reduced motion switch (Settings → Appearance) stills
+Framer Motion (`MotionConfig reducedMotion="always"` in `App.tsx`) and every
+CSS animation or transition (`.reduce-motion *` in `index.css`, 0.01ms). The OS
+setting uses the `prefers-reduced-motion` rule in `tokens.css`; it also turns
+the skeleton pulse off completely.
 
 ---
 
@@ -214,6 +222,10 @@ scales above 1.06. All loops pause when `document.hidden` or tab not focused.
 --bubble-edge: 1px solid rgba(201,162,39,.16);
 --bubble-max: min(68ch, 72%);
 /* Reaction chips: min-height 44px, min-width 44px, rounded-lg */
+
+/* Skeleton blocks (WP-P6): raised panel fill, 6px bars, 40px round avatars */
+.skeleton { background: var(--panel-raised); border: 1px solid var(--hairline); }
+/* Optimistic bubble: .message-enter, 260ms rise; Sending glyph spins */
 
 /* Composer */
 --composer-bg: rgba(13,7,21,.82);

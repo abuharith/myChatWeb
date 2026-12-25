@@ -109,7 +109,7 @@ export interface BubbleProps {
 function StatusGlyph({ status }: { status: DeliveryState }) {
   if (status === 'sending') {
     return (
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="opacity-60">
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="animate-spin opacity-60">
         <circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" strokeDasharray="2 2" />
       </svg>
     );
