@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from './constants';
+import { pushEndpointSchema } from './push';
 import { isRecoveryCode, normalizeRecoveryCode } from './recovery';
 
 export const usernameSchema = z
@@ -14,16 +15,21 @@ export const passwordSchema = z
   .min(LIMITS.passwordMin, `At least ${LIMITS.passwordMin} characters`)
   .max(LIMITS.passwordMax);
 
+// A sign-in can name the this browser's push endpoint. If that endpoint still
+// belongs to another account, the old row is removed so one device never gets
+// two accounts' notifications.
 export const registerSchema = z.object({
   username: usernameSchema,
   displayName: z.string().trim().min(1).max(LIMITS.displayNameMax),
   email: z.string().trim().toLowerCase().email().max(254),
   password: passwordSchema,
+  pushEndpoint: pushEndpointSchema.optional(),
 });
 
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(LIMITS.passwordMax),
+  pushEndpoint: pushEndpointSchema.optional(),
 });
 
 /** The code a person saved at sign-up; dashes and case are forgiven. */
@@ -40,6 +46,7 @@ export const resetPasswordSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   recoveryCode: recoveryCodeSchema,
   newPassword: passwordSchema,
+  pushEndpoint: pushEndpointSchema.optional(),
 });
 
 export const sendMessageSchema = z

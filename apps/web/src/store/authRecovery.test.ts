@@ -6,6 +6,8 @@ const apiPost = vi.hoisted(() => vi.fn());
 const setAccessToken = vi.hoisted(() => vi.fn());
 const refreshSession = vi.hoisted(() => vi.fn());
 const startSession = vi.hoisted(() => vi.fn());
+const currentPushSubscription = vi.hoisted(() => vi.fn());
+const attachAccount = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 const { MockApiError } = vi.hoisted(() => {
   class MockApiError extends Error {
@@ -35,9 +37,14 @@ vi.mock('./chat', () => ({
 }));
 vi.mock('./search', () => ({ useSearchStore: { getState: () => ({ reset: vi.fn() }) } }));
 vi.mock('./settings', () => ({ useSettingsStore: { getState: () => ({ reset: vi.fn() }) } }));
+vi.mock('../lib/push', () => ({ currentPushSubscription }));
 vi.mock('./push', () => ({
   usePushStore: {
-    getState: () => ({ detach: vi.fn().mockResolvedValue(undefined), reset: vi.fn() }),
+    getState: () => ({
+      detach: vi.fn().mockResolvedValue(undefined),
+      attachAccount,
+      reset: vi.fn(),
+    }),
   },
 }));
 
@@ -73,6 +80,42 @@ describe('auth store account recovery', () => {
     apiPost.mockReset();
     setAccessToken.mockReset();
     startSession.mockReset();
+    currentPushSubscription.mockReset();
+    currentPushSubscription.mockResolvedValue(null);
+    attachAccount.mockClear();
+  });
+
+  it('names this browser push endpoint on login so an old account row is released', async () => {
+    currentPushSubscription.mockResolvedValue({ endpoint: 'https://push.example.test/device' });
+    apiPost.mockResolvedValue({
+      user: response('unused').user,
+      accessToken: 'access-token',
+    });
+
+    const ok = await useAuthStore.getState().login('aria_vale', 'a-long-enough-password');
+
+    expect(ok).toBe(true);
+    expect(apiPost).toHaveBeenCalledWith('/v1/auth/login', {
+      identifier: 'aria_vale',
+      password: 'a-long-enough-password',
+      pushEndpoint: 'https://push.example.test/device',
+    });
+    expect(attachAccount).toHaveBeenCalledWith('u1');
+  });
+
+  it('sends no push endpoint on login when the browser has no subscription', async () => {
+    apiPost.mockResolvedValue({
+      user: response('unused').user,
+      accessToken: 'access-token',
+    });
+
+    const ok = await useAuthStore.getState().login('aria_vale', 'a-long-enough-password');
+
+    expect(ok).toBe(true);
+    expect(apiPost).toHaveBeenCalledWith('/v1/auth/login', {
+      identifier: 'aria_vale',
+      password: 'a-long-enough-password',
+    });
   });
 
   it('keeps the new code from sign-up and opens the welcome after it closes', async () => {

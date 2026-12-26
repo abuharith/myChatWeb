@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AuthRecoveryResponse, AuthResponse, AuthUserDTO } from '@voidlink/shared';
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api';
+import { currentPushSubscription } from '../lib/push';
 import { disconnectRealtime } from '../lib/socket';
 import { markWelcomePending } from '../lib/welcome';
 import { useChatStore } from './chat';
@@ -40,9 +41,22 @@ interface AuthState {
   clearError: () => void;
 }
 
-function applySession(session: AuthResponse) {
+async function applySession(session: AuthResponse) {
   setAccessToken(session.accessToken);
   useChatStore.getState().startSession(session.user.id, session.accessToken);
+  // A browser can hold a push device from a previous account. The sign-in
+  // request already released the old server row; this drops the device itself.
+  await usePushStore.getState().attachAccount(session.user.id);
+}
+
+/** This browser's push endpoint, sent on sign-in so an old account's row is removed. */
+async function devicePushEndpoint(): Promise<string | undefined> {
+  try {
+    const subscription = await currentPushSubscription();
+    return subscription?.endpoint;
+  } catch {
+    return undefined;
+  }
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -59,7 +73,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const session = await refreshSession();
       if (session) {
-        applySession(session);
+        await applySession(session);
         set({ status: 'authenticated', user: session.user, error: null });
       } else {
         set({ status: 'anonymous', user: null });
@@ -72,11 +86,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (identifier, password) => {
     set({ pending: true, error: null });
     try {
+      const pushEndpoint = await devicePushEndpoint();
       const session = await api.post<AuthResponse>('/v1/auth/login', {
         identifier,
         password,
+        ...(pushEndpoint ? { pushEndpoint } : {}),
       });
-      applySession(session);
+      await applySession(session);
       set({ status: 'authenticated', user: session.user, pending: false });
       return true;
     } catch (error) {
@@ -91,8 +107,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   register: async (input) => {
     set({ pending: true, error: null });
     try {
-      const session = await api.post<AuthRecoveryResponse>('/v1/auth/register', input);
-      applySession(session);
+      const pushEndpoint = await devicePushEndpoint();
+      const session = await api.post<AuthRecoveryResponse>('/v1/auth/register', {
+        ...input,
+        ...(pushEndpoint ? { pushEndpoint } : {}),
+      });
+      await applySession(session);
       // The recovery code shows first; closing it sets the welcome flag.
       set({
         status: 'authenticated',
@@ -114,12 +134,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   resetPassword: async (identifier, recoveryCode, newPassword) => {
     set({ pending: true, error: null });
     try {
+      const pushEndpoint = await devicePushEndpoint();
       const session = await api.post<AuthRecoveryResponse>('/v1/auth/reset-password', {
         identifier,
         recoveryCode,
         newPassword,
+        ...(pushEndpoint ? { pushEndpoint } : {}),
       });
-      applySession(session);
+      await applySession(session);
       set({
         status: 'authenticated',
         user: session.user,
