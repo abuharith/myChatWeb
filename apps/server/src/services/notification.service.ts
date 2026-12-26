@@ -6,10 +6,9 @@ import type {
   NotificationFeedDTO,
 } from '@voidlink/shared';
 import type { Notification } from '@prisma/client';
-import { logger } from '../lib/logger';
 import { emitCallNotification, emitNotificationRead } from '../lib/realtime';
 import * as notificationsRepo from '../repositories/notifications.repo';
-import { pushMissedCall } from './message-push.service';
+import { scheduleMissedCallPush } from './message-push.service';
 
 const CALL_NOTIFICATION_TYPES = ['CALL_MISSED'] as const;
 const FEED_LIMIT = 20;
@@ -121,23 +120,17 @@ export async function recordCallNotifications(
   }
 
   // A ring-out is missed by the callees, so their closed tabs get a push. A
-  // refusal only concerns the caller, who was just in the app. A push problem
-  // never fails the call: the notification row is already stored.
+  // refusal only concerns the caller, who was just in the app. The push is
+  // queued: a slow push service never holds the call close, and a push problem
+  // never fails the call, because the notification row is already stored.
   if (outcome === 'MISSED') {
-    try {
-      await pushMissedCall({
-        callId: call.id,
-        conversationId: call.conversationId,
-        kind: call.kind,
-        callerName: from.displayName,
-        calleeIds: recipients,
-      });
-    } catch (error) {
-      logger.warn('missed call push failed', {
-        callId: call.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    scheduleMissedCallPush({
+      callId: call.id,
+      conversationId: call.conversationId,
+      kind: call.kind,
+      callerName: from.displayName,
+      calleeIds: recipients,
+    });
   }
 
   return notifications;

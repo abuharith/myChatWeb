@@ -32,7 +32,7 @@ import { isContact } from '../repositories/contacts.repo';
 import { messagePolicy } from '../repositories/settings.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
 import { messageInclude, toMessage } from './dto';
-import { pushNewMessage } from './message-push.service';
+import { scheduleNewMessagePush } from './message-push.service';
 
 export interface SendResult {
   message: MessageDTO;
@@ -154,16 +154,10 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
   const message = toMessage(row, userId);
   if (!duplicate) {
     emitMessage(input.conversationId, message);
-    // A retried client id is the same message, so it must not alert twice. A
-    // push problem never fails the send: the message is already stored and live.
-    try {
-      await pushNewMessage(message, recipientIds);
-    } catch (error) {
-      logger.warn('message push failed', {
-        conversationId: input.conversationId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    // A retried client id is the same message, so it must not alert twice. Push
+    // goes to a queue: the send answers now, and a push problem or a slow push
+    // service never delays or fails it.
+    scheduleNewMessagePush(message, recipientIds);
   }
 
   return { message, duplicate };

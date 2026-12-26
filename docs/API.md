@@ -264,16 +264,27 @@ the caller. An endpoint the caller does not own is `404`. Both routes answer
 `{ updated: false }` when the stored zone is already the reported one.
 
 Delivery respects `UserSettings.pushEnabled`: `sendToUser` (used by the test
-route with the switch bypassed, and by message delivery) sends nothing for an
-account that turned push off.
+route with the switch bypassed) sends nothing for an account that turned push
+off.
 
 A new message pushes to every recipient account that has no open tab. The title
 is the sender's display name, the body is the text (at most 140 characters) or
 the attachment kind, the tag is the conversation and the URL is
 `/?conversation=<id>`, which the shell reads on start to open that thread. Encrypted
 and view-once messages send only "Sent a message" or the attachment kind. A
-retried `clientId` stores and pushes once. A push failure is logged and does not
-fail the send.
+retried `clientId` stores and pushes once.
+
+Message and missed-call pushes go through a small in-process queue. The send or
+call route answers before push work starts, so a slow or failing push service
+never delays or fails the send. The queue runs up to 4 jobs at a time, holds at
+most 500 waiting jobs (a new job above that is dropped with a log line), gives
+each job attempt 30 seconds, and tries a job that throws once more after 500 ms.
+Each subscription call has a 5-second timeout and up to 3 attempts in total,
+with 500 ms and 2 s between attempts. A push service answer of 404 or 410
+deletes that subscription at once and is not retried. Any other failure raises
+`failureCount` once, after the last attempt. `POST /v1/push/test` sends at once
+and still reports `{ enabled, sent, failed, removed }`. The queue is in memory:
+a restart drops waiting pushes, and each API instance has its own queue.
 
 A mention is `@username` in the text of a message. A mentioned person in that
 conversation gets one notification even when a tab is open, with the body
@@ -285,8 +296,8 @@ must be inside the message body; it stays as written in the chat.
 A missed call pushes to the callees whose tabs are closed, with the caller's
 display name as the title, `Missed call` or `Missed video call` as the body, the
 tag `call:<callId>` and the URL of the call's conversation. A refusal (`DECLINED`) does not push, because the caller
-was in the app. Both paths respect `UserSettings.pushEnabled` and log a failure
-without failing the call or the send.
+was in the app. Both paths respect `UserSettings.pushEnabled`, use the same
+queue, and never fail the call or the send.
 
 Quiet hours also apply to message, mention and missed-call pushes.
 `PATCH /v1/users/me/settings` takes `dndStartsAt` and `dndEndsAt` as `HH:MM`

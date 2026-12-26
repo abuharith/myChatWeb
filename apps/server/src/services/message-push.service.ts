@@ -2,6 +2,7 @@ import type { CallKind, MessageDTO, PushPayload } from '@voidlink/shared';
 import { logger } from '../lib/logger';
 import { mentionedUsernames } from '../lib/mentions';
 import { prisma } from '../lib/prisma';
+import { pushQueue } from '../lib/push-queue';
 import { socketsOnline } from '../lib/realtime';
 import * as pushRepo from '../repositories/push.repo';
 import { findUsernamesByIds } from '../repositories/users.repo';
@@ -97,21 +98,30 @@ async function deliver(
   payload: PushPayload,
   summary: MessagePushSummary,
 ): Promise<void> {
-  for (const userId of userIds) {
-    const plan = await pushRepo.deliveryPlan(userId, new Date());
-    if (plan.muted) {
+  // Accounts are handled side by side, so one stalled device does not hold the
+  // pushes for the other accounts.
+  const outcomes = await Promise.all(
+    userIds.map(async (userId) => {
+      const plan = await pushRepo.deliveryPlan(userId, new Date());
+      if (plan.muted) return { kind: 'muted' as const };
+      if (plan.allowed.length === 0) {
+        return { kind: 'quiet' as const, quiet: plan.quiet };
+      }
+      // The switch and quiet hours were just read here, so the send uses these rows.
+      const result = await pushService.sendToSubscriptions(plan.allowed, payload);
+      return { kind: 'sent' as const, result };
+    }),
+  );
+  for (const outcome of outcomes) {
+    if (outcome.kind === 'muted') {
       summary.muted += 1;
-      continue;
+    } else if (outcome.kind === 'quiet') {
+      if (outcome.quiet > 0) summary.quiet += 1;
+    } else {
+      summary.sent += outcome.result.sent;
+      summary.failed += outcome.result.failed;
+      summary.removed += outcome.result.removed;
     }
-    if (plan.allowed.length === 0) {
-      if (plan.quiet > 0) summary.quiet += 1;
-      continue;
-    }
-    // The switch and quiet hours were just read here, so the send uses these rows.
-    const result = await pushService.sendToSubscriptions(plan.allowed, payload);
-    summary.sent += result.sent;
-    summary.failed += result.failed;
-    summary.removed += result.removed;
   }
 }
 
@@ -220,4 +230,28 @@ export async function pushMissedCall(input: {
     });
   }
   return summary;
+}
+
+/**
+ * Adds a new-message push to the queue and returns at once. The send route
+ * answers as soon as the message is stored and emitted; push work, including
+ * the database reads for quiet hours and muted chats, runs after the response.
+ */
+export function scheduleNewMessagePush(message: MessageDTO, recipientIds: string[]): void {
+  pushQueue.enqueue(() => pushNewMessage(message, recipientIds), {
+    label: 'message push',
+  });
+}
+
+/** Adds a missed-call push to the queue and returns at once. */
+export function scheduleMissedCallPush(input: {
+  callId: string;
+  conversationId: string;
+  kind: CallKind;
+  callerName: string;
+  calleeIds: string[];
+}): void {
+  pushQueue.enqueue(() => pushMissedCall(input), {
+    label: 'missed call push',
+  });
 }
