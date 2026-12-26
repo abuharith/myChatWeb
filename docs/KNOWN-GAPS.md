@@ -360,9 +360,21 @@ profiles, and a new account for the ban check. Not two browser products.
   the user asked for that notification right now.
 - The zone list is whatever the running Node build knows; an unusual zone name
   that the browser accepts but Node does not is refused with a 400.
-- A subscription endpoint is unique across accounts, so signing in as another
-  account on the same browser moves it; the first account silently loses that
-  device.
+- A push subscription belongs to one account per device (H2). Sign-out removes
+  the browser endpoint on the server before the session ends. On sign-in,
+  register and password reset the web app sends the browser's current endpoint;
+  when the row belongs to another account the server deletes it, and the
+  browser subscription is unsubscribed because the owner recorded in local
+  storage (`voidlink.push-owner`) differs. Gaps: cleanup needs the web client's
+  `pushEndpoint` field, so an older or non-web client that signs in is cleaned
+  up only when it next subscribes and the single row moves; if local storage is
+  cleared, the next sign-in drops the browser subscription and push must be
+  turned on again; an account switch in another tab while this tab stays open
+  can leave the old account's row until the push service answers 404/410,
+  because bootstrap cannot delete another account's row; and sign-out is driven
+  by the client (the server logout route does not know the endpoint). The
+  account-switch rules are checked by server tests and jsdom tests with a
+  mocked push API, not on a real browser or phone.
 
 ## Stories (6b)
 

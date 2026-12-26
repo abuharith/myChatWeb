@@ -88,6 +88,27 @@ export async function unsubscribe(userId: string, endpoint: string): Promise<boo
   return (await repo.deleteByEndpoint(userId, endpoint)) > 0;
 }
 
+/**
+ * A sign-in on a browser that already holds a push subscription: if the
+ * endpoint still belongs to another account, remove that account's row. A
+ * failure is logged and never blocks the sign-in; the old row is then replaced
+ * when the new account next subscribes the same endpoint.
+ */
+export async function releaseOtherAccounts(
+  endpoint: string | undefined,
+  userId: string,
+): Promise<number> {
+  if (!endpoint) return 0;
+  try {
+    return await repo.deleteEndpointForOtherUsers(endpoint, userId);
+  } catch (error) {
+    logger.warn('could not release a push endpoint on sign-in', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return 0;
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

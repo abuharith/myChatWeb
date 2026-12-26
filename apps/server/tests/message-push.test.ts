@@ -14,6 +14,7 @@ vi.mock('../src/services/push.service', () => ({
   subscribe: vi.fn(),
   list: vi.fn(),
   unsubscribe: vi.fn(),
+  releaseOtherAccounts: vi.fn().mockResolvedValue(0),
   sendToSubscriptions,
 }));
 

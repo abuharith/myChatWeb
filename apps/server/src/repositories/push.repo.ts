@@ -67,6 +67,18 @@ export async function deleteByEndpoint(userId: string, endpoint: string) {
   return count;
 }
 
+/**
+ * A sign-in from another account on the same browser: the endpoint belongs to
+ * one account at a time, so the previous owner's row is removed. The new
+ * account starts with no device until it turns push on again.
+ */
+export async function deleteEndpointForOtherUsers(endpoint: string, userId: string) {
+  const { count } = await prisma.pushSubscription.deleteMany({
+    where: { endpoint, userId: { not: userId } },
+  });
+  return count;
+}
+
 /** A push service that answers 404/410 has forgotten the subscription. */
 export async function deleteByIds(ids: string[]) {
   if (ids.length === 0) return 0;

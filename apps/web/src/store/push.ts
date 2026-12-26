@@ -22,8 +22,37 @@ interface PushState {
   disable: () => Promise<void>;
   /** Drops this browser's subscription on sign-out: server row, then device. */
   detach: () => Promise<void>;
+  /**
+   * Ties this browser's push device to the account that just signed in. A device
+   * left by another account is unsubscribed and its server row removed, so a
+   * subscription belongs to one account at a time.
+   */
+  attachAccount: (userId: string) => Promise<void>;
   sendTest: () => Promise<void>;
   reset: () => void;
+}
+
+/** Account that turned push on for this browser. Not a secret; used to spot a switch. */
+const PUSH_OWNER_KEY = 'voidlink.push-owner';
+
+/** The signed-in account, so `enable` can record who owns the device. */
+let accountId: string | null = null;
+
+function readPushOwner(): string | null {
+  try {
+    return localStorage.getItem(PUSH_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writePushOwner(userId: string | null): void {
+  try {
+    if (userId) localStorage.setItem(PUSH_OWNER_KEY, userId);
+    else localStorage.removeItem(PUSH_OWNER_KEY);
+  } catch {
+    // Storage can be refused in private mode; the device still works this session.
+  }
 }
 
 function describe(error: unknown, fallback: string): string {
@@ -132,6 +161,7 @@ export const usePushStore = create<PushState>((set) => ({
         keys: { p256dh, auth },
         userAgent: navigator.userAgent.slice(0, 512),
       });
+      if (accountId) writePushOwner(accountId);
       set({
         busy: false,
         status: 'on',
@@ -187,8 +217,29 @@ export const usePushStore = create<PushState>((set) => ({
 
   detach: async () => {
     await dropDeviceSubscription();
+    writePushOwner(null);
+    accountId = null;
     set({ ...initialState });
   },
 
-  reset: () => set({ ...initialState }),
+  attachAccount: async (userId) => {
+    accountId = userId;
+    if (!pushSupported()) return;
+    const subscription = await currentPushSubscription();
+    if (!subscription) {
+      writePushOwner(null);
+      return;
+    }
+    // The same account signing in again keeps its device. Any other owner (or
+    // a device from before the owner was recorded) is dropped, server row first.
+    if (readPushOwner() === userId) return;
+    await dropDeviceSubscription();
+    writePushOwner(null);
+    set({ ...initialState, status: 'off' });
+  },
+
+  reset: () => {
+    accountId = null;
+    set({ ...initialState });
+  },
 }));

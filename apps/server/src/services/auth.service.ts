@@ -14,6 +14,7 @@ import {
 } from '../lib/tokens';
 import { createUser, findByIdentifier } from '../repositories/users.repo';
 import type { User } from '@prisma/client';
+import * as pushService from './push.service';
 
 export interface SessionMeta {
   ip?: string;
@@ -122,6 +123,10 @@ export async function register(
     throw error;
   }
 
+  // A new account on a browser that held another account's push device starts
+  // with no push row; the old account stops getting notifications on it.
+  await pushService.releaseOtherAccounts(input.pushEndpoint, user.id);
+
   return { ...(await issueSession(user, meta)), recoveryCode };
 }
 
@@ -159,6 +164,9 @@ export async function resetPassword(
     }),
   ]);
 
+  // The new session may come from a browser that belonged to another account.
+  await pushService.releaseOtherAccounts(input.pushEndpoint, user.id);
+
   return { ...(await issueSession(user, meta)), recoveryCode };
 }
 
@@ -170,6 +178,11 @@ export async function login(input: LoginInput, meta: SessionMeta): Promise<Issue
 
   const valid = await verifyPassword(user.passwordHash, input.password);
   if (!valid) throw unauthorized('Invalid credentials');
+
+  // Only after the password is checked: a browser that was signed in to another
+  // account leaves that account's push row behind, so it is removed here. A
+  // login by the same account keeps its row.
+  await pushService.releaseOtherAccounts(input.pushEndpoint, user.id);
 
   return issueSession(user, meta);
 }

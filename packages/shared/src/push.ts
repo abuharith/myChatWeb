@@ -6,14 +6,19 @@ import { timeZoneSchema } from './settings';
  * the browser generated for it; the server never sees a message body it did not
  * write itself, so the payload stays small and carries no message text.
  */
+/**
+ * The address of one browser push subscription. The Push API only ever answers
+ * with an https URL; a plain-http endpoint would make the server post
+ * subscription keys in clear text.
+ */
+export const pushEndpointSchema = z
+  .string()
+  .url()
+  .max(1024)
+  .refine((value) => value.startsWith('https://'), 'The endpoint must use https');
+
 export const pushSubscribeSchema = z.object({
-  endpoint: z
-    .string()
-    .url()
-    .max(1024)
-    // The Push API only ever answers with an https URL; a plain-http endpoint
-    // would make the server post subscription keys in clear text.
-    .refine((value) => value.startsWith('https://'), 'The endpoint must use https'),
+  endpoint: pushEndpointSchema,
   keys: z.object({
     p256dh: z.string().min(1).max(200),
     auth: z.string().min(1).max(100),
@@ -24,7 +29,7 @@ export const pushSubscribeSchema = z.object({
 export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
 
 export const pushUnsubscribeSchema = z.object({
-  endpoint: z.string().url().max(1024),
+  endpoint: pushEndpointSchema,
 });
 
 export type PushUnsubscribeInput = z.infer<typeof pushUnsubscribeSchema>;

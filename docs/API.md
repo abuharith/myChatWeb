@@ -242,6 +242,18 @@ notifications. The response is the stored `PushSubscriptionDTO` with a `201`.
 Deleting an endpoint that is already gone is not an error; it answers
 `false`. Only the caller's own row can be deleted.
 
+A device belongs to one account at a time. `POST /v1/auth/register`,
+`POST /v1/auth/login` and `POST /v1/auth/reset-password` accept an optional
+`pushEndpoint` (an https URL, the same rule as subscribe). After the sign-in
+succeeds, when that endpoint still has a row for another account, the server
+deletes the old row before it issues the session; a sign-in by the same account
+keeps its row. A cleanup failure is logged and never blocks the sign-in. The web
+app sends the browser's current endpoint when it has one, then unsubscribes the
+browser subscription when the device was recorded for another account
+(`voidlink.push-owner` in local storage). A client that sends no `pushEndpoint`
+still keeps one row per endpoint: the next `POST /v1/push/subscribe` moves the
+row to the new account.
+
 `POST /v1/push/test` sends one notification to every subscription the caller
 holds and answers `{ enabled, sent, failed, removed }`. `removed` counts
 subscriptions the push service reported gone (`404`/`410`), which are deleted.
