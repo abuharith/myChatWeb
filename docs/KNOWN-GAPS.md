@@ -327,8 +327,17 @@ profiles, and a new account for the ban check. Not two browser products.
 - The offline check reads the chat namespace, so with more than one API instance
   the Redis adapter must be on; otherwise a tab open on another instance gets a
   second alert.
-- A push is awaited before the send answers. Enough offline devices on a slow
-  push service can add seconds to the send.
+- Message and missed-call pushes go through a small in-memory queue (H1). A
+  send or call close answers without waiting for push. Each subscription call
+  has a 5-second timeout, up to 3 attempts with short delays, and dead
+  subscriptions (404/410) are removed at once. Gaps: the queue lives in one
+  process and is not saved to disk, so a restart drops waiting pushes (the
+  message and call notification are already stored); above 500 waiting jobs a
+  new job is dropped with a log line; a job that passes its 30-second deadline
+  is abandoned, but its in-flight call can still finish and a later retry can
+  send the same notification twice (the chat tag replaces it on the device);
+  and the retry, timeout and stalled-endpoint checks use a mocked push service,
+  not a real push endpoint or a real phone.
 - Quiet hours follow each device zone while the app runs: on load, when the tab
   returns to the front, on a fifteen-minute beat, and when the network comes
   back. A closed tab or browser runs no code of its own.

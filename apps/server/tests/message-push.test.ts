@@ -26,6 +26,7 @@ vi.mock('../src/lib/realtime', async (importOriginal) => {
 
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
+import { pushQueue } from '../src/lib/push-queue';
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
@@ -85,6 +86,11 @@ function send(clientId: string, body: string) {
     .send({ clientId, type: 'TEXT', body });
 }
 
+/** Push work runs after the response; tests wait for the queue to finish. */
+function settlePush() {
+  return pushQueue.onIdle();
+}
+
 describe('message delivery pushes', () => {
   beforeAll(async () => {
     await prisma.user.deleteMany({
@@ -140,6 +146,7 @@ describe('message delivery pushes', () => {
 
   it('pushes a new message to the recipient who has no tab open', async () => {
     await send(crypto.randomUUID(), 'The gate holds').expect(201);
+    await settlePush();
 
     expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
     const [rows, payload] = sendToSubscriptions.mock.calls[0]!;
@@ -159,6 +166,7 @@ describe('message delivery pushes', () => {
 
     await send(clientId, 'One ember').expect(201);
     await send(clientId, 'One ember').expect(200);
+    await settlePush();
 
     expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
   });
@@ -171,6 +179,7 @@ describe('message delivery pushes', () => {
       .expect(200);
 
     await send(crypto.randomUUID(), 'Quiet night').expect(201);
+    await settlePush();
     expect(sendToSubscriptions).not.toHaveBeenCalled();
 
     await request(app)
@@ -190,6 +199,7 @@ describe('message delivery pushes', () => {
 
     try {
       await send(crypto.randomUUID(), 'Shh, night').expect(201);
+      await settlePush();
       expect(sendToSubscriptions).not.toHaveBeenCalled();
     } finally {
       await setQuietHours(null, null);
@@ -206,6 +216,7 @@ describe('message delivery pushes', () => {
 
     try {
       await send(crypto.randomUUID(), 'Daylight').expect(201);
+      await settlePush();
       expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
     } finally {
       await setQuietHours(null, null);
@@ -228,6 +239,7 @@ describe('message delivery pushes', () => {
 
     try {
       await send(crypto.randomUUID(), 'One clock each').expect(201);
+      await settlePush();
       expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
       const [rows] = sendToSubscriptions.mock.calls[0]!;
       expect(rows[0]).toMatchObject({ id: deviceId, timeZone: 'UTC' });
@@ -245,12 +257,14 @@ describe('message delivery pushes', () => {
 
     // An open tab already has an ordinary message, so no push goes out.
     await send(crypto.randomUUID(), 'No mention here').expect(201);
+    await settlePush();
     expect(sendToSubscriptions).not.toHaveBeenCalled();
 
     await send(
       crypto.randomUUID(),
       `@${accounts.recipient.username} the gate holds`,
     ).expect(201);
+    await settlePush();
 
     expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
     const [rows, payload] = sendToSubscriptions.mock.calls[0]!;
@@ -267,6 +281,7 @@ describe('message delivery pushes', () => {
     socketsOnline.mockResolvedValue(new Set([ids.recipient]));
 
     await send(crypto.randomUUID(), '@someone_else the gate holds').expect(201);
+    await settlePush();
 
     expect(sendToSubscriptions).not.toHaveBeenCalled();
   });
@@ -281,6 +296,7 @@ describe('message delivery pushes', () => {
 
     // The caller withdraws before an answer: the callee missed the call.
     await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
+    await settlePush();
 
     const missed = sendToSubscriptions.mock.calls.filter(
       ([, payload]) => payload.body === 'Missed call',
@@ -308,11 +324,31 @@ describe('message delivery pushes', () => {
     const callId = created.body.data.call.id as string;
 
     await request(app).post(`/v1/calls/${callId}/end`).set(auth(tokens.sender)).expect(200);
+    await settlePush();
 
     expect(
       sendToSubscriptions.mock.calls.filter(
         ([, payload]) => payload.body === 'Missed video call',
       ),
     ).toHaveLength(0);
+  });
+
+  it('answers a send while the push endpoint is stalled', async () => {
+    let release!: (result: { enabled: true; sent: number; failed: number; removed: number }) => void;
+    const stalled = new Promise<{ enabled: true; sent: number; failed: number; removed: number }>(
+      (resolve) => {
+        release = resolve;
+      },
+    );
+    sendToSubscriptions.mockReturnValue(stalled);
+
+    // If the send waited for the push, this request would hang until the test
+    // timed out. It must answer with the stored message while push is pending.
+    const response = await send(crypto.randomUUID(), 'Do not wait for push').expect(201);
+    expect(response.body.data.message.body).toBe('Do not wait for push');
+
+    release({ enabled: true, sent: 1, failed: 0, removed: 0 });
+    await settlePush();
+    expect(sendToSubscriptions).toHaveBeenCalledTimes(1);
   });
 });
