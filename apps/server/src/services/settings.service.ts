@@ -6,6 +6,7 @@ import type {
   UserSettingsDTO,
 } from '@voidlink/shared';
 import { notFound } from '../lib/errors';
+import { disconnectUserSockets } from '../lib/realtime';
 import { hashToken } from '../lib/tokens';
 import * as repo from '../repositories/settings.repo';
 import { currentUser, type PublicUser } from './auth.service';
@@ -83,6 +84,13 @@ export async function sessions(
 export async function revokeSession(userId: string, sessionId: string): Promise<void> {
   const count = await repo.revokeSession(userId, sessionId);
   if (count === 0) throw notFound('Session not found');
+}
+
+/** Signs the account out everywhere, including the device that asked. */
+export async function revokeAllSessions(userId: string): Promise<number> {
+  const count = await repo.revokeAllSessions(userId);
+  await disconnectUserSockets(userId, 'signed_out_all');
+  return count;
 }
 
 export const readReceiptsEnabled = repo.readReceiptsEnabled;

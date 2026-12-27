@@ -6,12 +6,14 @@ import type { UserSettingsDTO } from '@voidlink/shared';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPatch = vi.hoisted(() => vi.fn());
+const apiDelete = vi.hoisted(() => vi.fn());
+const authLogout = vi.hoisted(() => vi.fn(async () => {}));
 const playSound = vi.hoisted(() => vi.fn(() => true));
 const refreshUser = vi.hoisted(() => vi.fn(async () => {}));
 const pushRefresh = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock('../lib/api', () => ({
-  api: { get: apiGet, post: vi.fn(), patch: apiPatch, delete: vi.fn() },
+  api: { get: apiGet, post: vi.fn(), patch: apiPatch, delete: apiDelete },
   ApiError: class ApiError extends Error {},
 }));
 vi.mock('../lib/sound', () => ({ playSound }));
@@ -20,6 +22,7 @@ vi.mock('../store/auth', () => ({
     selector({
       user: { displayName: 'Ashka Vorn', avatarUrl: null },
       refreshUser,
+      logout: authLogout,
     }),
 }));
 vi.mock('../store/push', () => {
@@ -108,6 +111,8 @@ describe('Settings screen (WP8)', () => {
   beforeEach(() => {
     cleanup();
     apiPatch.mockReset();
+    apiDelete.mockReset();
+    authLogout.mockClear();
     playSound.mockClear();
     apiPatch.mockImplementation(async (_url: string, patch: Partial<UserSettingsDTO>) => ({
       ...current,
@@ -267,5 +272,20 @@ describe('Settings screen (WP8)', () => {
     expect(signOut.className).toContain('min-h-11');
     expect(signOut.className).toContain('shrink-0');
     expect(signOut.textContent).toBe('Sign out');
+  });
+
+  it('signs every device out from the Devices panel', async () => {
+    apiDelete.mockResolvedValueOnce({ revoked: true, count: 2 });
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Devices' }));
+
+    const signOutAll = await screen.findByRole('button', { name: 'Sign out all devices' });
+    expect(signOutAll.className).toContain('min-h-11');
+    fireEvent.click(signOutAll);
+    expect(screen.getByRole('heading', { name: 'Sign out all devices?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out all' }));
+
+    await waitFor(() => expect(authLogout).toHaveBeenCalled());
+    expect(apiDelete).toHaveBeenCalledWith('/v1/users/me/sessions');
   });
 });

@@ -17,6 +17,8 @@ interface SettingsState {
   syncTimeZone: (zone?: string | null) => Promise<void>;
   loadSessions: () => Promise<void>;
   revokeSession: (id: string) => Promise<void>;
+  /** Ends every session of the account, including this device. */
+  revokeAllSessions: () => Promise<void>;
   saveProfile: (input: {
     displayName?: string;
     avatarUrl?: string | null;
@@ -125,6 +127,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   revokeSession: async (id) => {
     await api.delete(`/v1/users/me/sessions/${id}`);
     set({ sessions: get().sessions.filter((session) => session.id !== id) });
+  },
+
+  revokeAllSessions: async () => {
+    await api.delete('/v1/users/me/sessions');
+    set({ sessions: [] });
   },
 
   saveProfile: async (input) => {

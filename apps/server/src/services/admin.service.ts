@@ -13,6 +13,7 @@ import type {
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { hashPassword } from '../lib/password';
 import { prisma } from '../lib/prisma';
+import { disconnectUserSockets } from '../lib/realtime';
 import { generateRecoveryCode } from '../lib/recovery';
 import * as repo from '../repositories/admin.repo';
 import * as notificationsRepo from '../repositories/notifications.repo';
@@ -173,6 +174,7 @@ export async function ban(
     });
     return repo.findReport(reportId);
   });
+  await disconnectUserSockets(target.id, 'banned');
   if (!resolved) throw notFound('Report not found');
   return toReport(resolved);
 }

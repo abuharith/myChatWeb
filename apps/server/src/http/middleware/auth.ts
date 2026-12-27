@@ -1,8 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { forbidden, unauthorized } from '../../lib/errors';
+import { prisma } from '../../lib/prisma';
 import { verifyAccessToken } from '../../lib/tokens';
 
-export function authGuard(req: Request, _res: Response, next: NextFunction): void {
+/**
+ * Checks the signed token and the account behind it on every request. Reading
+ * the account keeps bans, password resets and sign-out-all-devices immediate:
+ * a token from before the change no longer matches the account token version.
+ */
+export async function authGuard(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     next(unauthorized());
@@ -11,7 +17,23 @@ export function authGuard(req: Request, _res: Response, next: NextFunction): voi
 
   try {
     const claims = verifyAccessToken(header.slice(7));
-    req.auth = { userId: claims.sub, role: claims.role };
+    const user = await prisma.user.findUnique({
+      where: { id: claims.sub },
+      select: { id: true, bannedAt: true, deletedAt: true, tokenVersion: true },
+    });
+    if (!user || user.deletedAt) {
+      next(unauthorized('Session ended, please sign in again'));
+      return;
+    }
+    if (user.bannedAt) {
+      next(forbidden('This account is suspended'));
+      return;
+    }
+    if (user.tokenVersion !== claims.tv) {
+      next(unauthorized('Session ended, please sign in again'));
+      return;
+    }
+    req.auth = { userId: user.id, role: claims.role };
     next();
   } catch (error) {
     next(error);

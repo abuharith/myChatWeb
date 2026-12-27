@@ -223,6 +223,8 @@ model User {
   presence        PresenceStatus @default(OFFLINE)
   lastSeenAt      DateTime?
   role            UserRole       @default(USER)
+  /// Bumped on ban, password reset and sign-out-all-devices; older tokens stop at once.
+  tokenVersion    Int            @default(0)
 
   bannedAt        DateTime?
   banReason       String?

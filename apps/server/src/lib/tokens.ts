@@ -6,6 +6,8 @@ import { unauthorized } from './errors';
 export interface AccessClaims extends JwtPayload {
   sub: string;
   role: string;
+  /** User.tokenVersion when the token was issued. */
+  tv: number;
 }
 
 export interface RefreshClaims extends JwtPayload {
@@ -13,12 +15,20 @@ export interface RefreshClaims extends JwtPayload {
   sid: string;
 }
 
-export function signAccessToken(user: { id: string; role: string }): string {
-  return jwt.sign({ sub: user.id, role: user.role }, env.JWT_ACCESS_SECRET, {
-    expiresIn: env.ACCESS_TOKEN_TTL as jwt.SignOptions['expiresIn'],
-    issuer: 'voidlink',
-    audience: 'voidlink-web',
-  });
+export function signAccessToken(user: {
+  id: string;
+  role: string;
+  tokenVersion: number;
+}): string {
+  return jwt.sign(
+    { sub: user.id, role: user.role, tv: user.tokenVersion },
+    env.JWT_ACCESS_SECRET,
+    {
+      expiresIn: env.ACCESS_TOKEN_TTL as jwt.SignOptions['expiresIn'],
+      issuer: 'voidlink',
+      audience: 'voidlink-web',
+    },
+  );
 }
 
 export function signRefreshToken(userId: string, sessionId: string): string {
@@ -37,7 +47,10 @@ export function verifyAccessToken(token: string): AccessClaims {
       audience: 'voidlink-web',
     });
     if (typeof payload === 'string' || !payload.sub) throw new Error('malformed');
-    return payload as AccessClaims;
+    // Tokens issued before token versions existed count as version 0.
+    const raw = payload as JwtPayload & { tv?: unknown };
+    if (raw.tv !== undefined && typeof raw.tv !== 'number') throw new Error('malformed');
+    return { ...raw, tv: typeof raw.tv === 'number' ? raw.tv : 0 } as AccessClaims;
   } catch {
     throw unauthorized('Access token is invalid or expired');
   }

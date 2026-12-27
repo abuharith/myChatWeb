@@ -18,6 +18,7 @@ import type {
   PresenceUpdate,
   ReactionUpdatedUpdate,
   ReceiptUpdate,
+  SessionRevokedReason,
   SignalingClientEvents,
   SignalingServerEvents,
   SocketData,
@@ -281,6 +282,47 @@ export function emitMessageDeleted(
       socket.emit('message:deleted', blockedBy.has(socket.data.userId) ? masked : update);
     }
   })().catch((error) => logger.warn('message delete emit failed', { error: String(error) }));
+}
+
+/**
+ * Tells every live socket of an account that its sessions ended, then closes
+ * it. Best effort: the token version check already stops a reconnect, and a
+ * failed disconnect must not undo the ban, reset or sign-out that committed.
+ */
+async function disconnectInNamespace(
+  server: { in(room: string): unknown } | null,
+  userId: string,
+  reason: SessionRevokedReason,
+): Promise<void> {
+  if (!server) return;
+  try {
+    const broadcaster = server.in(rooms.user(userId)) as {
+      fetchSockets(): Promise<
+        Array<{ emit(event: string, payload: unknown): void; disconnect(close?: boolean): void }>
+      >;
+    };
+    for (const socket of await broadcaster.fetchSockets()) {
+      socket.emit('session:revoked', { reason });
+      socket.disconnect(true);
+    }
+  } catch (error) {
+    logger.warn('socket disconnect failed', {
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Closes every live socket of the account across chat, presence and signaling. */
+export async function disconnectUserSockets(
+  userId: string,
+  reason: SessionRevokedReason,
+): Promise<void> {
+  await Promise.all([
+    disconnectInNamespace(chatServer, userId, reason),
+    disconnectInNamespace(presenceServer, userId, reason),
+    disconnectInNamespace(signalingServer, userId, reason),
+  ]);
 }
 
 /** A per-user hide only reaches that account's own tabs. */

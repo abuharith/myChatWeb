@@ -386,3 +386,42 @@ Replaces that account's recovery code with a new one and returns
 `{ recoveryCode }` once. The old code stops working at once. The action is
 written to the moderation log as `RESET_RECOVERY`. An unknown username is `404`
 and a banned account is `400`. Anyone who is not an admin gets `403`.
+
+---
+
+## Sessions and immediate revocation (H4)
+
+Every access token carries the account's `tokenVersion` in its `tv` claim.
+Every authenticated HTTP request and every socket handshake reads the account
+and compares that value:
+
+- An account with a stale `tv` gets `401` with `Session ended, please sign in
+  again`; refresh is then refused too.
+- A banned account gets `403` with `This account is suspended`, and socket
+  handshakes are refused with `unauthorized`.
+- A socket handshake for a deleted account is refused with `unauthorized`.
+
+These actions bump `tokenVersion` and close every live socket of the account
+across `/chat`, `/presence` and `/signaling` at once. Each socket receives
+`session:revoked` with `{ reason: 'banned' | 'password_reset' |
+'signed_out_all' }` just before the server closes it. A reconnect with the old
+access token fails with `unauthorized`.
+
+```
+DELETE /v1/users/me/sessions
+```
+
+Signs the account out everywhere, including the device that asked. It revokes
+every refresh session, bumps `tokenVersion` and answers
+`{ revoked: true, count }`, where `count` is the number of live sessions that
+were revoked. The access token that made the request stops working at once, so
+the client must call this last and then clear its local session.
+
+`DELETE /v1/users/me/sessions/:id` still revokes one other device's refresh
+session only; see [KNOWN-GAPS.md](KNOWN-GAPS.md) for what stays live until the
+access token expires. `POST /v1/auth/reset-password` bumps the version as well
+and returns the new session's access token after the bump.
+
+Migration `20261227000000_user_token_version` adds `users.tokenVersion` with a
+default of `0`; existing rows get `0` and no backup is needed for the column
+itself. Tokens issued before this change have no `tv` claim and count as `0`.

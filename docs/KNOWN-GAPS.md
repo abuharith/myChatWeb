@@ -41,13 +41,42 @@ this section with the dated automatic and checklist results.
 - Accounts made before this change have no code until an admin issues one.
 - The new code lives in memory only: a reload before it is saved loses it, and
   an admin must issue another.
-- A reset ends every refresh session, but an access token already issued keeps
-  working until it expires (15 minutes), the same as a ban.
+- A reset ends every refresh session and now also ends every issued access
+  token and live socket at once (H4).
 - The reset route shares the auth limit of 10 tries a minute per IP; the admin
   route has no limit of its own.
 - The whole flow was checked in headless Chromium at 360×800 (sign-up code,
   Welcome order, reset, admin-issued code; screenshots 15–19 in
   `docs/usability-test/`). It was not tried on a real phone.
+
+## Token version and sign-out all devices (H4)
+
+- `User.tokenVersion` is checked on every authenticated HTTP request (one
+  extra account read per request) and on every socket handshake. A ban, a
+  password reset and `DELETE /v1/users/me/sessions` bump it, so old access
+  tokens stop at once. Live sockets get `session:revoked` and are then closed
+  by the server.
+- Signing out a single other device (`DELETE /v1/users/me/sessions/:id`) and
+  this device's `POST /v1/auth/logout` revoke only the refresh session. A live
+  socket or access token from that device stays valid until the 15-minute
+  access token expires. An old refresh-token replay revokes all refresh
+  sessions but does not bump the token version either.
+- Sign-out-all and single-session revoke do not remove push subscriptions. Only
+  a ban deletes them; a device removes its own subscription on normal sign-out.
+  A revoked device can still receive pushes until it signs in or push is turned
+  off.
+- Admin unban is still database-only. After a ban the token version stays
+  stale, so the account must sign in again.
+- When the web client receives `session:revoked`, it clears local state and
+  shows the sign-in screen with "Your session has ended. Sign in again." If
+  that event is lost in transit, the socket server has already closed the
+  connection and socket.io does not reconnect after a server disconnect; the
+  next HTTP 401 also fails refresh, but the tab needs a reload to leave the old
+  screen.
+- Server tests cover HTTP 401/403, refresh, live socket close and reconnect
+  rejection on a dev database. The Settings "Sign out all devices" button and
+  the client session-ended handler are jsdom tests only and were not viewed in
+  a real browser. No real phone or two-device run was done.
 
 ## Chat actions and composer (WP7 / C1)
 

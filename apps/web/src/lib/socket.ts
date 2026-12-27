@@ -11,6 +11,7 @@ import type {
   PresenceUpdate,
   ReactionUpdatedUpdate,
   ReceiptUpdate,
+  SessionRevokedReason,
   StoryDTO,
   StoryExpiredEvent,
   SignalingClientEvents,
@@ -38,6 +39,8 @@ export interface RealtimeHandlers {
   onPresence: (update: PresenceUpdate) => void;
   onPresenceSnapshot: (entries: PresenceUpdate[]) => void;
   onConnectionChange: (online: boolean) => void;
+  /** The server ended the sessions (sign-out all, ban or password reset). */
+  onSessionRevoked?: (reason: SessionRevokedReason) => void;
 }
 
 let chatSocket: ChatSocket | null = null;
@@ -66,6 +69,17 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   chatSocket = io('/chat', options);
   presenceSocket = io('/presence', options);
   signalingSocket = io('/signaling', options);
+
+  let sessionEnded = false;
+  const handleSessionRevoked = (event: { reason: SessionRevokedReason }) => {
+    if (sessionEnded) return;
+    sessionEnded = true;
+    disconnectRealtime();
+    handlers.onSessionRevoked?.(event.reason);
+  };
+  chatSocket.on('session:revoked', handleSessionRevoked);
+  presenceSocket.on('session:revoked', handleSessionRevoked);
+  signalingSocket.on('session:revoked', handleSessionRevoked);
 
   /** Access tokens live 15 minutes; a stale one must be rotated before reconnecting. */
   const recoverToken = async () => {

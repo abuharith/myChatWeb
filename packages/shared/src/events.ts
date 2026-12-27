@@ -285,8 +285,18 @@ export interface SendAck {
   error?: string;
 }
 
+/** Why the server ended every session of an account. */
+export type SessionRevokedReason = 'signed_out_all' | 'banned' | 'password_reset';
+
+/** Sent just before the server closes a socket whose sessions ended. */
+export interface SessionRevokedEvent {
+  reason: SessionRevokedReason;
+}
+
 /** /chat namespace */
 export interface ChatServerEvents {
+  /** The account signed out everywhere, was banned, or reset its password. */
+  'session:revoked': (event: SessionRevokedEvent) => void;
   'message:new': (message: MessageDTO) => void;
   /** A stored message whose server-side state changed, e.g. a CALL's status. */
   'message:update': (message: MessageDTO) => void;
@@ -338,6 +348,7 @@ export interface ChatClientEvents {
 
 /** /presence namespace */
 export interface PresenceServerEvents {
+  'session:revoked': (event: SessionRevokedEvent) => void;
   'presence:snapshot': (entries: PresenceUpdate[]) => void;
   'presence:update': (update: PresenceUpdate) => void;
 }
@@ -411,6 +422,7 @@ export interface CallAck {
 }
 
 export interface SignalingServerEvents {
+  'session:revoked': (event: SessionRevokedEvent) => void;
   'call:incoming': (event: CallIncomingEvent) => void;
   /** A missed or declined call recorded for this account, for the Calls badge. */
   'call:notification': (event: CallNotificationDTO) => void;
