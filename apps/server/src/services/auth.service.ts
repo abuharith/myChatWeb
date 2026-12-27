@@ -46,6 +46,10 @@ export interface IssuedRecoverySession extends IssuedSession {
 // code take the same time and do not reveal which accounts exist.
 const dummyRecoveryHash = hashPassword('voidlink-dummy-recovery-code');
 
+// Checked when a sign-in names no account, so unknown and wrong-password
+// attempts take the same time and return the same answer.
+const dummyPasswordHash = hashPassword('voidlink-dummy-password');
+
 export const toPublicUser = (user: User): PublicUser => ({
   id: user.id,
   username: user.username,
@@ -145,12 +149,15 @@ export async function resetPassword(
 ): Promise<IssuedRecoverySession> {
   const user = await findByIdentifier(input.identifier);
   const invalid = () => unauthorized('That username or recovery code is not correct');
-  if (user?.bannedAt) throw forbidden('This account is suspended');
 
+  // Verify the code before checking the ban, so a wrong code for a banned
+  // account looks the same as a wrong code for any account. A banned account
+  // with the right code still gets 403 below.
   const code = normalizeRecoveryCode(input.recoveryCode);
   const storedHash = user?.recoveryCodeHash ?? (await dummyRecoveryHash);
   const valid = await verifyPassword(storedHash, code);
   if (!user || !user.recoveryCodeHash || !user.passwordHash || !valid) throw invalid();
+  if (user.bannedAt) throw forbidden('This account is suspended');
 
   const recoveryCode = generateRecoveryCode();
   const [passwordHash, recoveryCodeHash] = await Promise.all([
@@ -178,12 +185,15 @@ export async function resetPassword(
 
 export async function login(input: LoginInput, meta: SessionMeta): Promise<IssuedSession> {
   const user = await findByIdentifier(input.identifier);
-  if (!user || !user.passwordHash) throw unauthorized('Invalid credentials');
+  // Always run one password check: unknown names check against a dummy hash,
+  // so timing and the error message do not reveal which accounts exist. The
+  // ban check runs only after a correct password for the same reason.
+  const storedHash = user?.passwordHash ?? (await dummyPasswordHash);
+  const valid = await verifyPassword(storedHash, input.password);
+  if (!user || !user.passwordHash || user.deletedAt || !valid) {
+    throw unauthorized('Invalid credentials');
+  }
   if (user.bannedAt) throw forbidden('This account is suspended');
-  if (user.deletedAt) throw unauthorized('Invalid credentials');
-
-  const valid = await verifyPassword(user.passwordHash, input.password);
-  if (!valid) throw unauthorized('Invalid credentials');
 
   // Only after the password is checked: a browser that was signed in to another
   // account leaves that account's push row behind, so it is removed here. A

@@ -41,7 +41,10 @@ type SignalingNamespace = Namespace<
 export function createSocketServers(httpServer: HttpServer) {
   const io = new Server(httpServer, {
     path: '/socket.io',
-    cors: { origin: env.WEB_ORIGIN, credentials: true },
+    cors: {
+      origin: (origin, callback) => callback(null, !origin || origin === env.WEB_ORIGIN),
+      credentials: true,
+    },
     serveClient: false,
     pingTimeout: 25_000,
   });

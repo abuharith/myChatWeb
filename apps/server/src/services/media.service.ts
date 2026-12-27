@@ -21,8 +21,10 @@ import { AppError, badRequest, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { verifyMediaToken, mediaUrl } from '../lib/media-signing';
+import { matchesDeclaredMime } from '../lib/file-type';
 import {
   downloadObject,
+  getObject,
   getObjectBytes,
   headObject,
   mediaBucket,
@@ -160,6 +162,22 @@ interface Processed {
   thumbnailKey: string | null;
   blurhash: string | null;
   waveform: number[] | null;
+}
+
+/** Reads the first few KiB of an uploaded object for content sniffing. */
+async function readPrefix(storageKey: string, maxBytes = 4096): Promise<Buffer> {
+  const object = await getObject(storageKey, `bytes=0-${maxBytes - 1}`);
+  const body = object.Body as AsyncIterable<Uint8Array> | undefined;
+  if (!body) return Buffer.alloc(0);
+  const chunks: Buffer[] = [];
+  let length = 0;
+  for await (const chunk of body) {
+    const buffer = Buffer.from(chunk);
+    chunks.push(buffer);
+    length += buffer.length;
+    if (length >= maxBytes) break;
+  }
+  return Buffer.concat(chunks).subarray(0, maxBytes);
 }
 
 async function processImage(storageKey: string, mimeType: string): Promise<Processed> {
@@ -394,23 +412,41 @@ export async function completeUpload(
     throw badRequest('The uploaded file is larger than declared');
   }
 
-  const processed =
-    upload.kind === 'IMAGE'
-      ? await processImage(upload.storageKey, upload.mimeType)
-      : upload.kind === 'VIDEO'
-        ? await processVideo(upload.storageKey)
-        : upload.kind === 'AUDIO' || upload.kind === 'VOICE'
-          ? await processAudio(upload.storageKey, meta.durationMs, meta.waveform)
-          : {
-              mimeType: '',
-              sizeBytes: 0,
-              width: null,
-              height: null,
-              durationMs: null,
-              thumbnailKey: null,
-              blurhash: null,
-              waveform: null,
-            };
+  // The declared MIME type is chosen by the client. Check the real bytes before
+  // any image/video/audio processing, so an HTML or SVG page cannot be stored as
+  // a photo and no file name is ever trusted.
+  const prefix = await readPrefix(upload.storageKey);
+  if (!matchesDeclaredMime(prefix, upload.mimeType)) {
+    throw badRequest('The file content does not match its type');
+  }
+
+  let processed: Processed;
+  try {
+    processed =
+      upload.kind === 'IMAGE'
+        ? await processImage(upload.storageKey, upload.mimeType)
+        : upload.kind === 'VIDEO'
+          ? await processVideo(upload.storageKey)
+          : upload.kind === 'AUDIO' || upload.kind === 'VOICE'
+            ? await processAudio(upload.storageKey, meta.durationMs, meta.waveform)
+            : {
+                mimeType: '',
+                sizeBytes: 0,
+                width: null,
+                height: null,
+                durationMs: null,
+                thumbnailKey: null,
+                blurhash: null,
+                waveform: null,
+              };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    logger.warn('upload processing rejected a file', {
+      uploadId: upload.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw badRequest('The uploaded file could not be read');
+  }
 
   const attachment = await prisma.$transaction(async (tx) => {
     const created = await tx.attachment.create({
@@ -610,6 +646,7 @@ export interface ResolvedMedia {
   mimeType: string;
   sizeBytes: number;
   viewOnce: boolean;
+  kind: AttachmentKind;
 }
 
 export async function resolveMedia(
@@ -637,6 +674,7 @@ export async function resolveMedia(
     mimeType: variant === 'thumb' ? 'image/jpeg' : attachment.mimeType,
     sizeBytes: Number(attachment.sizeBytes),
     viewOnce: attachment.viewOnce,
+    kind: variant === 'thumb' ? 'IMAGE' : attachment.kind,
   };
 }
 
@@ -685,5 +723,6 @@ async function resolveStoryMedia(
       variant === 'thumb' ? 'image/jpeg' : (MIME_BY_EXTENSION[extension] ?? 'application/octet-stream'),
     sizeBytes: 0,
     viewOnce: false,
+    kind: 'IMAGE',
   };
 }

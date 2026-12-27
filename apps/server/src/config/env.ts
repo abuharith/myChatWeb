@@ -54,7 +54,8 @@ const schema = z.object({
     .string()
     .default('false')
     .transform((value) => value === 'true'),
-  UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  /** Presigned upload links stay short-lived: 15 minutes at most. */
+  UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(900),
   MEDIA_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
   MEDIA_SIGNING_SECRET: z.string().optional(),
   /** Background job that deletes burned view-once / deleted / orphaned media. */

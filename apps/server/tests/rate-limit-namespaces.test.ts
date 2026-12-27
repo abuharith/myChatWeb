@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { RATE_LIMITS } from '@voidlink/shared';
@@ -19,6 +19,23 @@ const appFor = (limiters: ReturnType<typeof createLimiters>) => {
   app.post('/uploads', limiters.uploads, (_req, res) => {
     res.json({ ok: true });
   });
+  app.post('/session', limiters.session, (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.post(
+    '/admin',
+    (req: Request, _res: Response, next: NextFunction) => {
+      (req as Request & { auth?: { userId: string; role: string } }).auth = {
+        userId: 'admin-1',
+        role: 'ADMIN',
+      };
+      next();
+    },
+    limiters.admin,
+    (_req, res) => {
+      res.json({ ok: true });
+    },
+  );
   return app;
 };
 
@@ -69,5 +86,26 @@ describe('shared rate limit buckets', () => {
     await request(restarted).post('/uploads').expect(429);
     // The upload bucket is not the call bucket, so calls still start fresh.
     await request(restarted).post('/calls').expect(200);
+  });
+
+  it('limits session routes per client and admin actions per admin account', async () => {
+    const fake = new FakeRedis();
+    const app = appFor(createLimiters(sharedStore(fake)));
+
+    for (let attempt = 0; attempt < RATE_LIMITS.session; attempt += 1) {
+      await request(app).post('/session').expect(200);
+    }
+    await request(app).post('/session').expect(429);
+    expect([...fake.counts.keys()].some((key) => key.startsWith('rl:session:'))).toBe(true);
+
+    for (let attempt = 0; attempt < RATE_LIMITS.admin; attempt += 1) {
+      await request(app).post('/admin').expect(200);
+    }
+    await request(app).post('/admin').expect(429);
+    expect(fake.counts.has('rl:admin:admin-1')).toBe(true);
+    expect([...fake.counts.keys()].filter((key) => key.startsWith('rl:admin:'))).toHaveLength(1);
+    // Admin and session buckets do not spend the upload or call budgets.
+    await request(app).post('/calls').expect(200);
+    await request(app).post('/uploads').expect(200);
   });
 });

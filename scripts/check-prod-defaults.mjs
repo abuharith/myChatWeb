@@ -163,6 +163,48 @@ if (!existsSync(resolve(root, 'docs/OWNER-GUIDE.md'))) {
   failures.push('docs/OWNER-GUIDE.md: missing');
 }
 
+// Security headers and CSP live in nginx as an envsubst template. The policy
+// must allow the Tailscale media host on 9443 and LiveKit on wss://:7443, but
+// no wildcard, inline script or eval; PUBLIC_HOST must come from the environment.
+const nginx = readFileSync(resolve(root, 'docker/nginx.conf'), 'utf8');
+for (const needle of [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://${PUBLIC_HOST}:9443",
+  "media-src 'self' blob: https://${PUBLIC_HOST}:9443",
+  "connect-src 'self' https://${PUBLIC_HOST}:9443 wss://${PUBLIC_HOST}:7443",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  'X-Content-Type-Options "nosniff"',
+  'X-Frame-Options "DENY"',
+  'Strict-Transport-Security',
+  'Referrer-Policy',
+  'Permissions-Policy',
+  'Cross-Origin-Opener-Policy',
+]) {
+  if (!nginx.includes(needle)) failures.push(`docker/nginx.conf: CSP or security header missing (${needle})`);
+}
+if (/script-src[^;]*unsafe-(inline|eval)|default-src[^;]*\*/.test(nginx)) {
+  failures.push('docker/nginx.conf: CSP must not allow unsafe script or wildcard sources');
+}
+if (!nginx.includes('${PUBLIC_HOST}')) {
+  failures.push('docker/nginx.conf: CSP must use the PUBLIC_HOST template value, not a fixed host');
+}
+const webDockerfile = readFileSync(resolve(root, 'docker/web.Dockerfile'), 'utf8');
+if (!webDockerfile.includes('/etc/nginx/templates/default.conf.template')) {
+  failures.push('docker/web.Dockerfile: nginx config must be installed as an envsubst template');
+}
+if (!compose.includes('PUBLIC_HOST: ${PUBLIC_HOST:?Run scripts/generate-secrets.mjs first}')) {
+  failures.push('docker-compose.prod.yml: web service must pass PUBLIC_HOST to the nginx template');
+}
+if (!existsSync(resolve(root, 'docs/SECURITY.md'))) {
+  failures.push('docs/SECURITY.md: missing');
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);
