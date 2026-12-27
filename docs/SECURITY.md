@@ -161,8 +161,8 @@ instance.
   template and CSP were not run in a real Docker/nginx container in this
   build environment; the owner should confirm headers with `scripts/smoke.sh`
   and browser devtools after deploy.
-- **Dependencies.** `npm audit --omit=dev` still reports high findings that
-  require breaking upgrades (zod 4, Prisma 7). See
+- **Dependencies.** `zod` is now 4.6.7. `npm audit --omit=dev` still reports
+  high findings in the Prisma CLI chain that need Prisma 7.10.1 or later. See
   [KNOWN-GAPS.md](KNOWN-GAPS.md#dependencies-13).
 
 ## Who can see what
