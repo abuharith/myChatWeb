@@ -90,4 +90,13 @@ export async function findBlockBetween(a: string, b: string) {
   });
 }
 
+/** Accounts this viewer blocked. One-way: the blocked account is not told. */
+export async function blockedIdsFor(blockerId: string): Promise<Set<string>> {
+  const rows = await prisma.block.findMany({
+    where: { blockerId },
+    select: { blockedId: true },
+  });
+  return new Set(rows.map((row) => row.blockedId));
+}
+
 export type UserWithSettings = Prisma.UserGetPayload<{ include: { settings: true } }>;

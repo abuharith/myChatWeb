@@ -25,6 +25,7 @@ import {
   hasLiveCallSockets,
 } from '../lib/realtime';
 import * as callsRepo from '../repositories/calls.repo';
+import { findBlockBetween } from '../repositories/users.repo';
 import { callInclude, toCall, toMessage, type CallRow } from './dto';
 import { recordCallNotifications } from './notification.service';
 
@@ -61,7 +62,11 @@ async function loadCallForUser(callId: string, userId: string) {
 async function announceCallMessage(callId: string): Promise<void> {
   try {
     const message = await callsRepo.findMessageByCallId(callId);
-    if (message) emitMessageUpdate(toMessage(message, message.senderId ?? ''));
+    if (message) {
+      emitMessageUpdate(toMessage(message, message.senderId ?? ''), {
+        group: message.conversation.type === 'GROUP',
+      });
+    }
   } catch (error) {
     logger.warn('call message update failed', {
       callId,
@@ -131,18 +136,16 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
     throw forbidden('You are not part of this conversation');
   }
 
-  const calleeIds = conversation.participants
+  const others = conversation.participants
     .map((row) => row.userId)
     .filter((id) => id !== userId);
-  if (calleeIds.length === 0)
+  if (others.length === 0)
     throw badRequest('There is nobody else in this conversation to call');
-  if (calleeIds.length + 1 > env.MAX_CALL_PARTICIPANTS) {
-    throw badRequest(`A call can include at most ${env.MAX_CALL_PARTICIPANTS} people`);
-  }
 
+  let calleeIds = others;
   if (conversation.type === 'DIRECT') {
     const callee = await prisma.user.findUnique({
-      where: { id: calleeIds[0]! },
+      where: { id: others[0]! },
       include: { settings: true },
     });
     if (!callee || callee.deletedAt || callee.bannedAt) {
@@ -165,6 +168,28 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
     if (callee.settings?.whoCanCall === 'NOBODY') {
       throw forbidden('This account does not accept calls');
     }
+  } else {
+    // A shared group call does not ring or invite an account that is blocked
+    // with the caller in either direction.
+    const blocks = await prisma.block.findMany({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: { in: others } },
+          { blockedId: userId, blockerId: { in: others } },
+        ],
+      },
+      select: { blockerId: true, blockedId: true },
+    });
+    const blockedIds = new Set(
+      blocks.map((row) => (row.blockerId === userId ? row.blockedId : row.blockerId)),
+    );
+    calleeIds = others.filter((id) => !blockedIds.has(id));
+    if (calleeIds.length === 0) {
+      throw badRequest('There is nobody else in this conversation to call');
+    }
+  }
+  if (calleeIds.length + 1 > env.MAX_CALL_PARTICIPANTS) {
+    throw badRequest(`A call can include at most ${env.MAX_CALL_PARTICIPANTS} people`);
   }
 
   const live = await callsRepo.findLive(conversation.id);
@@ -184,7 +209,9 @@ export async function create(userId: string, input: CreateCallInput): Promise<Ca
       calleeIds,
     });
     // The CALL row is part of the chat timeline; announce it like any message.
-    emitMessage(conversation.id, toMessage(message, userId));
+    emitMessage(conversation.id, toMessage(message, userId), {
+      group: conversation.type === 'GROUP',
+    });
     return toCall(call);
   } catch (error) {
     // calls_conversation_live_key: a concurrent create won the race after the
@@ -200,6 +227,15 @@ export async function accept(userId: string, callId: string): Promise<CallDTO> {
   const { call, participant } = await loadCallForUser(callId, userId);
   if (isTerminal(call.status)) throw conflict('This call has already ended');
   if (participant.state === 'JOINED') return toCall(call);
+
+  // A block set while a direct call is ringing refuses the answer and closes it.
+  if (call.scope === 'DIRECT' && call.initiatorId !== userId) {
+    const block = await findBlockBetween(call.initiatorId, userId);
+    if (block) {
+      await close(callId, 'DECLINED', 'DECLINED', userId);
+      throw forbidden('You cannot answer this call');
+    }
+  }
 
   // A group call is a shared room: a member may join it while it runs, whatever
   // an earlier invitation, decline or leave did. A direct call only has the

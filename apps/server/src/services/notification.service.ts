@@ -6,6 +6,7 @@ import type {
   NotificationFeedDTO,
 } from '@voidlink/shared';
 import type { Notification } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { emitCallNotification, emitNotificationRead } from '../lib/realtime';
 import * as notificationsRepo from '../repositories/notifications.repo';
 import { scheduleMissedCallPush } from './message-push.service';
@@ -92,7 +93,23 @@ export async function recordCallNotifications(
       ? (call.participants.find((row) => row.state === 'DECLINED') ?? initiator)
       : initiator;
 
-  const rows = recipients.map((userId) => ({
+  // A block either way keeps the call notice (and push) away from the blocker.
+  const blocks = await prisma.block.findMany({
+    where: {
+      OR: [
+        { blockerId: from.userId, blockedId: { in: recipients } },
+        { blockedId: from.userId, blockerId: { in: recipients } },
+      ],
+    },
+    select: { blockerId: true, blockedId: true },
+  });
+  const blockedIds = new Set(
+    blocks.map((row) => (row.blockerId === from.userId ? row.blockedId : row.blockerId)),
+  );
+  const targets = recipients.filter((userId) => !blockedIds.has(userId));
+  if (targets.length === 0) return [];
+
+  const rows = targets.map((userId) => ({
     id: `call.${call.id}.${outcome}.${userId}`,
     userId,
     type: 'CALL_MISSED' as const,
@@ -129,7 +146,7 @@ export async function recordCallNotifications(
       conversationId: call.conversationId,
       kind: call.kind,
       callerName: from.displayName,
-      calleeIds: recipients,
+      calleeIds: targets,
     });
   }
 

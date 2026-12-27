@@ -2,6 +2,7 @@ import type { Presence, PresenceUpdate } from '@voidlink/shared';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { findConversationPartnerIds } from '../repositories/users.repo';
+import { blockedWith } from '../repositories/contacts.repo';
 import { hiddenLastSeen } from '../repositories/settings.repo';
 import { emitPresence, emitPresenceSnapshot } from '../lib/realtime';
 
@@ -41,7 +42,11 @@ export function snapshotOf(userId: string): PresenceUpdate {
 async function audience(userId: string): Promise<string[]> {
   const cached = audienceCache.get(userId);
   if (cached && cached.expiresAt > Date.now()) return cached.ids;
-  const ids = await findConversationPartnerIds(userId);
+  const [partners, blocked] = await Promise.all([
+    findConversationPartnerIds(userId),
+    blockedWith(userId),
+  ]);
+  const ids = partners.filter((id) => !blocked.has(id));
   audienceCache.set(userId, { ids, expiresAt: Date.now() + AUDIENCE_TTL_MS });
   return ids;
 }

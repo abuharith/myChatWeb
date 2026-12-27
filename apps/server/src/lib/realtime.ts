@@ -1,6 +1,8 @@
 import type { Namespace } from 'socket.io';
 import { logger } from './logger';
+import { prisma } from './prisma';
 import { nextPresenceSeq } from './presenceSeq';
+import { maskBlockedMessage } from '../services/dto';
 import type {
   CallDTO,
   CallNotificationDTO,
@@ -169,19 +171,116 @@ export async function socketsOnline(userIds: string[]): Promise<Set<string>> {
   return online;
 }
 
+/** A room socket as far as these helpers need it; works across adapters. */
+interface RoomSocket {
+  id: string;
+  data: { userId: string };
+  emit: (event: string, payload: unknown) => void;
+}
+
+async function roomSockets(conversationId: string): Promise<RoomSocket[]> {
+  if (!chatServer) return [];
+  const sockets = await chatServer.in(rooms.conversation(conversationId)).fetchSockets();
+  return sockets as unknown as RoomSocket[];
+}
+
+/** Which of these room members blocked the sender (one-way). */
+async function blockersOf(blockerIds: string[], senderId: string): Promise<Set<string>> {
+  if (blockerIds.length === 0) return new Set();
+  const rows = await prisma.block.findMany({
+    where: { blockedId: senderId, blockerId: { in: blockerIds } },
+    select: { blockerId: true },
+  });
+  return new Set(rows.map((row) => row.blockerId));
+}
+
+function room(conversationId: string) {
+  return rooms.conversation(conversationId);
+}
+
+/**
+ * A message event is built once for the sender, but a blocker in the same
+ * group must receive only the collapsed copy. When no room member blocked the
+ * sender the event still goes out as one broadcast.
+ */
+async function emitMessageEvent(
+  conversationId: string,
+  event: 'message:new' | 'message:update',
+  message: MessageDTO,
+  group: boolean,
+): Promise<void> {
+  if (!chatServer) return;
+  const senderId = group ? message.sender?.id : undefined;
+  if (!senderId) {
+    chatServer.to(room(conversationId)).emit(event, message);
+    return;
+  }
+  const sockets = await roomSockets(conversationId);
+  if (sockets.length === 0) return;
+  const blockedBy = await blockersOf(
+    [...new Set(sockets.map((socket) => socket.data.userId))],
+    senderId,
+  );
+  if (blockedBy.size === 0) {
+    chatServer.to(room(conversationId)).emit(event, message);
+    return;
+  }
+  const masked = maskBlockedMessage(message);
+  for (const socket of sockets) {
+    socket.emit(event, blockedBy.has(socket.data.userId) ? masked : message);
+  }
+}
+
 /** Best-effort fan-out: REST writes still succeed when no socket server is attached (tests). */
-export function emitMessage(conversationId: string, message: MessageDTO) {
-  chatServer?.to(rooms.conversation(conversationId)).emit('message:new', message);
+export function emitMessage(
+  conversationId: string,
+  message: MessageDTO,
+  options: { group?: boolean } = {},
+) {
+  void emitMessageEvent(conversationId, 'message:new', message, Boolean(options.group)).catch(
+    (error) => logger.warn('message emit failed', { error: String(error) }),
+  );
 }
 
-export function emitMessageUpdate(message: MessageDTO) {
-  chatServer
-    ?.to(rooms.conversation(message.conversationId))
-    .emit('message:update', message);
+export function emitMessageUpdate(message: MessageDTO, options: { group?: boolean } = {}) {
+  void emitMessageEvent(
+    message.conversationId,
+    'message:update',
+    message,
+    Boolean(options.group),
+  ).catch((error) => logger.warn('message update emit failed', { error: String(error) }));
 }
 
-export function emitMessageDeleted(conversationId: string, update: MessageDeletedUpdate) {
-  chatServer?.to(rooms.conversation(conversationId)).emit('message:deleted', update);
+export function emitMessageDeleted(
+  conversationId: string,
+  update: MessageDeletedUpdate,
+  options: { group?: boolean } = {},
+) {
+  const senderId = options.group ? update.message?.sender?.id : undefined;
+  if (!chatServer || !senderId || !update.message) {
+    chatServer?.to(room(conversationId)).emit('message:deleted', update);
+    return;
+  }
+  void (async () => {
+    if (!chatServer) return;
+    const sockets = await roomSockets(conversationId);
+    if (sockets.length === 0) return;
+    const blockedBy = await blockersOf(
+      [...new Set(sockets.map((socket) => socket.data.userId))],
+      senderId,
+    );
+    if (blockedBy.size === 0) {
+      chatServer.to(room(conversationId)).emit('message:deleted', update);
+      return;
+    }
+    const masked: MessageDeletedUpdate = {
+      ...update,
+      message: maskBlockedMessage(update.message!),
+    };
+    for (const socket of sockets) {
+      socket.emit('message:deleted', blockedBy.has(socket.data.userId) ? masked : update);
+    }
+  })().catch((error) => logger.warn('message delete emit failed', { error: String(error) }));
 }
 
 /** A per-user hide only reaches that account's own tabs. */
@@ -195,7 +294,50 @@ export function emitMessageRestored(userId: string, message: MessageDTO) {
 }
 
 export function emitReactionUpdated(conversationId: string, update: ReactionUpdatedUpdate) {
-  chatServer?.to(rooms.conversation(conversationId)).emit('reaction:updated', update);
+  if (!chatServer) return;
+  void (async () => {
+    if (!chatServer) return;
+    const sockets = await roomSockets(conversationId);
+    if (sockets.length === 0) return;
+    const reactorIds = [
+      ...new Set(update.reactions.flatMap((reaction) => reaction.users.map((user) => user.id))),
+    ];
+    if (reactorIds.length === 0) {
+      chatServer.to(room(conversationId)).emit('reaction:updated', update);
+      return;
+    }
+    const rows = await prisma.block.findMany({
+      where: {
+        blockerId: { in: [...new Set(sockets.map((socket) => socket.data.userId))] },
+        blockedId: { in: reactorIds },
+      },
+      select: { blockerId: true, blockedId: true },
+    });
+    if (rows.length === 0) {
+      chatServer.to(room(conversationId)).emit('reaction:updated', update);
+      return;
+    }
+    const hiddenBy = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const set = hiddenBy.get(row.blockerId) ?? new Set<string>();
+      set.add(row.blockedId);
+      hiddenBy.set(row.blockerId, set);
+    }
+    for (const socket of sockets) {
+      const hidden = hiddenBy.get(socket.data.userId);
+      if (!hidden || hidden.size === 0) {
+        socket.emit('reaction:updated', update);
+        continue;
+      }
+      const reactions = update.reactions
+        .map((reaction) => {
+          const users = reaction.users.filter((user) => !hidden.has(user.id));
+          return users.length === 0 ? null : { ...reaction, count: users.length, users };
+        })
+        .filter((reaction): reaction is ReactionUpdatedUpdate['reactions'][number] => reaction !== null);
+      socket.emit('reaction:updated', { ...update, reactions });
+    }
+  })().catch((error) => logger.warn('reaction emit failed', { error: String(error) }));
 }
 
 export function emitReceipts(update: ReceiptUpdate) {
@@ -204,9 +346,22 @@ export function emitReceipts(update: ReceiptUpdate) {
 
 export function emitTyping(update: TypingUpdate, exceptSocketId?: string) {
   if (!chatServer) return;
-  const target = chatServer.to(rooms.conversation(update.conversationId));
-  if (exceptSocketId) target.except(exceptSocketId).emit('typing', update);
-  else target.emit('typing', update);
+  if (!exceptSocketId) {
+    chatServer.to(room(update.conversationId)).emit('typing', update);
+    return;
+  }
+  void (async () => {
+    if (!chatServer) return;
+    const sockets = await roomSockets(update.conversationId);
+    if (sockets.length === 0) return;
+    const targetIds = [...new Set(sockets.map((socket) => socket.data.userId))];
+    const blockedBy = await blockersOf(targetIds, update.userId);
+    for (const socket of sockets) {
+      if (socket.id === exceptSocketId) continue;
+      if (blockedBy.has(socket.data.userId)) continue;
+      socket.emit('typing', update);
+    }
+  })().catch((error) => logger.warn('typing emit failed', { error: String(error) }));
 }
 
 export function emitConversationToUser(userId: string, conversation: ConversationDTO) {

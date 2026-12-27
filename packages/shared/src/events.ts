@@ -163,6 +163,11 @@ export interface MessageDTO {
   status: 'SENT' | 'DELIVERED' | 'READ' | null;
   /** Call context for `type: 'CALL'` timeline messages, null otherwise. */
   call: CallMessageSummary | null;
+  /**
+   * The viewer blocked this group message's sender. The server withholds the
+   * sender, body, media, quote and reactions until the viewer reveals it.
+   */
+  senderBlocked?: boolean;
 }
 
 export interface ConversationParticipantDTO extends UserSummaryDTO {
@@ -192,6 +197,8 @@ export interface ConversationDTO {
     createdAt: string;
     /** For a CALL message: enough to say "Video call · 35s" in the list preview. */
     call?: Pick<CallMessageSummary, 'kind' | 'status' | 'durationSeconds'> | null;
+    /** The viewer blocked the sender; the preview text is withheld. */
+    blockedSender?: boolean;
   } | null;
 }
 

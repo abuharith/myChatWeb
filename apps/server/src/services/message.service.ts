@@ -27,7 +27,7 @@ import {
   toPrefixTsQuery,
   type SearchCursor,
 } from '../lib/search';
-import { findBlockBetween } from '../repositories/users.repo';
+import { blockedIdsFor, findBlockBetween } from '../repositories/users.repo';
 import { isContact } from '../repositories/contacts.repo';
 import { messagePolicy } from '../repositories/settings.repo';
 import { isParticipant, getParticipantIds } from './conversation.service';
@@ -153,7 +153,7 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
 
   const message = toMessage(row, userId);
   if (!duplicate) {
-    emitMessage(input.conversationId, message);
+    emitMessage(input.conversationId, message, { group: conversation.type === 'GROUP' });
     // A retried client id is the same message, so it must not alert twice. Push
     // goes to a queue: the send answers now, and a push problem or a slow push
     // service never delays or fails it.
@@ -193,9 +193,10 @@ export async function search(
   });
 
   const last = hits.at(-1);
+  const blocked = await blockedIdsFor(userId);
   return {
     hits: hits.map((hit) => ({
-      message: toMessage(hit.row, userId),
+      message: toMessage(hit.row, userId, blocked),
       snippet: hit.snippet,
     })),
     hasMore,
@@ -281,7 +282,7 @@ export async function edit(
   const row = await findMessage(messageId);
   if (!row) throw notFound('Message not found');
   const updated = toMessage(row, userId);
-  emitMessageUpdate(updated);
+  emitMessageUpdate(updated, { group: message.conversation.type === 'GROUP' });
   return updated;
 }
 
@@ -459,7 +460,10 @@ export async function forward(
   });
 
   const messages = rows.map((row) => toMessage(row, userId));
-  for (const message of messages) emitMessage(message.conversationId, message);
+  for (const message of messages) {
+    const target = targetById.get(message.conversationId);
+    emitMessage(message.conversationId, message, { group: target?.type === 'GROUP' });
+  }
   return { messages };
 }
 
@@ -544,8 +548,9 @@ export async function pin(
 
   const row = await findMessage(messageId);
   if (!row) throw notFound('Message not found');
-  const updated = toMessage(row, userId);
-  emitMessageUpdate(updated);
+  const blocked = await blockedIdsFor(userId);
+  const updated = toMessage(row, userId, blocked);
+  emitMessageUpdate(updated, { group: message.conversation.type === 'GROUP' });
   return updated;
 }
 
@@ -561,6 +566,7 @@ export async function listPinned(
   if (!(await isParticipant(conversationId, userId))) {
     throw notFound('Conversation not found');
   }
+  const blocked = await blockedIdsFor(userId);
   const rows = await prisma.message.findMany({
     where: {
       conversationId,
@@ -571,12 +577,13 @@ export async function listPinned(
       encrypted: false,
       type: { in: [...FORWARDABLE_TYPES] },
       hides: { none: { userId } },
+      ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
     },
     orderBy: { pinnedAt: 'desc' },
     take: MAX_PINS_PER_CONVERSATION,
     include: messageInclude,
   });
-  return { messages: rows.map((row) => toMessage(row, userId)) };
+  return { messages: rows.map((row) => toMessage(row, userId, blocked)) };
 }
 
 export interface DeleteResult {
@@ -665,7 +672,11 @@ export async function remove(
     scope: 'everyone',
     message: tombstone,
   };
-  emitMessageDeleted(message.conversationId, { ...result, deletedBy: userId });
+  emitMessageDeleted(
+    message.conversationId,
+    { ...result, deletedBy: userId },
+    { group: message.conversation.type === 'GROUP' },
+  );
   return result;
 }
 
@@ -696,7 +707,30 @@ export async function restore(userId: string, messageId: string): Promise<Messag
   await prisma.messageHide.deleteMany({ where: { messageId, userId } });
   const row = await findMessage(messageId);
   if (!row) throw notFound('Message not found');
-  const restored = toMessage(row, userId);
+  const blocked = await blockedIdsFor(userId);
+  const restored = toMessage(row, userId, blocked);
   emitMessageRestored(userId, restored);
   return restored;
+}
+
+/**
+ * Reveals one blocked sender's message to the blocker who tapped it. Any member
+ * of the conversation may call it; a message hidden for the caller stays 404,
+ * and a non-member learns nothing.
+ */
+export async function reveal(userId: string, messageId: string): Promise<MessageDTO> {
+  const message = await prisma.message.findUnique({
+    where: { id: messageId },
+    include: {
+      ...messageInclude,
+      hides: { where: { userId }, select: { userId: true } },
+    },
+  });
+  if (!message || message.hides.length > 0) throw notFound('Message not found');
+  const participant = await prisma.participant.findFirst({
+    where: { conversationId: message.conversationId, userId, leftAt: null },
+    select: { id: true },
+  });
+  if (!participant) throw notFound('Message not found');
+  return toMessage(message, userId);
 }

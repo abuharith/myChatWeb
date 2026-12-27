@@ -129,6 +129,8 @@ interface ChatState {
   markRead: (conversationId: string) => void;
   receive: (message: MessageDTO) => void;
   applyMessageUpdate: (message: MessageDTO) => void;
+  /** Reveals one message from a blocked sender and replaces the collapsed copy. */
+  revealBlockedMessage: (messageId: string) => Promise<boolean>;
   applyReactionUpdated: (update: ReactionUpdatedUpdate) => void;
   /** Optimistic toggle; reverts and records an error when the server refuses. */
   toggleReaction: (messageId: string, emoji: string, displayName?: string) => void;
@@ -1134,6 +1136,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const state = get();
     const conversationId = message.conversationId;
     const isOwn = Boolean(state.userId && message.sender?.id === state.userId);
+    // A message from a blocked sender stays collapsed and never raises the badge.
+    const isBlocked = Boolean(message.senderBlocked);
+    const silent = isOwn || isBlocked;
     const alreadySeen =
       seenMessageIds.has(message.id) ||
       (state.messages[conversationId] ?? []).some(
@@ -1142,14 +1147,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     rememberMessage(message.id);
 
     const isReading =
-      !isOwn && state.activeId === conversationId && document.visibilityState === 'visible';
+      !silent && state.activeId === conversationId && document.visibilityState === 'visible';
 
     const current =
       state.conversations.find((conversation) => conversation.id === conversationId)
         ?.unreadCount ?? 0;
-    const nextCount = nextUnread({ current, isOwn, isReading, alreadySeen });
+    const nextCount = nextUnread({ current, isOwn: silent, isReading, alreadySeen });
 
-    if (!isOwn && !isReading && !alreadySeen) logUnread(conversationId, 'increment');
+    if (!silent && !isReading && !alreadySeen) logUnread(conversationId, 'increment');
 
     // One atomic update: messages, preview/order and the badge always agree.
     set((currentState) => {
@@ -1172,10 +1177,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
                   ...conversation,
                   lastMessageAt: message.createdAt,
                   lastMessage: {
-                    body: message.body,
+                    body: isBlocked ? null : message.body,
                     type: message.type,
                     senderId: message.sender?.id ?? null,
                     createdAt: message.createdAt,
+                    ...(isBlocked ? { blockedSender: true } : {}),
                   },
                   unreadCount: nextCount,
                 }
@@ -1231,6 +1237,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
         pinned,
       };
     });
+  },
+
+  revealBlockedMessage: async (messageId) => {
+    try {
+      const result = await api.get<{ message: MessageDTO }>(
+        `/v1/messages/${messageId}/reveal`,
+      );
+      get().applyMessageUpdate(result.message);
+      return true;
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : 'Could not show this message',
+      });
+      return false;
+    }
   },
 
   applyReactionUpdated: (update) => {
@@ -1452,10 +1473,11 @@ function settleAck(set: Setter, clientId: string, ack: SendAck): void {
                 ...conversation,
                 lastMessageAt: message.createdAt,
                 lastMessage: {
-                  body: message.body,
+                  body: message.senderBlocked ? null : message.body,
                   type: message.type,
                   senderId: message.sender?.id ?? null,
                   createdAt: message.createdAt,
+                  ...(message.senderBlocked ? { blockedSender: true } : {}),
                 },
               }
             : conversation,

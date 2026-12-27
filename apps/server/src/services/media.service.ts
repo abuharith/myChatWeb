@@ -30,6 +30,7 @@ import {
   putObject,
 } from '../lib/storage';
 import { toAttachmentDTO } from './dto';
+import { blockedIdsFor } from '../repositories/users.repo';
 
 const run = promisify(execFile);
 
@@ -570,6 +571,8 @@ export async function listConversationMedia(
   });
   if (!conversation) throw notFound('Conversation not found');
 
+  // Shared media from a blocked sender stays out of the blocker's panel.
+  const blocked = await blockedIdsFor(userId);
   const rows = await prisma.attachment.findMany({
     where: {
       purgedAt: null,
@@ -580,6 +583,7 @@ export async function listConversationMedia(
         deletedForEveryone: false,
         deletedAt: null,
         hides: { none: { userId } },
+        ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
       },
     },
     include: { message: { select: { id: true, createdAt: true } } },

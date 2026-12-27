@@ -12,7 +12,11 @@ import {
   preview,
   unreadCount,
 } from '../repositories/conversations.repo';
-import { findBlockBetween, findById as findUserById } from '../repositories/users.repo';
+import {
+  blockedIdsFor,
+  findBlockBetween,
+  findById as findUserById,
+} from '../repositories/users.repo';
 import {
   markDelivered as markDeliveredRepo,
   markRead as markReadRepo,
@@ -24,15 +28,16 @@ import { invalidateAudience } from './presence.service';
 import { readReceiptsEnabled } from '../repositories/settings.repo';
 
 export async function list(userId: string): Promise<ConversationDTO[]> {
-  const rows = await listForUser(userId);
+  const [rows, blocked] = await Promise.all([listForUser(userId), blockedIdsFor(userId)]);
+  const excluded = [...blocked];
 
   const conversations = await Promise.all(
     rows.map(async (row) => {
       const [unread, last] = await Promise.all([
-        unreadCount(row.id, userId),
+        unreadCount(row.id, userId, excluded),
         preview(row.id, userId),
       ]);
-      return toConversation(row, userId, unread, last);
+      return toConversation(row, userId, unread, last, blocked);
     }),
   );
 
@@ -54,8 +59,12 @@ async function ensureParticipant(conversationId: string, userId: string) {
 export async function dtoFor(conversationId: string, viewerId: string): Promise<ConversationDTO> {
   const row = await findByIdWithParticipants(conversationId);
   if (!row) throw notFound('Conversation not found');
-  const [unread, last] = await Promise.all([unreadCount(row.id, viewerId), preview(row.id, viewerId)]);
-  return toConversation(row, viewerId, unread, last);
+  const blocked = await blockedIdsFor(viewerId);
+  const [unread, last] = await Promise.all([
+    unreadCount(row.id, viewerId, [...blocked]),
+    preview(row.id, viewerId),
+  ]);
+  return toConversation(row, viewerId, unread, last, blocked);
 }
 
 export async function create(
@@ -88,6 +97,18 @@ export async function create(
   });
   if (found.length !== members.length) throw badRequest('Some members do not exist');
 
+  // A block either way stops a new group from adding that person.
+  const block = await prisma.block.findFirst({
+    where: {
+      OR: [
+        { blockerId: userId, blockedId: { in: members } },
+        { blockedId: userId, blockerId: { in: members } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (block) throw forbidden('You cannot add a blocked account to a group');
+
   const created = await createGroup(userId, input.title, members);
   invalidateAudience(userId, ...members);
   return { conversation: await dtoFor(created.id, userId), created: true };
@@ -107,9 +128,12 @@ export async function messages(
   query: { before?: string; after?: string; limit: number },
 ): Promise<MessagePage> {
   await ensureParticipant(conversationId, userId);
-  const { rows, hasMore } = await pageMessages(conversationId, userId, query);
+  const [{ rows, hasMore }, blocked] = await Promise.all([
+    pageMessages(conversationId, userId, query),
+    blockedIdsFor(userId),
+  ]);
   return {
-    messages: rows.map((row) => toMessage(row, userId)),
+    messages: rows.map((row) => toMessage(row, userId, blocked)),
     hasMore,
   };
 }

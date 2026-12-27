@@ -108,6 +108,7 @@ function messageSummary(message: MessageDTO): string {
 
 /** Polite announcement for a new incoming message in the open thread. */
 function incomingAnnouncement(message: MessageDTO): string {
+  if (message.senderBlocked) return 'New message from a blocked user.';
   const name = message.sender?.displayName ?? 'Someone';
   if (message.type === 'CALL') {
     return `New call from ${name}: ${message.call ? callLabel(message.call) : 'call'}.`;
@@ -154,6 +155,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const typing = useChatStore((state) => state.typing[conversation.id] ?? NO_TYPING);
   const me = useAuthStore((state) => state.user);
   const burnAttachment = useChatStore((state) => state.burnAttachment);
+  const revealBlockedMessage = useChatStore((state) => state.revealBlockedMessage);
   const removeMessage = useChatStore((state) => state.deleteMessage);
   const restoreMessage = useChatStore((state) => state.restoreMessage);
   const reactionErrors = useChatStore((state) => state.reactionErrors);
@@ -198,7 +200,15 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const [lightbox, setLightbox] = useState<
     (LightboxItem & { messageId?: string; attachmentId?: string }) | null
   >(null);
+  const [revealingId, setRevealingId] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
+
+  const showBlockedMessage = async (messageId: string) => {
+    setRevealingId(messageId);
+    const ok = await revealBlockedMessage(messageId);
+    setRevealingId(null);
+    if (!ok) notify('Could not show this message.', { tone: 'error' });
+  };
 
   const openViewOnce = async (message: MessageDTO, attachment: AttachmentDTO) => {
     setMediaError(null);
@@ -431,7 +441,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         isNewerSeq(row.seq, counted) &&
         // The reader's own send is not news to them: the optimistic row is
         // skipped above, but the server echo replaces it with a real sequence.
-        !(me?.id && row.sender?.id === me.id)
+        !(me?.id && row.sender?.id === me.id) && !row.senderBlocked
           ? count + 1
           : count,
       0,
@@ -617,7 +627,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     if (event.pointerType === 'mouse') return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, textarea, select, audio, video')) return;
-    if (message.id.startsWith('temp-') || message.deletedForEveryone) return;
+    if (message.id.startsWith('temp-') || message.deletedForEveryone || message.senderBlocked)
+      return;
     cancelLongPress();
     const x = event.clientX;
     const y = event.clientY;
@@ -671,7 +682,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
     // contextmenu event must not close or move it.
     if (Date.now() - longPressAtRef.current < 1500) return;
     if (menu?.messageId === message.id) return;
-    if (message.id.startsWith('temp-') || message.deletedForEveryone) return;
+    if (message.id.startsWith('temp-') || message.deletedForEveryone || message.senderBlocked)
+      return;
     const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
       '[data-message-actions]',
     );
@@ -688,7 +700,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   };
 
   const menuMessage = menu
-    ? messages.find((row) => row.id === menu.messageId && !row.deletedForEveryone)
+    ? messages.find(
+        (row) => row.id === menu.messageId && !row.deletedForEveryone && !row.senderBlocked,
+      )
     : undefined;
   const menuItems: MessageActionItem[] = [];
   if (menuMessage) {
@@ -866,12 +880,18 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 key={message.id}
                 data-message-id={message.id}
                 data-focused={flashId === message.id ? 'true' : undefined}
-                onPointerDown={(event) => startLongPress(event, message)}
+                onPointerDown={(event) =>
+                  message.senderBlocked ? undefined : startLongPress(event, message)
+                }
                 onPointerMove={moveLongPress}
                 onPointerUp={cancelLongPress}
                 onPointerCancel={cancelLongPress}
                 onPointerLeave={cancelLongPress}
-                onContextMenu={(event) => openMenuFromContext(event, message)}
+                onContextMenu={(event) =>
+                  message.senderBlocked
+                    ? event.preventDefault()
+                    : openMenuFromContext(event, message)
+                }
                 className={cn(
                   'group/message transition-shadow duration-500',
                   message.id.startsWith('temp-') && 'message-enter',
@@ -899,7 +919,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   mine={mine}
                   author={
                     !mine && conversation.type === 'GROUP'
-                      ? (message.sender?.displayName ?? 'Unknown')
+                      ? message.senderBlocked
+                        ? 'Blocked user'
+                        : (message.sender?.displayName ?? 'Unknown')
                       : undefined
                   }
                   time={formatTime(message.createdAt)}
@@ -935,6 +957,17 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 >
                   {message.deletedForEveryone ? (
                     <span className="italic text-bone/60">This message was deleted</span>
+                  ) : message.senderBlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => void showBlockedMessage(message.id)}
+                      disabled={revealingId === message.id}
+                      className="min-h-11 text-left text-sm text-bone/70 underline decoration-dotted underline-offset-4 transition-colors hover:text-bone focus-visible:text-bone disabled:opacity-60"
+                    >
+                      {revealingId === message.id
+                        ? 'Showing message…'
+                        : 'Blocked user, tap to show'}
+                    </button>
                   ) : message.type === 'CALL' ? (
                     <span className="flex items-center gap-2 text-bone/80">
                       <svg
@@ -980,7 +1013,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                 {/* Sits beside the bubble in the free side of the row, so the
                     button takes no height and leaves no band between messages.
                     Shown on hover or keyboard focus; touch uses a long-press. */}
-                {!message.id.startsWith('temp-') && !message.deletedForEveryone ? (
+                {!message.id.startsWith('temp-') &&
+                !message.deletedForEveryone &&
+                !message.senderBlocked ? (
                   <div
                     className={cn(
                       'pointer-events-none absolute bottom-0',

@@ -61,7 +61,7 @@ function requireManager(role: ParticipantRole, action = 'manage this group') {
 
 async function postSystemMessage(conversationId: string, body: string) {
   const row = await createSystemMessage(conversationId, body);
-  emitMessage(conversationId, toMessage(row, ''));
+  emitMessage(conversationId, toMessage(row, ''), { group: true });
 }
 
 async function broadcastUpdate(conversationId: string, userIds: string[]) {

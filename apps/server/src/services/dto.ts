@@ -30,6 +30,7 @@ export const userSummarySelect = {
 export type UserSummaryRow = Prisma.UserGetPayload<{ select: typeof userSummarySelect }>;
 
 export const messageInclude = {
+  conversation: { select: { type: true } },
   sender: { select: userSummarySelect },
   replyTo: {
     select: {
@@ -191,10 +192,44 @@ export function toAttachmentDTO(row: Attachment): AttachmentDTO {
   };
 }
 
-export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
+/**
+ * The collapsed view of a message from a user this viewer blocked. The sender,
+ * text, media, quote, reactions and call context are withheld until the viewer
+ * taps to reveal the message through `GET /v1/messages/:id/reveal`.
+ */
+export function maskBlockedMessage(message: MessageDTO): MessageDTO {
+  return {
+    ...message,
+    body: null,
+    encrypted: false,
+    sender: null,
+    replyToId: null,
+    replyTo: null,
+    reactions: [],
+    forwarded: false,
+    pinned: false,
+    editedAt: null,
+    receipts: [],
+    attachments: [],
+    viewOnce: false,
+    viewedAt: null,
+    status: null,
+    call: null,
+    senderBlocked: true,
+  };
+}
+
+export function toMessage(
+  row: MessageRow,
+  viewerId: string,
+  blockedSenderIds?: ReadonlySet<string>,
+): MessageDTO {
   const mine = row.senderId === viewerId;
   const deleted = row.deletedForEveryone;
-  return {
+  const group = row.conversation.type === 'GROUP';
+  const hiddenReply =
+    Boolean(row.replyTo?.senderId) && group && blockedSenderIds?.has(row.replyTo!.senderId!);
+  const message: MessageDTO = {
     id: row.id,
     clientId: row.clientId,
     conversationId: row.conversationId,
@@ -212,9 +247,9 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
             id: row.replyTo.id,
             seq: row.replyTo.seq.toString(),
             senderId: row.replyTo.senderId,
-            senderName: row.replyTo.sender?.displayName ?? null,
+            senderName: hiddenReply ? 'Blocked user' : (row.replyTo.sender?.displayName ?? null),
             type: row.replyTo.type,
-            body: row.replyTo.deletedForEveryone ? null : row.replyTo.body,
+            body: hiddenReply || row.replyTo.deletedForEveryone ? null : row.replyTo.body,
             deleted: row.replyTo.deletedForEveryone,
           },
     reactions: deleted ? [] : groupReactions(row.reactions),
@@ -240,7 +275,14 @@ export function toMessage(row: MessageRow, viewerId: string): MessageDTO {
           durationSeconds: row.call.durationSeconds,
         }
       : null,
+    senderBlocked: false,
   };
+
+  // A blocked sender's group messages arrive collapsed for the blocker only.
+  if (group && !mine && row.senderId && blockedSenderIds?.has(row.senderId)) {
+    return maskBlockedMessage(message);
+  }
+  return message;
 }
 
 export function toConversation(
@@ -254,8 +296,14 @@ export function toConversation(
     createdAt: Date;
     call?: { kind: string; status: string; durationSeconds: number | null } | null;
   } | null,
+  /** Accounts this viewer blocked; hidden from group rosters and previews. */
+  blockedIds?: ReadonlySet<string>,
 ): ConversationDTO {
-  const participants = row.participants.map((participant) => ({
+  const visible =
+    row.type === 'GROUP' && blockedIds
+      ? row.participants.filter((participant) => !blockedIds.has(participant.userId))
+      : row.participants;
+  const participants = visible.map((participant) => ({
     ...toUserSummary(participant.user),
     role: participant.role,
     joinedAt: participant.joinedAt.toISOString(),
@@ -265,6 +313,11 @@ export function toConversation(
       ? (participants.find((participant) => participant.id !== viewerId) ?? null)
       : null;
   const mine = row.participants.find((participant) => participant.userId === viewerId);
+  const blockedPreview = Boolean(
+    row.type === 'GROUP' &&
+      lastMessage?.senderId &&
+      blockedIds?.has(lastMessage.senderId),
+  );
   const avatarUrl = row.avatarAttachmentId
     ? mediaUrl(row.avatarAttachmentId, row.avatarAttachment?.thumbnailKey ? 'thumb' : 'full')
     : row.avatarUrl;
@@ -283,17 +336,19 @@ export function toConversation(
     peer,
     lastMessage: lastMessage
       ? {
-          body: lastMessage.body,
+          body: blockedPreview ? null : lastMessage.body,
           type: lastMessage.type,
           senderId: lastMessage.senderId,
           createdAt: lastMessage.createdAt.toISOString(),
-          call: lastMessage.call
-            ? {
-                kind: lastMessage.call.kind as CallKind,
-                status: lastMessage.call.status as CallStatus,
-                durationSeconds: lastMessage.call.durationSeconds,
-              }
-            : null,
+          call:
+            !blockedPreview && lastMessage.call
+              ? {
+                  kind: lastMessage.call.kind as CallKind,
+                  status: lastMessage.call.status as CallStatus,
+                  durationSeconds: lastMessage.call.durationSeconds,
+                }
+              : null,
+          ...(blockedPreview ? { blockedSender: true } : {}),
         }
       : null,
   };
