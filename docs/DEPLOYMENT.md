@@ -73,6 +73,29 @@ Port rules:
 - `coturn` publishes only on `TAILSCALE_IP`.
 - `postgres`, `redis` and `api` publish no host ports.
 
+Every service sets `restart: unless-stopped`, so Docker brings the stack back
+after a reboot or power cut. Every service also uses Docker `json-file` log
+rotation (`max-size: 10m`, `max-file: 3`, about 30 MB per container). The API
+mounts `backups/` read-only for the admin health card; `scripts/prod-compose.sh`
+creates that folder before Compose starts so Docker never makes it root-owned.
+
+**Start on boot (one time).** `ops/voidlink-boot.service` is an example unit
+that runs `scripts/boot.sh` after Docker, Tailscale and the network are up.
+`scripts/boot.sh` runs `scripts/prod-compose.sh up -d`, waits for the API on
+loopback, then runs `scripts/tailscale-serve.sh`. It is not installed for you:
+
+```bash
+cd /opt/voidlink
+sudo cp ops/voidlink-boot.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now voidlink-boot.service
+```
+
+Adjust `/opt/voidlink` in the unit if the project lives elsewhere. After a
+reboot, run `scripts/verify-boot.sh`: it prints PASS or FAIL for all containers
+running and healthy, `unless-stopped` restart policy, `https://<host>/v1/health`,
+Tailscale Serve on 443, 9443 and 7443, and Funnel off.
+
 ## 4. HTTPS with Tailscale serve (no Funnel)
 
 ```bash
@@ -151,19 +174,46 @@ scripts/backup.sh
 
 Use `--no-media` to skip the media archive. Files are mode 0600. The script
 keeps the newest 7 database dumps and 7 media archives and removes older ones;
-use `--keep=N` to change that. A nightly backup at 03:15 as a cron job:
+use `--keep=N` to change that.
 
-```cron
-15 3 * * * cd /opt/voidlink && scripts/backup.sh >> backups/backup.log 2>&1
+**Off-machine copy.** Set the second place you choose in
+`/etc/voidlink/backup.env`:
+
+```bash
+sudo mkdir -p /etc/voidlink
+echo 'OFFSITE_BACKUP_DIR=/home/you/Syncthing/voidlink-backups' | sudo tee /etc/voidlink/backup.env
+sudo chmod 600 /etc/voidlink/backup.env
 ```
 
-Or as a systemd timer (adjust `/opt/voidlink`): write
-`/etc/systemd/system/voidlink-backup.service` with `Type=oneshot`,
-`WorkingDirectory=/opt/voidlink`, `ExecStart=/opt/voidlink/scripts/backup.sh`,
-and `/etc/systemd/system/voidlink-backup.timer` with `OnCalendar=*-*-* 03:15:00`,
-`Persistent=true`, `WantedBy=timers.target`; then run
-`sudo systemctl daemon-reload && sudo systemctl enable --now voidlink-backup.timer`
-and check it with `systemctl list-timers voidlink-backup.timer`.
+`scripts/backup.sh` reads that file (or `OFFSITE_BACKUP_DIR=...` or
+`--offsite=DIR`), copies the newest database dump and media archive there,
+keeps the newest 7 of each kind there, and refuses a folder equal to `backups/`.
+This works with a Syncthing folder, an external drive or any mounted disk. A
+backup holds all private messages, photos and voice notes, plus password
+hashes: sync it only to a device you trust, and never put `.env.production` or
+`docker/*.prod.*` in it.
+
+**Timers (one time).** `ops/` has the unit files: daily backup at 03:15 with
+`Persistent=true`, and a monthly restore test on the first day at 04:30.
+
+```bash
+cd /opt/voidlink
+sudo cp ops/voidlink-backup.service ops/voidlink-backup.timer \
+        ops/voidlink-restore-test.service ops/voidlink-restore-test.timer \
+        /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now voidlink-backup.timer voidlink-restore-test.timer
+systemctl list-timers 'voidlink-*'
+```
+
+Adjust `/opt/voidlink` in the units if needed. The services run as root by
+default; add `User=your-laptop-user` to a unit if that user is in the `docker`
+group and you want the files owned by your account. Check results with
+`journalctl -u voidlink-backup.service -n 30`.
+
+`scripts/status.sh` now warns when the newest backup (local or off-machine) is
+older than 2 days and when the disk reaches 85%. The Admin screen shows the
+same newest-backup age in its Host health card.
 
 **Restore test.** Restore the newest dump (or the given one) into a throwaway
 database and compare row counts with the live database. The live database and
@@ -185,12 +235,25 @@ the restore, and asks for confirmation unless `--yes` is passed:
 scripts/restore.sh backups/voidlink-db-<stamp>.dump backups/voidlink-media-<stamp>.tar.gz
 ```
 
-**Copy off the laptop.** The free option is to put backups in a folder that
-Syncthing already syncs to another device you trust:
-`scripts/backup.sh /home/you/Syncthing/voidlink-backups`. A backup contains
-all private messages, photos and voice notes, plus password hashes. Sync it
-only to a device you trust, and do not sync `.env.production` or
-`docker/*.prod.*` (they hold secrets).
+**Restore on a new laptop.** Copy the code, restore the three private files
+(`.env.production`, `docker/coturn.prod.conf`, `docker/livekit.prod.yaml`) from
+your separate secret copy, build the images, restore the newest dump and media
+archive, then publish HTTPS:
+
+```bash
+scripts/preflight.sh
+scripts/prod-compose.sh build api web
+scripts/restore.sh --yes backups/voidlink-db-<stamp>.dump backups/voidlink-media-<stamp>.tar.gz
+scripts/tailscale-serve.sh
+scripts/verify-boot.sh
+```
+
+If the new laptop has a different tailnet IP, edit `TAILSCALE_IP` and the
+generated call configs first. On a fresh tailnet with empty volumes you may run
+`generate-secrets.mjs` without `--force` when no old files are present, or with
+`--force` only when you copied old files and want new ones; never use `--force`
+on the old laptop or any laptop that already has data.
+The full step-by-step list is in [OWNER-GUIDE.md](OWNER-GUIDE.md).
 
 ## 8. Real-device test
 
@@ -314,10 +377,13 @@ The app stops answering when the laptop suspends, sleeps or closes its lid.
 - **Check:** `systemd-inhibit --list` shows what is blocking sleep;
   `systemctl status systemd-logind` shows the active lid settings.
 - **After a reboot:** all containers come back on their own
-  (`restart: unless-stopped`). Tailscale Serve usually keeps its mounts too,
-  but check with `tailscale serve status`; if 443, 9443 or 7443 is missing, run
-  `scripts/tailscale-serve.sh` again. `scripts/status.sh` prints containers, Serve,
-  Funnel, disk space and the last backup date on one screen.
+  (`restart: unless-stopped`). Install `ops/voidlink-boot.service` once (see
+  section 3) to run `scripts/boot.sh`, which starts the stack and runs
+  `scripts/tailscale-serve.sh`. Check with `scripts/verify-boot.sh`; if ports
+  443, 9443 or 7443 are missing, run `scripts/tailscale-serve.sh` again.
+  `scripts/status.sh` prints containers, Serve, Funnel, disk space and the last
+  backup date on one screen, with warnings for Funnel, a backup older than 2
+days and a disk at 85%.
 
 ## Troubleshooting
 
@@ -379,14 +445,38 @@ The app stops answering when the laptop suspends, sleeps or closes its lid.
 ## Updates
 
 ```bash
-scripts/backup.sh
-git pull
-scripts/prod-compose.sh up -d --build
-scripts/smoke.sh
+scripts/update.sh
 ```
 
+`scripts/update.sh` prints each step in plain words: it checks for uncommitted
+tracked files, runs `scripts/backup.sh`, tags the current `api` and `web`
+images with a rollback tag, runs `git pull --ff-only`, rebuilds and restarts
+with `scripts/prod-compose.sh up -d --build`, waits for loopback health, then
+runs `scripts/smoke.sh`. If the health wait or smoke test fails, it restores the
+old `voidlink-api:latest` and `voidlink-web:latest` tags and runs
+`scripts/prod-compose.sh up -d --no-build`. It never touches `.env.production`
+and never runs `generate-secrets.mjs`.
+
+The rollback restores images only. Git stays at the new commit and database
+migrations are not undone; the backup from step 2 is the way back for data.
 The API entrypoint applies new migrations on start. Check logs with
 `scripts/prod-compose.sh logs -f api` and run the real-device test again.
+
+## Host health, disk guard and logs
+
+The Admin screen has a read-only **Host health** card fed by
+`GET /v1/admin/health` (admins only). It shows the API uptime, database and
+media storage round trips, LiveKit and coturn probes, disk use (warning at 85%)
+and the age of the newest backup in `backups/` (warning after 48 hours). The
+API container probes LiveKit at `http://livekit:7880` and coturn at
+`coturn:3478`, and reads `/app/backups` through a read-only bind mount. Disk use
+is measured inside the API container (`DISK_PATH`, default `/`); change
+`DISK_PATH` in `docker-compose.prod.yml` if that does not match the disk you
+want to watch. `scripts/status.sh` gives the same disk and backup warnings on
+the command line.
+
+Every container rotates its logs with Docker `json-file`: three files of 10 MB
+at most per container. Read logs with `scripts/prod-compose.sh logs -f api`.
 
 ## Files on the host
 
@@ -400,6 +490,10 @@ The API entrypoint applies new migrations on start. Check logs with
 | `scripts/preflight.sh` | Pre-start checks with exact fixes |
 | `scripts/tailscale-serve.sh` | Tailnet-only HTTPS proxy setup |
 | `scripts/smoke.sh` | Post-start health, socket, upload and call-port checks |
-| `scripts/backup.sh`, `scripts/restore.sh`, `scripts/restore-test.sh` | Backup (keeps the newest 7), restore, and restore test |
-| `scripts/status.sh` | One-screen status: containers, Serve, Funnel, disk, last backup |
+| `scripts/backup.sh`, `scripts/restore.sh`, `scripts/restore-test.sh` | Backup (keeps the newest 7, optional off-machine copy), restore, and restore test |
+| `scripts/status.sh` | One-screen status with warnings: containers, Serve, Funnel, disk (85%), last backup (2 days) |
+| `scripts/boot.sh`, `scripts/verify-boot.sh` | Start after boot and restore Serve; PASS/FAIL reboot check |
+| `scripts/update.sh` | Backup, fast-forward pull, rebuild, wait, smoke test, image rollback on failure |
+| `ops/*.service`, `ops/*.timer` | Example systemd units: start on boot, daily backup, monthly restore test (not installed for you) |
 | `scripts/real-device-test.mjs` | Automated checks and two-device checklist |
+| `docs/OWNER-GUIDE.md` | Plain-language handbook for the owner |

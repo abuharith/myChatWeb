@@ -24,6 +24,19 @@ const schema = z.object({
   REDIS_URL: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
+  // Host health card (H6). Read-only checks, shown to admins only.
+  /** Filesystem path to measure for free space (the API container root by default). */
+  DISK_PATH: z.string().default('/'),
+  DISK_WARN_PERCENT: z.coerce.number().int().min(1).max(100).default(85),
+  /** Folder with database dumps; mounted read-only in the API container. */
+  BACKUP_DIR: z.string().default('backups'),
+  BACKUP_MAX_AGE_HOURS: z.coerce.number().min(1).default(48),
+  /** Internal LiveKit URL (http://livekit:7880 in compose); falls back to LIVEKIT_URL. */
+  LIVEKIT_HEALTH_URL: z.string().url().optional(),
+  /** coturn host to connect to (coturn in compose); falls back to the TURN_URL host. */
+  COTURN_HEALTH_HOST: z.string().optional(),
+  COTURN_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3478),
+
   // S3-compatible object storage (MinIO locally, Cloudflare R2 in production).
   S3_ENDPOINT: z.string().optional(),
   /** Endpoint embedded in presigned upload URLs (must be reachable by browsers). */

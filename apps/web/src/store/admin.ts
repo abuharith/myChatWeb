@@ -3,6 +3,7 @@ import type {
   AdminReportDTO,
   AdminStatsDTO,
   AdminUserDTO,
+  HostHealthDTO,
   ModerationActionInput,
   ReportStatus,
 } from '@voidlink/shared';
@@ -12,6 +13,8 @@ export type ModerationChoice = 'dismiss' | 'warn' | 'ban';
 
 interface AdminState {
   stats: AdminStatsDTO | null;
+  health: HostHealthDTO | null;
+  healthError: string | null;
   reports: AdminReportDTO[];
   status: ReportStatus;
   loading: boolean;
@@ -38,6 +41,8 @@ function messageOf(error: unknown, fallback: string): string {
 
 export const useAdminStore = create<AdminState>((set, get) => ({
   stats: null,
+  health: null,
+  healthError: null,
   reports: [],
   status: 'OPEN',
   loading: false,
@@ -52,13 +57,24 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   load: async (status = get().status) => {
     set({ loading: true, status, error: null });
     try {
-      const [stats, reports] = await Promise.all([
+      const [stats, reports, health] = await Promise.all([
         api.get<{ stats: AdminStatsDTO }>('/v1/admin/stats'),
         api.get<{ reports: AdminReportDTO[] }>(
           `/v1/admin/reports?status=${encodeURIComponent(status)}`,
         ),
+        // The health card has its own error state, so a failed probe does not
+        // hide the moderation queue.
+        api
+          .get<{ health: HostHealthDTO }>('/v1/admin/health')
+          .catch(() => null as { health: HostHealthDTO } | null),
       ]);
-      set({ stats: stats.stats, reports: reports.reports, loading: false });
+      set({
+        stats: stats.stats,
+        reports: reports.reports,
+        health: health?.health ?? null,
+        healthError: health ? null : 'Could not load host health',
+        loading: false,
+      });
     } catch (error) {
       set({ loading: false, error: messageOf(error, 'Could not load the moderation queue') });
     }
@@ -140,6 +156,8 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   reset: () =>
     set({
       stats: null,
+      health: null,
+      healthError: null,
       reports: [],
       status: 'OPEN',
       loading: false,

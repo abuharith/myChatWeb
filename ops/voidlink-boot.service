@@ -1,0 +1,16 @@
+[Unit]
+Description=VoidLink start after boot
+Documentation=file:///opt/voidlink/docs/DEPLOYMENT.md
+After=network-online.target docker.service tailscaled.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/voidlink
+ExecStart=/opt/voidlink/scripts/boot.sh
+RemainAfterExit=yes
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

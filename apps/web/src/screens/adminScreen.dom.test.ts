@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AdminReportDTO, AdminStatsDTO, AdminUserDTO } from '@voidlink/shared';
+import type { AdminReportDTO, AdminStatsDTO, AdminUserDTO, HostHealthDTO } from '@voidlink/shared';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
@@ -75,6 +75,35 @@ function stats(): AdminStatsDTO {
   };
 }
 
+function health(overrides: Partial<HostHealthDTO> = {}): HostHealthDTO {
+  return {
+    status: 'ok',
+    checkedAt: '2026-12-27T11:00:00.000Z',
+    api: { ok: true, uptimeSeconds: 7200 },
+    database: { ok: true, latencyMs: 4 },
+    storage: { ok: true, latencyMs: 12 },
+    livekit: { configured: true, ok: true, latencyMs: 8 },
+    coturn: { configured: true, ok: true, latencyMs: 3 },
+    disk: {
+      ok: true,
+      path: '/',
+      totalBytes: 100 * 1024 ** 3,
+      usedBytes: 50 * 1024 ** 3,
+      freeBytes: 50 * 1024 ** 3,
+      usedPercent: 50,
+      warnAtPercent: 85,
+    },
+    backup: {
+      ok: true,
+      dir: '/app/backups',
+      newestAt: '2026-12-27T03:15:00.000Z',
+      ageHours: 8,
+      maxAgeHours: 48,
+    },
+    ...overrides,
+  };
+}
+
 function lookup(): AdminUserDTO {
   return {
     user: { ...person, username: 'sable', role: 'USER', bannedAt: '2026-12-14T11:00:00.000Z', banReason: 'Repeated abuse', createdAt: '2026-11-01T00:00:00.000Z' },
@@ -91,10 +120,15 @@ function lookup(): AdminUserDTO {
   };
 }
 
-function routes(options: { reports?: AdminReportDTO[]; fail?: boolean } = {}) {
+function routes(
+  options: { reports?: AdminReportDTO[]; fail?: boolean; health?: HostHealthDTO } = {},
+) {
   apiGet.mockImplementation((path: string) => {
     if (options.fail) return Promise.reject(new Error('down'));
     if (path === '/v1/admin/stats') return Promise.resolve({ stats: stats() });
+    if (path === '/v1/admin/health') {
+      return Promise.resolve({ health: options.health ?? health() });
+    }
     if (path.startsWith('/v1/admin/reports')) {
       return Promise.resolve({ reports: options.reports ?? [] });
     }
@@ -147,6 +181,45 @@ describe('admin screen', () => {
 
     await waitFor(() => expect(screen.getByText('No open reports.')).toBeTruthy());
     expect(screen.getByText('Open reports')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('All systems normal')).toBeTruthy());
+  });
+
+  it('shows host health rows and warns at 85% disk and stale backups', async () => {
+    routes({
+      reports: [],
+      health: health({
+        status: 'warn',
+        disk: {
+          ok: false,
+          path: '/',
+          totalBytes: 100 * 1024 ** 3,
+          usedBytes: 91 * 1024 ** 3,
+          freeBytes: 9 * 1024 ** 3,
+          usedPercent: 91,
+          warnAtPercent: 85,
+        },
+        backup: {
+          ok: false,
+          dir: '/app/backups',
+          newestAt: '2026-12-24T03:15:00.000Z',
+          ageHours: 72,
+          maxAgeHours: 48,
+        },
+        livekit: { configured: true, ok: false, latencyMs: 2500, error: 'timed out' },
+      }),
+    });
+    render(React.createElement(AdminScreen));
+
+    await waitFor(() => expect(screen.getByText('Needs attention')).toBeTruthy());
+    const list = screen.getByLabelText('Host health');
+    expect(within(list).getByText('Database')).toBeTruthy();
+    expect(within(list).getByText('Low disk space')).toBeTruthy();
+    expect(within(list).getByText(/91% used/)).toBeTruthy();
+    expect(within(list).getByText(/warn at 85%/)).toBeTruthy();
+    expect(within(list).getByText('Stale')).toBeTruthy();
+    expect(within(list).getByText(/3 days old/)).toBeTruthy();
+    expect(within(list).getByText('LiveKit')).toBeTruthy();
+    expect(within(list).getByText('Down')).toBeTruthy();
   });
 
   it('shows the error state when the queue fails to load', async () => {

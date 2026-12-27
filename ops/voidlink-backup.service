@@ -1,0 +1,12 @@
+[Unit]
+Description=VoidLink backup (database, media, off-machine copy)
+Documentation=file:///opt/voidlink/docs/DEPLOYMENT.md
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/voidlink
+EnvironmentFile=-/etc/voidlink/backup.env
+ExecStart=/opt/voidlink/scripts/backup.sh
+UMask=0077

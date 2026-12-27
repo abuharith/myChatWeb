@@ -35,6 +35,8 @@ const steps = [
   ['Typecheck server', npm, ['run', 'typecheck', '-w', '@voidlink/server']],
   ['Typecheck web', npm, ['run', 'typecheck', '-w', '@voidlink/web']],
   ['Hosted files have no dev defaults', process.execPath, ['scripts/check-prod-defaults.mjs']],
+  ['Shell script syntax', 'bash', ['-c', 'for f in scripts/*.sh; do bash -n "$f" || exit 1; done']],
+  ['Ops script tests', process.execPath, ['--test', 'scripts/ops.test.mjs']],
   ['Server tests', npm, ['test', '-w', '@voidlink/server']],
   ['Web tests', npm, ['test', '-w', '@voidlink/web']],
   ['Media verification', npm, ['run', 'media:verify', '-w', '@voidlink/server']],

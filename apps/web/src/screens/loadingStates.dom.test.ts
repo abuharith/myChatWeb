@@ -155,7 +155,11 @@ describe('loading skeletons and error retries (D21)', () => {
   it('Admin: shows stat and report skeletons while loading and retries the queue', async () => {
     const stats = deferred<never>();
     const reports = deferred<never>();
-    apiGet.mockReturnValueOnce(stats.promise).mockReturnValueOnce(reports.promise);
+    const health = deferred<never>();
+    apiGet
+      .mockReturnValueOnce(stats.promise)
+      .mockReturnValueOnce(reports.promise)
+      .mockReturnValueOnce(health.promise);
     render(React.createElement(AdminScreen));
 
     expect(await screen.findByText('Loading reports')).toBeTruthy();
@@ -166,6 +170,7 @@ describe('loading skeletons and error retries (D21)', () => {
     await act(async () => {
       stats.reject(new Error('down'));
       reports.reject(new Error('down'));
+      health.reject(new Error('down'));
     });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Could not load the moderation queue');
@@ -181,6 +186,35 @@ describe('loading skeletons and error retries (D21)', () => {
             openReports: 0,
             messagesPerDay: [],
             callsPerDay: [],
+          },
+        });
+      }
+      if (path === '/v1/admin/health') {
+        return Promise.resolve({
+          health: {
+            status: 'ok',
+            checkedAt: new Date().toISOString(),
+            api: { ok: true, uptimeSeconds: 60 },
+            database: { ok: true, latencyMs: 1 },
+            storage: { ok: true, latencyMs: 1 },
+            livekit: { configured: false, ok: null, latencyMs: null },
+            coturn: { configured: false, ok: null, latencyMs: null },
+            disk: {
+              ok: true,
+              path: '/',
+              totalBytes: 100,
+              usedBytes: 50,
+              freeBytes: 50,
+              usedPercent: 50,
+              warnAtPercent: 85,
+            },
+            backup: {
+              ok: true,
+              dir: 'backups',
+              newestAt: new Date().toISOString(),
+              ageHours: 1,
+              maxAgeHours: 48,
+            },
           },
         });
       }

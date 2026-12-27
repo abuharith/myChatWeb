@@ -6,6 +6,7 @@ import {
 } from '@voidlink/shared';
 import { unauthorized } from '../../lib/errors';
 import * as adminService from '../../services/admin.service';
+import { hostHealth } from '../../services/host-health.service';
 
 export async function reports(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
@@ -48,4 +49,10 @@ export async function user(req: Request, res: Response) {
 export async function stats(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   res.json({ data: { stats: await adminService.stats() } });
+}
+
+/** Read-only host checks for the admin health card; changes nothing. */
+export async function health(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  res.json({ data: { health: await hostHealth() } });
 }

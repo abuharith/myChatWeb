@@ -19,6 +19,15 @@ const files = [
   'scripts/generate-secrets.mjs',
   'scripts/prod-compose.sh',
   'scripts/tailscale-serve.sh',
+  'scripts/backup.sh',
+  'scripts/update.sh',
+  'scripts/boot.sh',
+  'scripts/verify-boot.sh',
+  'ops/voidlink-boot.service',
+  'ops/voidlink-backup.service',
+  'ops/voidlink-backup.timer',
+  'ops/voidlink-restore-test.service',
+  'ops/voidlink-restore-test.timer',
 ];
 
 const banned = [
@@ -87,9 +96,76 @@ for (const tool of ['prisma', 'tsx']) {
   }
 }
 
+// Every container keeps its logs small: Docker json-file, three 10 MB files.
+if (!/x-logging: &default-logging[\s\S]*?max-size:\s*["']?10m/.test(compose) || !/max-file:\s*["']?3/.test(compose)) {
+  failures.push('docker-compose.prod.yml: x-logging must set max-size 10m and max-file 3');
+}
+const logRefs = (compose.match(/logging: \*default-logging/g) ?? []).length;
+if (logRefs < 7) {
+  failures.push(`docker-compose.prod.yml: logging is set on ${logRefs} of 7 services`);
+}
+const restarts = (compose.match(/restart: unless-stopped/g) ?? []).length;
+if (restarts < 7) {
+  failures.push(`docker-compose.prod.yml: restart unless-stopped is set on ${restarts} of 7 services`);
+}
+for (const needle of [
+  'BACKUP_DIR: /app/backups',
+  'source: ./backups',
+  'target: /app/backups',
+  'read_only: true',
+  'create_host_path: false',
+  'LIVEKIT_HEALTH_URL: http://livekit:7880',
+  'COTURN_HEALTH_HOST: coturn',
+]) {
+  if (!compose.includes(needle)) {
+    failures.push(`docker-compose.prod.yml: missing host health setting (${needle})`);
+  }
+}
+
+// Host operation scripts: the update flow backs up first, pulls fast-forward
+// only, rolls back images on failure, and never generates fresh secrets.
+const update = readFileSync(resolve(root, 'scripts/update.sh'), 'utf8');
+for (const needle of [
+  'scripts/backup.sh',
+  'git pull --ff-only',
+  'scripts/prod-compose.sh up -d --build',
+  'scripts/smoke.sh',
+  'voidlink-api:rollback-',
+  'voidlink-api:latest',
+  'up -d --no-build',
+]) {
+  if (!update.includes(needle)) failures.push(`scripts/update.sh: missing ${needle}`);
+}
+if (/\bnode\s+scripts\/generate-secrets\.mjs|generate-secrets\.mjs\s+[^\n]*--force/.test(update)) {
+  failures.push('scripts/update.sh: must never create or rewrite secrets');
+}
+const statusScript = readFileSync(resolve(root, 'scripts/status.sh'), 'utf8');
+if (!statusScript.includes('172800') || !statusScript.includes('scripts/backup.sh')) {
+  failures.push('scripts/status.sh: must warn when the newest backup is older than 2 days');
+}
+const backupScript = readFileSync(resolve(root, 'scripts/backup.sh'), 'utf8');
+if (!backupScript.includes('OFFSITE_BACKUP_DIR') || !backupScript.includes('--offsite=')) {
+  failures.push('scripts/backup.sh: must support an off-machine copy folder');
+}
+const bootUnit = readFileSync(resolve(root, 'ops/voidlink-boot.service'), 'utf8');
+if (!bootUnit.includes('/opt/voidlink/scripts/boot.sh')) {
+  failures.push('ops/voidlink-boot.service: must run scripts/boot.sh (compose up and tailscale serve)');
+}
+const backupTimer = readFileSync(resolve(root, 'ops/voidlink-backup.timer'), 'utf8');
+if (!/OnCalendar=.*03:15:00/.test(backupTimer)) {
+  failures.push('ops/voidlink-backup.timer: must schedule a daily backup');
+}
+const restoreTimer = readFileSync(resolve(root, 'ops/voidlink-restore-test.timer'), 'utf8');
+if (!/OnCalendar=\*-\*-01/.test(restoreTimer)) {
+  failures.push('ops/voidlink-restore-test.timer: must schedule a monthly restore test');
+}
+if (!existsSync(resolve(root, 'docs/OWNER-GUIDE.md'))) {
+  failures.push('docs/OWNER-GUIDE.md: missing');
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);
 }
 
-console.log(`Checked ${files.length} hosted files: no dev defaults and no env fallbacks.`);
+console.log(`Checked ${files.length} hosted files: no dev defaults, env fallbacks, log rotation or host operation guards.`);

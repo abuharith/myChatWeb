@@ -10,4 +10,8 @@ if [ ! -f "$env_file" ]; then
   exit 1
 fi
 
+# The API container mounts this folder read-only for the backup-age health card.
+# Create it here so Docker never makes it root-owned on a fresh install.
+mkdir -p backups
+
 exec docker compose --env-file "$env_file" -f docker-compose.prod.yml "$@"

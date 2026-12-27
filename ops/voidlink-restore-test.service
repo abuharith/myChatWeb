@@ -1,0 +1,10 @@
+[Unit]
+Description=VoidLink monthly restore test (throwaway database)
+Documentation=file:///opt/voidlink/docs/DEPLOYMENT.md
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/voidlink
+ExecStart=/opt/voidlink/scripts/restore-test.sh
