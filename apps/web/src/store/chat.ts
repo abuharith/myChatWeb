@@ -76,7 +76,7 @@ interface ChatState {
   /** The message the composer is editing; null when not editing. */
   editTarget: { conversationId: string; messageId: string } | null;
 
-  startSession: (userId: string, token: string) => void;
+  startSession: (userId: string, token: string, onSessionRevoked?: () => void) => void;
   reset: () => void;
   loadConversations: () => Promise<void>;
   select: (conversationId: string) => void;
@@ -381,7 +381,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   replyTarget: null,
   editTarget: null,
 
-  startSession: (userId, token) => {
+  startSession: (userId, token, onSessionRevoked) => {
     disconnectRealtime();
     detachVisibilityHandler();
     resetUnreadTracking();
@@ -434,6 +434,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           return { presence };
         });
       },
+      onSessionRevoked: () => onSessionRevoked?.(),
       onConnectionChange: (online) => {
         if (get().online === online) return;
         set({ online });

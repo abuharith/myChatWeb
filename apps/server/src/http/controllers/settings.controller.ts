@@ -39,3 +39,9 @@ export async function revokeSession(req: Request, res: Response) {
   await settingsService.revokeSession(req.auth.userId, req.params.id ?? '');
   res.json({ data: { revoked: true } });
 }
+
+export async function revokeAllSessions(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const count = await settingsService.revokeAllSessions(req.auth.userId);
+  res.json({ data: { revoked: true, count } });
+}

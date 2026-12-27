@@ -170,6 +170,11 @@ export function buildRouter(): Router {
   );
   router.get('/users/me/sessions', authGuard, asyncHandler(settingsController.sessions));
   router.delete(
+    '/users/me/sessions',
+    authGuard,
+    asyncHandler(settingsController.revokeAllSessions),
+  );
+  router.delete(
     '/users/me/sessions/:id',
     authGuard,
     asyncHandler(settingsController.revokeSession),

@@ -36,6 +36,8 @@ interface AuthState {
   /** Closes the code dialog; after sign-up the welcome dialog opens next. */
   dismissRecoveryCode: () => void;
   logout: () => Promise<void>;
+  /** The server ended this session (sign-out all, ban or password reset). */
+  sessionEnded: () => void;
   /** After a profile change, so the shell shows the new name and avatar. */
   refreshUser: () => Promise<void>;
   clearError: () => void;
@@ -43,7 +45,11 @@ interface AuthState {
 
 async function applySession(session: AuthResponse) {
   setAccessToken(session.accessToken);
-  useChatStore.getState().startSession(session.user.id, session.accessToken);
+  useChatStore
+    .getState()
+    .startSession(session.user.id, session.accessToken, () =>
+      useAuthStore.getState().sessionEnded(),
+    );
   // A browser can hold a push device from a previous account. The sign-in
   // request already released the old server row; this drops the device itself.
   await usePushStore.getState().attachAccount(session.user.id);
@@ -178,6 +184,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     usePushStore.getState().reset();
     setAccessToken(null);
     set({ status: 'anonymous', user: null, recoveryCode: null, recoveryCodeAfterSignUp: false });
+  },
+
+  sessionEnded: () => {
+    useChatStore.getState().reset();
+    useSearchStore.getState().reset();
+    useSettingsStore.getState().reset();
+    usePushStore.getState().reset();
+    setAccessToken(null);
+    set({
+      status: 'anonymous',
+      user: null,
+      recoveryCode: null,
+      recoveryCodeAfterSignUp: false,
+      error: 'Your session has ended. Sign in again.',
+    });
   },
 
   refreshUser: async () => {

@@ -14,6 +14,7 @@ import {
 } from '../lib/tokens';
 import { createUser, findByIdentifier } from '../repositories/users.repo';
 import type { User } from '@prisma/client';
+import { disconnectUserSockets } from '../lib/realtime';
 import * as pushService from './push.service';
 
 export interface SessionMeta {
@@ -82,7 +83,11 @@ async function issueSession(user: User, meta: SessionMeta): Promise<IssuedSessio
 
   return {
     user: toPublicUser(user),
-    accessToken: signAccessToken({ id: user.id, role: user.role }),
+    accessToken: signAccessToken({
+      id: user.id,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
+    }),
     refreshToken,
   };
 }
@@ -153,21 +158,22 @@ export async function resetPassword(
     hashPassword(normalizeRecoveryCode(recoveryCode)),
   ]);
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash, recoveryCodeHash },
-    }),
+  const [, updatedUser] = await prisma.$transaction([
     prisma.session.updateMany({
       where: { userId: user.id, revokedAt: null },
       data: { revokedAt: new Date() },
     }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, recoveryCodeHash, tokenVersion: { increment: 1 } },
+    }),
   ]);
+  await disconnectUserSockets(user.id, 'password_reset');
 
   // The new session may come from a browser that belonged to another account.
   await pushService.releaseOtherAccounts(input.pushEndpoint, user.id);
 
-  return { ...(await issueSession(user, meta)), recoveryCode };
+  return { ...(await issueSession(updatedUser, meta)), recoveryCode };
 }
 
 export async function login(input: LoginInput, meta: SessionMeta): Promise<IssuedSession> {
@@ -227,7 +233,11 @@ export async function rotate(refreshToken: string, meta: SessionMeta): Promise<I
 
   return {
     user: toPublicUser(session.user),
-    accessToken: signAccessToken({ id: session.userId, role: session.user.role }),
+    accessToken: signAccessToken({
+      id: session.userId,
+      role: session.user.role,
+      tokenVersion: session.user.tokenVersion,
+    }),
     refreshToken: nextToken,
   };
 }

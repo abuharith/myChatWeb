@@ -81,3 +81,18 @@ export async function revokeSession(userId: string, sessionId: string): Promise<
   });
   return result.count;
 }
+
+/** Ends every session of the account and invalidates its existing access tokens. */
+export async function revokeAllSessions(userId: string): Promise<number> {
+  const [revoked] = await prisma.$transaction([
+    prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    }),
+  ]);
+  return revoked.count;
+}

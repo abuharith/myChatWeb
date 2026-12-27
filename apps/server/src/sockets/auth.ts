@@ -24,9 +24,15 @@ export async function authenticateSocket(
     const claims = verifyAccessToken(token);
     const user = await prisma.user.findFirst({
       where: { id: claims.sub, deletedAt: null },
-      select: { id: true, username: true, displayName: true, bannedAt: true },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        bannedAt: true,
+        tokenVersion: true,
+      },
     });
-    if (!user || user.bannedAt) throw new Error('invalid user');
+    if (!user || user.bannedAt || user.tokenVersion !== claims.tv) throw new Error('invalid user');
 
     socket.data.userId = user.id;
     socket.data.username = user.username;

@@ -534,8 +534,12 @@ function SessionsSection() {
   const sessions = useSettingsStore((state) => state.sessions);
   const loadSessions = useSettingsStore((state) => state.loadSessions);
   const revokeSession = useSettingsStore((state) => state.revokeSession);
+  const revokeAllSessions = useSettingsStore((state) => state.revokeAllSessions);
+  const logout = useAuthStore((state) => state.logout);
   const [revoking, setRevoking] = useState<SessionDTO | null>(null);
   const [revokingBusy, setRevokingBusy] = useState(false);
+  const [revokingAll, setRevokingAll] = useState(false);
+  const [revokingAllBusy, setRevokingAllBusy] = useState(false);
 
   const confirmRevoke = async () => {
     if (!revoking) return;
@@ -553,6 +557,24 @@ function SessionsSection() {
     } finally {
       setRevokingBusy(false);
       setRevoking(null);
+    }
+  };
+
+  const confirmRevokeAll = async () => {
+    setRevokingAllBusy(true);
+    try {
+      await revokeAllSessions();
+      await logout();
+    } catch (error) {
+      notify(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Could not sign out all devices.',
+        { tone: 'error' },
+      );
+    } finally {
+      setRevokingAllBusy(false);
+      setRevokingAll(false);
     }
   };
 
@@ -597,6 +619,33 @@ function SessionsSection() {
           ))}
         </ul>
       )}
+
+      {sessions.length > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--hairline)] pt-4">
+          <p className="text-xs text-bone/60">Signs out every device, including this one.</p>
+          <Button
+            size="md"
+            variant="danger"
+            className="min-h-11 shrink-0"
+            onClick={() => setRevokingAll(true)}
+          >
+            Sign out all devices
+          </Button>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={revokingAll}
+        title="Sign out all devices?"
+        description="Every device, including this one, is signed out at once and must sign in again."
+        confirmLabel="Sign out all"
+        danger
+        loading={revokingAllBusy}
+        onClose={() => {
+          if (!revokingAllBusy) setRevokingAll(false);
+        }}
+        onConfirm={() => void confirmRevokeAll()}
+      />
 
       <ConfirmDialog
         open={revoking !== null}

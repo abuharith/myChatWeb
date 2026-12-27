@@ -109,7 +109,7 @@ export async function listActionsAgainstUser(userId: string, limit = 20) {
 export async function banUser(userId: string, reason: string) {
   await prisma.user.update({
     where: { id: userId },
-    data: { bannedAt: new Date(), banReason: reason },
+    data: { bannedAt: new Date(), banReason: reason, tokenVersion: { increment: 1 } },
   });
 }
 
