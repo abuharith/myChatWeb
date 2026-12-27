@@ -91,11 +91,14 @@ export function sniffMimeType(buffer: Buffer): string | null {
 
 /** True when the bytes belong to the declared allow-listed MIME type. */
 export function matchesDeclaredMime(buffer: Buffer, declaredMime: string): boolean {
+  const declared = (declaredMime.split(';')[0] ?? '').trim().toLowerCase();
+  // audio/x-m4a is the older name for the same MP4 audio container.
+  const canonical = declared === 'audio/x-m4a' ? 'audio/mp4' : declared;
   const sniffed = sniffMimeType(buffer);
   if (!sniffed) return false;
-  if (sniffed === declaredMime) return true;
+  if (sniffed === canonical) return true;
   // Containers that do not carry a reliable audio/video flag in the first bytes.
-  if (declaredMime === 'audio/mp4' && sniffed === 'video/mp4') return true;
-  if (declaredMime === 'audio/webm' && sniffed === 'video/webm') return true;
+  if (canonical === 'audio/mp4' && sniffed === 'video/mp4') return true;
+  if (canonical === 'audio/webm' && sniffed === 'video/webm') return true;
   return false;
 }
