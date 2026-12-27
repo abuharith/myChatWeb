@@ -105,6 +105,57 @@ this section with the dated automatic and checklist results.
   two-device reconnect was tried; the actual socket.io retry timing was not
   measured. The app still has no offline page navigation.
 
+## Host operations (H6)
+
+- **Boot:** every production service has `restart: unless-stopped` and the
+  example unit `ops/voidlink-boot.service` (not installed for you) runs
+  `scripts/boot.sh` after Docker, Tailscale and the network are up.
+  `scripts/boot.sh` runs `prod-compose.sh up -d`, waits up to 180 seconds for
+  loopback health, then runs `tailscale-serve.sh`. `scripts/verify-boot.sh`
+  checks containers, restart policy, HTTPS health, Serve ports 443/9443/7443
+  and Funnel off. Not tried on a real reboot, real systemd or real Tailscale;
+  covered by `scripts/ops.test.mjs` with fake commands only. The unit assumes
+  the project is at `/opt/voidlink`; edit it if not.
+- **Update:** `scripts/update.sh` refuses uncommitted tracked files, backs up,
+  tags the current `api` and `web` images, runs `git pull --ff-only`, rebuilds
+  and restarts, waits for health, runs `scripts/smoke.sh`, and on failure
+  restores the old image tags with `up -d --no-build`. The rollback restores
+  images only: Git stays at the new commit and database migrations are not
+  undone (the backup is the data fallback). It never edits `.env.production`
+  and never runs `generate-secrets.mjs`. It was not run against real Docker,
+  the real Compose stack or the real smoke script; the steps and rollback were
+  checked with stub commands in `scripts/ops.test.mjs`.
+- **Backups:** `scripts/backup.sh` accepts `--offsite=DIR` or
+  `OFFSITE_BACKUP_DIR` (also read from `/etc/voidlink/backup.env`) and copies
+  the newest dump and media archive there, pruning both sides to 7 (or
+  `--keep=N`). The copy is a plain file copy, not encrypted and not verified by
+  checksum; the off-machine device or sync service is the owner's trust choice.
+  `ops/voidlink-backup.timer` (daily 03:15) and
+  `ops/voidlink-restore-test.timer` (first of each month 04:30) are examples,
+  not installed. `scripts/status.sh` warns after 2 days using file mtime, and
+  warns at 85% disk from `df`. The timer services run as root unless the owner
+  adds `User=`; backups are then root-owned. The new-laptop restore steps are
+  documented but were not tried on a second laptop. Secrets (`.env.production`
+  and the generated call configs) are not part of the backup; the owner must
+  keep a separate copy. Restore rollback of applied migrations is not built;
+  `restore.sh` only applies pending migrations after loading a dump.
+- **Host health:** the Admin Host health card reads
+  `GET /v1/admin/health`. It shows API uptime, database and storage latency,
+  LiveKit (`http://livekit:7880`) and coturn (`coturn:3478`) probes, disk use on
+  `DISK_PATH` (default `/`, measured inside the API container), and the newest
+  backup age in `/app/backups` (the host `backups/` folder mounted read-only).
+  The disk figure is the container's view of its filesystem; it may differ from
+  `df` on the host if Docker uses a separate data root. The backup check needs
+  the API container to be running with the bind mount; without it the card
+  warns `Missing`.   The API container runs as uid 1000 (`node`); if the host `backups/` folder is
+  not readable by that user (for example mode 700 owned by another user), the
+  card warns `Missing`. The card is fetched when the Admin screen loads; there
+  is no background alerting or optional push to admins. Health unit and
+  endpoint tests run against the dev database; the card is a jsdom test only
+  and was not viewed in a real browser. Docker log rotation (`json-file`,
+  10 MB × 3 per container) is set on all 7 production services but was not
+  checked with a real Docker daemon.
+
 ## Chat actions and composer (WP7 / C1)
 
 - Viewed in headless Chromium at 360×800: the composer with its voice hint, 44 px
@@ -219,13 +270,14 @@ this section with the dated automatic and checklist results.
   "Real-device run". Here it was run against the local API with stdin closed
   (all 10 automatic checks passed, all 18 checklist steps recorded NOT RUN) and
   the file replace logic was checked twice; no real two-device run was done.
-- Backups are local files: `scripts/backup.sh` keeps the newest 7
-  (`--keep=N`), and `scripts/restore-test.sh` restores a dump into a throwaway
-  database and compares row counts with the live one. A daily cron line or
-  systemd timer and an off-machine copy through a Syncthing folder are
-  documented in `docs/DEPLOYMENT.md`; no sync or schedule is set up for you.
-  Not run with Docker here; the script logic was checked with a stub compose
-  wrapper.
+- Backups are local files plus an optional off-machine copy added in H6:
+  `scripts/backup.sh` keeps the newest 7 (`--keep=N`), copies the newest dump
+  and media archive to `OFFSITE_BACKUP_DIR` / `--offsite=DIR`, and
+  `scripts/restore-test.sh` restores a dump into a throwaway database and
+  compares row counts with the live one. Example systemd timers for daily
+  backups and monthly restore tests live in `ops/` (not installed for you);
+  see "Host operations (H6)". Not run with Docker here; the script logic is
+  checked with stub commands in `scripts/ops.test.mjs`.
 
 ## Group admin (6f.7)
 

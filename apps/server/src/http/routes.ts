@@ -349,6 +349,12 @@ export function buildRouter(): Router {
     requireRole('ADMIN'),
     asyncHandler(adminController.stats),
   );
+  router.get(
+    '/admin/health',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.health),
+  );
 
   return router;
 }

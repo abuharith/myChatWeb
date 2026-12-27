@@ -81,3 +81,39 @@ export interface AdminStatsDTO {
   messagesPerDay: AdminDayCount[];
   callsPerDay: AdminDayCount[];
 }
+
+/** `GET /v1/admin/health` — read-only host checks for the admin health card. */
+export type HostHealthStatus = 'ok' | 'warn' | 'down';
+
+export interface HostHealthProbeDTO {
+  configured: boolean;
+  ok: boolean | null;
+  latencyMs: number | null;
+  error?: string;
+}
+
+export interface HostHealthDTO {
+  status: HostHealthStatus;
+  checkedAt: string;
+  api: { ok: true; uptimeSeconds: number };
+  database: { ok: boolean; latencyMs: number | null; error?: string };
+  storage: { ok: boolean; latencyMs: number | null; error?: string };
+  livekit: HostHealthProbeDTO;
+  coturn: HostHealthProbeDTO;
+  disk: {
+    ok: boolean;
+    path: string;
+    totalBytes: number;
+    usedBytes: number;
+    freeBytes: number;
+    usedPercent: number;
+    warnAtPercent: number;
+  };
+  backup: {
+    ok: boolean;
+    dir: string;
+    newestAt: string | null;
+    ageHours: number | null;
+    maxAgeHours: number;
+  };
+}

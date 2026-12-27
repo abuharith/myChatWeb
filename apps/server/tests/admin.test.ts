@@ -270,4 +270,23 @@ describe('admin moderation', () => {
     expect(today.count).toBeGreaterThanOrEqual(1);
     expect(today.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
+
+  it('serves the read-only host health card to admins only', async () => {
+    await request(app).get('/v1/admin/health').expect(401);
+    await request(app).get('/v1/admin/health').set(auth(tokens.target)).expect(403);
+
+    const result = await request(app)
+      .get('/v1/admin/health')
+      .set(auth(tokens.admin))
+      .expect(200);
+    const health = result.body.data.health;
+    expect(['ok', 'warn', 'down']).toContain(health.status);
+    expect(health.database.ok).toBe(true);
+    expect(health.api.ok).toBe(true);
+    expect(health.disk.warnAtPercent).toBe(85);
+    expect(typeof health.disk.usedPercent).toBe('number');
+    expect(health.backup.maxAgeHours).toBe(48);
+    expect(typeof health.livekit.configured).toBe('boolean');
+    expect(typeof health.coturn.configured).toBe('boolean');
+  });
 });

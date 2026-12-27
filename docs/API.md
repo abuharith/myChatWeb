@@ -464,3 +464,39 @@ The socket uses exponential backoff with jitter: 1 second first delay, doubled
 up to a 30-second cap, factor 0.5, unlimited attempts. While disconnected the
 header, chat list and composer show `You are offline` when the browser is
 offline, or `Reconnecting…` while the socket is trying to come back.
+
+---
+
+## Host health (H6)
+
+```
+GET /v1/admin/health   (admin only, read-only)
+```
+
+Answers `{ health }` for the Admin screen's Host health card. A guest gets
+`401`; a signed-in non-admin gets `403`. The route changes nothing. Checks run
+in parallel with a 2.5 second timeout each, and one failed probe never fails
+the whole request:
+
+- `api`: `{ ok: true, uptimeSeconds }`.
+- `database`: `{ ok, latencyMs, error? }` from `SELECT 1`.
+- `storage`: `{ ok, latencyMs, error? }` from a bucket `HeadBucket` call.
+- `livekit`: `{ configured, ok, latencyMs, error? }` probing
+  `LIVEKIT_HEALTH_URL` (compose sets `http://livekit:7880`), or the host from
+  `LIVEKIT_URL` when that variable is empty. Any HTTP answer below 500 is ok.
+- `coturn`: `{ configured, ok, latencyMs, error? }` from a TCP connect to
+  `COTURN_HEALTH_HOST` and `COTURN_HEALTH_PORT` (compose sets `coturn:3478`), or
+  the host and port of the first entry in `TURN_URL`.
+- `disk`: `{ ok, path, totalBytes, usedBytes, freeBytes, usedPercent,
+  warnAtPercent }` from `statfs` on `DISK_PATH` (default `/`). `ok` is false at
+  or above `DISK_WARN_PERCENT` (default `85`, composer sets `85`).
+- `backup`: `{ ok, dir, newestAt, ageHours, maxAgeHours }` from the newest
+  `voidlink-db-*.dump` in `BACKUP_DIR` (default `backups`, mounted read-only at
+  `/app/backups` in compose). `ok` is false when no dump exists or the newest is
+  older than `BACKUP_MAX_AGE_HOURS` (default and compose value `48`).
+
+`status` is `down` when the database or storage check fails, `warn` when the
+disk is at or above its threshold, the backup is missing or stale, or a
+configured LiveKit or coturn probe fails, and `ok` otherwise. An unconfigured
+LiveKit or coturn check is `{ configured: false, ok: null, latencyMs: null }`
+and does not lower the status. Error text is cut to 200 characters.

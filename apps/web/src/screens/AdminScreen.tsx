@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AdminDayCount, AdminReportDTO, ReportStatus } from '@voidlink/shared';
+import type {
+  AdminDayCount,
+  AdminReportDTO,
+  HostHealthDTO,
+  HostHealthProbeDTO,
+  ReportStatus,
+} from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Input } from '../components/ui/Input';
@@ -53,6 +59,158 @@ function total(days: AdminDayCount[]): number {
 
 function dayLabel(day: string): string {
   return day.slice(5);
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  const rounded = value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1);
+  return `${rounded} ${units[index]}`;
+}
+
+function formatUptime(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h`;
+  return `${Math.floor(seconds / 86_400)} d`;
+}
+
+function backupAge(hours: number): string {
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+  if (hours < 48) return `${Math.round(hours)} h`;
+  return `${Math.round(hours / 24)} days`;
+}
+
+const HEALTH_STATE_LABEL: Record<'ok' | 'warn' | 'down', string> = {
+  ok: 'All systems normal',
+  warn: 'Needs attention',
+  down: 'Something is down',
+};
+
+function HealthRow({
+  label,
+  value,
+  detail,
+  tone,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone: 'ok' | 'warn' | 'down' | 'off';
+}) {
+  const toneClass =
+    tone === 'ok'
+      ? 'text-[color:var(--gem-emerald)]'
+      : tone === 'warn'
+        ? 'text-[color:var(--titan-gold-300)]'
+        : tone === 'down'
+          ? 'text-[color:var(--ember)]'
+          : 'text-bone/60';
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
+      <span className="text-sm text-bone/70">{label}</span>
+      <span className="text-right text-sm">
+        <span className={`font-medium ${toneClass}`}>{value}</span>
+        {detail ? <span className="text-bone/55"> · {detail}</span> : null}
+      </span>
+    </li>
+  );
+}
+
+function probeRow(
+  label: string,
+  probe: HostHealthProbeDTO,
+  oldName: string,
+): { label: string; value: string; detail?: string; tone: 'ok' | 'warn' | 'down' | 'off' } {
+  if (!probe.configured) {
+    return { label, value: 'Not set', detail: `${oldName} is off`, tone: 'off' };
+  }
+  return {
+    label,
+    value: probe.ok ? 'OK' : 'Down',
+    detail: probe.latencyMs !== null ? `${probe.latencyMs} ms` : probe.error,
+    tone: probe.ok ? 'ok' : 'down',
+  };
+}
+
+function HealthCard({
+  health,
+  error,
+}: {
+  health: HostHealthDTO | null;
+  error: string | null;
+}) {
+  if (!health) {
+    return (
+      <p className="text-sm text-bone/60" role={error ? 'alert' : undefined}>
+        {error ?? 'Checking the host…'}
+      </p>
+    );
+  }
+  const statusTone =
+    health.status === 'ok' ? 'text-[color:var(--gem-emerald)]' : health.status === 'warn' ? 'text-[color:var(--titan-gold-300)]' : 'text-[color:var(--ember)]';
+  const rows = [
+    {
+      label: 'API',
+      value: 'Running',
+      detail: `up ${formatUptime(health.api.uptimeSeconds)}`,
+      tone: 'ok' as const,
+    },
+    {
+      label: 'Database',
+      value: health.database.ok ? 'OK' : 'Down',
+      detail:
+        health.database.latencyMs !== null ? `${health.database.latencyMs} ms` : health.database.error,
+      tone: health.database.ok ? ('ok' as const) : ('down' as const),
+    },
+    {
+      label: 'Storage',
+      value: health.storage.ok ? 'OK' : 'Down',
+      detail:
+        health.storage.latencyMs !== null ? `${health.storage.latencyMs} ms` : health.storage.error,
+      tone: health.storage.ok ? ('ok' as const) : ('down' as const),
+    },
+    probeRow('LiveKit', health.livekit, 'Group calls'),
+    probeRow('coturn', health.coturn, 'TURN relay'),
+    {
+      label: 'Disk',
+      value: health.disk.ok ? 'OK' : 'Low disk space',
+      detail: `${health.disk.usedPercent}% used · ${formatBytes(health.disk.freeBytes)} free of ${formatBytes(health.disk.totalBytes)} (warn at ${health.disk.warnAtPercent}%)`,
+      tone: health.disk.ok ? ('ok' as const) : ('warn' as const),
+    },
+    {
+      label: 'Newest backup',
+      value: health.backup.ok
+        ? 'OK'
+        : health.backup.newestAt
+          ? 'Stale'
+          : 'Missing',
+      detail:
+        health.backup.newestAt && health.backup.ageHours !== null
+          ? `${backupAge(health.backup.ageHours)} old (warn after ${health.backup.maxAgeHours} h)`
+          : `No database backup found (warn after ${health.backup.maxAgeHours} h)`,
+      tone: health.backup.ok ? ('ok' as const) : ('warn' as const),
+    },
+  ];
+  return (
+    <div>
+      <p className={`font-display text-lg ${statusTone}`}>{HEALTH_STATE_LABEL[health.status]}</p>
+      <ul aria-label="Host health" className="mt-2 divide-y divide-[color:var(--hairline)]">
+        {rows.map((row) => (
+          <HealthRow key={row.label} {...row} />
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-bone/55">
+        Checked {new Date(health.checkedAt).toLocaleTimeString()}. This card is read-only.
+      </p>
+    </div>
+  );
 }
 
 function StatCard({
@@ -193,6 +351,8 @@ function ActionModal({
 
 export function AdminScreen() {
   const stats = useAdminStore((state) => state.stats);
+  const health = useAdminStore((state) => state.health);
+  const healthError = useAdminStore((state) => state.healthError);
   const reports = useAdminStore((state) => state.reports);
   const status = useAdminStore((state) => state.status);
   const loading = useAdminStore((state) => state.loading);
@@ -261,6 +421,12 @@ export function AdminScreen() {
             days={stats?.callsPerDay}
             loading={!stats && loading}
           />
+        </div>
+
+        <div className="mt-6">
+          <Panel title="Host health">
+            <HealthCard health={health} error={healthError} />
+          </Panel>
         </div>
 
         <div className="mt-6">

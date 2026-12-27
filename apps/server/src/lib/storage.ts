@@ -55,6 +55,11 @@ export async function ensureBucket(): Promise<void> {
   }
 }
 
+/** Read-only bucket check for the admin host health card. */
+export async function headBucket(): Promise<void> {
+  await s3.send(new HeadBucketCommand({ Bucket: mediaBucket }));
+}
+
 export function presignPut(key: string, contentType: string): Promise<string> {
   return getSignedUrl(
     presignClient,

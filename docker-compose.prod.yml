@@ -19,10 +19,19 @@
 #   - postgres, redis and api publish no host ports.
 name: voidlink
 
+# Log rotation for every container: Docker keeps at most three 10 MB files per
+# container (30 MB), so logs cannot fill the laptop.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: voidlink
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/generate-secrets.mjs first}
@@ -38,6 +47,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/generate-secrets.mjs first}
     command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
@@ -54,6 +64,7 @@ services:
   minio:
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     restart: unless-stopped
+    logging: *default-logging
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Run scripts/generate-secrets.mjs first}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run scripts/generate-secrets.mjs first}
@@ -76,8 +87,24 @@ services:
       context: .
       dockerfile: docker/server.Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     env_file:
       - .env.production
+    environment:
+      # Host health card (H6): internal service probes and the read-only backup folder.
+      BACKUP_DIR: /app/backups
+      BACKUP_MAX_AGE_HOURS: "48"
+      DISK_WARN_PERCENT: "85"
+      LIVEKIT_HEALTH_URL: http://livekit:7880
+      COTURN_HEALTH_HOST: coturn
+      COTURN_HEALTH_PORT: "3478"
+    volumes:
+      - type: bind
+        source: ./backups
+        target: /app/backups
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,6 +130,7 @@ services:
       context: .
       dockerfile: docker/web.Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - '127.0.0.1:8080:80'
     depends_on:
@@ -113,6 +141,7 @@ services:
   coturn:
     image: coturn/coturn:4.6.2
     restart: unless-stopped
+    logging: *default-logging
     command: ['-c', '/etc/coturn/turnserver.conf']
     volumes:
       - ./docker/coturn.prod.conf:/etc/coturn/turnserver.conf:ro
@@ -130,6 +159,7 @@ services:
   livekit:
     image: livekit/livekit-server:v1.8.4
     restart: unless-stopped
+    logging: *default-logging
     command: ['--config', '/etc/livekit.yaml']
     volumes:
       - ./docker/livekit.prod.yaml:/etc/livekit.yaml:ro
