@@ -404,4 +404,49 @@ describe('composer recording, previews and uploads', () => {
     });
     expect(screen.getByRole('alert').textContent).toBe('Upload failed (500)');
   });
+
+  it('offers Retry and Remove for a failed upload', async () => {
+    uploadMediaMock.mockReset();
+    uploadMediaMock
+      .mockRejectedValueOnce(new Error('Upload failed (500)'))
+      .mockResolvedValueOnce(photoAttachment);
+    renderComposer();
+    const file = new File(['img'], 'photo.png', { type: 'image/png' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Attach media files'), {
+        target: { files: [file] },
+      });
+    });
+
+    const retry = screen.getByRole('button', { name: 'Retry upload photo.png' });
+    const remove = screen.getByRole('button', { name: 'Remove failed upload photo.png' });
+    expect(retry.className).toContain('min-h-11');
+    expect(remove.className).toContain('min-h-11');
+    expect(screen.getByTestId('failed-uploads').textContent).toContain('Upload failed (500)');
+
+    await act(async () => {
+      fireEvent.click(retry);
+      await Promise.resolve();
+    });
+    expect(uploadMediaMock).toHaveBeenCalledTimes(2);
+    expect(uploadMediaMock.mock.calls[1]?.[0]).toBe(file);
+    expect(screen.queryByTestId('failed-uploads')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview photo before sending' })).toBeTruthy();
+
+    uploadMediaMock.mockReset().mockRejectedValueOnce(new Error('Upload failed (502)'));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Attach media files'), {
+        target: { files: [new File(['y'], 'drop.bin', { type: 'application/octet-stream' })] },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove failed upload drop.bin' }));
+    expect(screen.queryByTestId('failed-uploads')).toBeNull();
+  });
+
+  it('says Reconnecting in the composer while the socket retries', () => {
+    useChatStore.setState({ online: false, reconnecting: true });
+    renderComposer();
+    expect(screen.getByRole('status').textContent).toContain('Reconnecting…');
+    expect(screen.getByRole('status').textContent).not.toContain('You are offline');
+  });
 });

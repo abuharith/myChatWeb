@@ -425,3 +425,42 @@ and returns the new session's access token after the bump.
 Migration `20261227000000_user_token_version` adds `users.tokenVersion` with a
 default of `0`; existing rows get `0` and no backup is needed for the column
 itself. Tokens issued before this change have no `tv` claim and count as `0`.
+
+---
+
+## Offline queue and reconnect (H5)
+
+`clientId` is the message idempotency key. `POST /v1/conversations/:id/messages`
+and the socket `message:send` event accept the same payload. The first send
+creates one row; a replay from the same account returns that stored message
+(`200` on REST, `{ ok: true, message }` on the socket) without a second row, a
+second live broadcast or a second push. The replay is answered before
+attachment checks run, so an offline media send can be retried after its first
+copy already claimed the attachment. A different account using the same
+`(conversationId, clientId)` pair gets `409` with `That client id is already in
+use`.
+
+The web client keeps every unsent send in `voidlink:queue:<userId>` in local
+storage, one entry per `clientId`, with the full input: type, body, reply id,
+attachment ids, view-once flag and encryption flag. Old text-only entries read
+as `TEXT` with no attachments. A send is queued even when the socket looks
+connected, then the queue flushes in order:
+
+- One `message:send` is in flight at a time; the next item waits for its ack.
+- A successful ack removes that item and replaces the temporary bubble.
+- An explicit refusal (`{ ok: false }`) removes the item, keeps the bubble and
+  shows the error with Retry; Retry puts the same `clientId` back in its place.
+- No ack within 8 seconds leaves the item at the front. It is retried on the
+  next reconnect, Retry click or reload; the server dedupe makes that safe.
+- Media messages wait for their upload to finish before they enter the queue.
+  Failed composer uploads stay in the composer with Retry and Remove.
+
+On reconnect the client refreshes `GET /v1/conversations` for unread counts and
+last messages, flushes the queue, and catches up the open thread by paging
+`after=<newest seq>` up to 10 pages before marking it read. If the catch-up
+fails, the unread count stays and the thread's inline Retry remains.
+
+The socket uses exponential backoff with jitter: 1 second first delay, doubled
+up to a 30-second cap, factor 0.5, unlimited attempts. While disconnected the
+header, chat list and composer show `You are offline` when the browser is
+offline, or `Reconnecting…` while the socket is trying to come back.

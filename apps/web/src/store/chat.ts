@@ -30,8 +30,12 @@ import { useContactsStore } from './contacts';
 interface QueueItem {
   conversationId: string;
   clientId: string;
+  type: SendMessageInput['type'];
   body: string;
   replyToId?: string;
+  encrypted: boolean;
+  attachmentIds: string[];
+  viewOnce: boolean;
   queuedAt: number;
 }
 
@@ -48,6 +52,8 @@ interface ChatState {
   presence: Record<string, PresenceUpdate>;
   typing: Record<string, TypingUpdate[]>;
   online: boolean;
+  /** Disconnected but trying to come back (socket backoff or browser online). */
+  reconnecting: boolean;
   loadingConversations: boolean;
   loadingMessages: boolean;
   error: string | null;
@@ -236,15 +242,77 @@ function detachVisibilityHandler(): void {
   visibilityHandler = null;
 }
 
+/** Reads one stored item, including the older text-only shape. */
+function normalizeQueueItem(value: unknown): QueueItem | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.conversationId !== 'string' ||
+    typeof raw.clientId !== 'string' ||
+    typeof raw.body !== 'string'
+  ) {
+    return null;
+  }
+  const types: QueueItem['type'][] = ['TEXT', 'IMAGE', 'VIDEO', 'AUDIO', 'VOICE', 'FILE'];
+  const type = typeof raw.type === 'string' && types.includes(raw.type as QueueItem['type'])
+    ? (raw.type as QueueItem['type'])
+    : 'TEXT';
+  return {
+    conversationId: raw.conversationId,
+    clientId: raw.clientId,
+    type,
+    body: raw.body,
+    ...(typeof raw.replyToId === 'string' ? { replyToId: raw.replyToId } : {}),
+    encrypted: Boolean(raw.encrypted),
+    attachmentIds: Array.isArray(raw.attachmentIds)
+      ? raw.attachmentIds.filter((id): id is string => typeof id === 'string')
+      : [],
+    viewOnce: Boolean(raw.viewOnce),
+    queuedAt: typeof raw.queuedAt === 'number' ? raw.queuedAt : Date.now(),
+  };
+}
+
+/** One entry per client id, in the order the person sent them. */
 function loadQueue(userId: string): QueueItem[] {
   try {
     const raw = localStorage.getItem(queueKey(userId));
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as QueueItem[];
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const queue: QueueItem[] = [];
+    for (const value of parsed) {
+      const item = normalizeQueueItem(value);
+      if (!item || seen.has(item.clientId)) continue;
+      seen.add(item.clientId);
+      queue.push(item);
+    }
+    return queue;
   } catch {
     return [];
   }
+}
+
+/** Adds a client id once; a retry of a queued item keeps its original place. */
+function upsertQueue(queue: QueueItem[], item: QueueItem): QueueItem[] {
+  const index = queue.findIndex((entry) => entry.clientId === item.clientId);
+  if (index === -1) return [...queue, item];
+  return queue.map((entry, position) =>
+    position === index ? { ...item, queuedAt: entry.queuedAt } : entry,
+  );
+}
+
+function sendInputOf(item: QueueItem): SendMessageInput {
+  return {
+    conversationId: item.conversationId,
+    clientId: item.clientId,
+    type: item.type,
+    body: item.body,
+    encrypted: item.encrypted,
+    attachmentIds: item.attachmentIds,
+    viewOnce: item.viewOnce,
+    ...(item.replyToId ? { replyToId: item.replyToId } : {}),
+  };
 }
 
 function persistQueue(userId: string | null, queue: QueueItem[]): void {
@@ -366,6 +434,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   presence: {},
   typing: {},
   online: false,
+  reconnecting: false,
   loadingConversations: false,
   loadingMessages: false,
   error: null,
@@ -390,6 +459,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({
       userId,
       queue,
+      online: false,
+      reconnecting: false,
       conversations: [],
       messages: {},
       hasMore: {},
@@ -435,14 +506,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         });
       },
       onSessionRevoked: () => onSessionRevoked?.(),
-      onConnectionChange: (online) => {
-        if (get().online === online) return;
-        set({ online });
-        if (online) {
+      onConnectionChange: (online, reconnecting = false) => {
+        const state = get();
+        if (state.online === online && state.reconnecting === reconnecting) return;
+        const wasOnline = state.online;
+        set({ online, reconnecting: online ? false : reconnecting });
+        if (online && !wasOnline) {
           void get().loadConversations();
           void flushQueue(set, get);
-          const activeId = get().activeId;
-          if (activeId) get().markRead(activeId);
+          void catchUpActive(get);
         }
       },
     });
@@ -482,6 +554,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       presence: {},
       typing: {},
       online: false,
+      reconnecting: false,
       queue: [],
       sendErrors: {},
       reactionErrors: {},
@@ -902,16 +975,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       call: null,
     };
 
-    set((state) => ({
-      messages: {
-        ...state.messages,
-        [activeId]: upsert(state.messages[activeId], optimistic),
-      },
-      sendErrors: Object.fromEntries(
-        Object.entries(state.sendErrors).filter(([key]) => key !== clientId),
-      ),
-    }));
-
     const input: SendMessageInput = {
       conversationId: activeId,
       clientId,
@@ -922,36 +985,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
       viewOnce,
       ...(options.replyToId ? { replyToId: options.replyToId } : {}),
     };
+    const queued: QueueItem = {
+      ...input,
+      queuedAt: Date.now(),
+    };
 
-    const socket = getChatSocket();
-    if (!socket?.connected) {
-      if (attachments.length > 0) {
-        set((state) => ({
-          sendErrors: {
-            ...state.sendErrors,
-            [clientId]: 'Reconnect to send media',
-          },
-        }));
-        return;
-      }
-      set((state) => {
-        const nextQueue = [
-          ...state.queue,
-          {
-            conversationId: activeId,
-            clientId,
-            body: trimmed,
-            ...(options.replyToId ? { replyToId: options.replyToId } : {}),
-            queuedAt: Date.now(),
-          },
-        ];
-        persistQueue(userId, nextQueue);
-        return { queue: nextQueue };
-      });
-      return;
-    }
-
-    socket.emit('message:send', input, (ack: SendAck) => settleAck(set, clientId, ack));
+    // Every send goes through the queue once, then flushes in order. A
+    // disconnect before the ack leaves the item at the head for replay.
+    set((state) => ({
+      messages: {
+        ...state.messages,
+        [activeId]: upsert(state.messages[activeId], optimistic),
+      },
+      sendErrors: Object.fromEntries(
+        Object.entries(state.sendErrors).filter(([key]) => key !== clientId),
+      ),
+      queue: upsertQueue(state.queue, queued),
+    }));
+    persistQueue(userId, get().queue);
+    void flushQueue(set, get);
   },
 
   retry: (clientId) => {
@@ -961,28 +1013,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
       .find((message) => message.clientId === clientId);
     if (!optimistic) return;
 
-    set((state) => {
-      const nextQueue = state.queue.filter((entry) => entry.clientId !== clientId);
-      persistQueue(userId, nextQueue);
-      return { queue: nextQueue };
-    });
-
-    const socket = getChatSocket();
-    if (!socket?.connected) return;
-    socket.emit(
-      'message:send',
-      {
-        conversationId: optimistic.conversationId,
-        clientId,
-        type: optimistic.type as SendMessageInput['type'],
-        body: optimistic.body ?? '',
-        encrypted: false,
-        attachmentIds: optimistic.attachments.map((attachment) => attachment.id),
-        viewOnce: optimistic.viewOnce,
-        ...(optimistic.replyToId ? { replyToId: optimistic.replyToId } : {}),
-      },
-      (ack: SendAck) => settleAck(set, clientId, ack),
-    );
+    const queued: QueueItem = {
+      conversationId: optimistic.conversationId,
+      clientId,
+      type: optimistic.type as SendMessageInput['type'],
+      body: optimistic.body ?? '',
+      ...(optimistic.replyToId ? { replyToId: optimistic.replyToId } : {}),
+      encrypted: false,
+      attachmentIds: optimistic.attachments.map((attachment) => attachment.id),
+      viewOnce: optimistic.viewOnce,
+      queuedAt: Date.now(),
+    };
+    set((state) => ({
+      queue: upsertQueue(state.queue, queued),
+      sendErrors: Object.fromEntries(
+        Object.entries(state.sendErrors).filter(([key]) => key !== clientId),
+      ),
+    }));
+    persistQueue(userId, get().queue);
+    void flushQueue(set, get);
   },
 
   deleteMessage: async (messageId, scope) => {
@@ -1449,12 +1498,17 @@ type Getter = () => ChatState;
 
 function settleAck(set: Setter, clientId: string, ack: SendAck): void {
   if (!ack.ok || !ack.message) {
-    set((state) => ({
-      sendErrors: {
-        ...state.sendErrors,
-        [clientId]: ack.error ?? 'Message not delivered',
-      },
-    }));
+    set((state) => {
+      const queue = state.queue.filter((entry) => entry.clientId !== clientId);
+      persistQueue(state.userId, queue);
+      return {
+        queue,
+        sendErrors: {
+          ...state.sendErrors,
+          [clientId]: ack.error ?? 'Message not delivered',
+        },
+      };
+    });
     return;
   }
 
@@ -1484,34 +1538,103 @@ function settleAck(set: Setter, clientId: string, ack: SendAck): void {
             : conversation,
         ),
       ),
+      sendErrors: Object.fromEntries(
+        Object.entries(state.sendErrors).filter(([key]) => key !== clientId),
+      ),
       queue,
     };
   });
 }
 
+type ConnectedSocket = NonNullable<ReturnType<typeof getChatSocket>>;
+let flushInFlight: Promise<void> | null = null;
+
+/** One send at a time: resolves null when the socket gives no answer in time. */
+function emitSend(
+  socket: ConnectedSocket,
+  input: SendMessageInput,
+  timeoutMs = 8_000,
+): Promise<SendAck | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      resolve(null);
+    }, timeoutMs);
+    socket.emit('message:send', input, (ack: SendAck) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(ack);
+    });
+  });
+}
+
 async function flushQueue(set: Setter, get: Getter): Promise<void> {
-  const { queue, userId } = get();
-  if (queue.length === 0) return;
+  if (flushInFlight) return flushInFlight;
   const socket = getChatSocket();
-  if (!socket?.connected) return;
+  if (!socket?.connected || get().queue.length === 0) return;
 
-  for (const item of queue) {
-    socket.emit(
-      'message:send',
-      {
-        conversationId: item.conversationId,
-        clientId: item.clientId,
-        type: 'TEXT',
-        body: item.body,
-        encrypted: false,
-        attachmentIds: [],
-        viewOnce: false,
-        ...(item.replyToId ? { replyToId: item.replyToId } : {}),
-      },
-      (ack: SendAck) => settleAck(set, item.clientId, ack),
+  const run = (async () => {
+    let switched = false;
+    try {
+      for (;;) {
+        const item = get().queue[0];
+        if (!item) break;
+        const current = getChatSocket();
+        if (!current?.connected) break;
+        if (current !== socket) {
+          switched = true;
+          break;
+        }
+        const ack = await emitSend(current, sendInputOf(item));
+        if (getChatSocket() !== socket) {
+          switched = true;
+          break;
+        }
+        const head = get().queue[0];
+        if (!head || head.clientId !== item.clientId) continue;
+        // No ack: keep the item at the head for the next connection or retry.
+        if (!ack) break;
+        settleAck(set, item.clientId, ack);
+      }
+    } finally {
+      flushInFlight = null;
+    }
+    if (switched && get().queue.length > 0 && getChatSocket()?.connected) {
+      void flushQueue(set, get);
+    }
+  })();
+  flushInFlight = run;
+  return run;
+}
+
+function newestSeq(messages: MessageDTO[]): string | null {
+  return messages
+    .filter((message) => !message.id.startsWith('temp-'))
+    .reduce<string | null>(
+      (latest, message) =>
+        !latest || BigInt(message.seq) > BigInt(latest) ? message.seq : latest,
+      null,
     );
-  }
+}
 
-  set({ queue: [] });
-  persistQueue(userId, []);
+/** Fetches pages missed while offline for the open thread, then marks it read. */
+async function catchUpActive(get: Getter): Promise<void> {
+  const activeId = get().activeId;
+  if (!activeId || !get().loaded[activeId]) return;
+  if (get().loadingMessages) return;
+  if (!newestSeq(get().messages[activeId] ?? [])) return;
+
+  for (let page = 0; page < 10; page += 1) {
+    if (!get().online) break;
+    const before = newestSeq(get().messages[activeId] ?? []);
+    await get().loadNewer(activeId);
+    const after = newestSeq(get().messages[activeId] ?? []);
+    if (get().newerErrors[activeId]) return;
+    if (!get().hasMoreNewer[activeId]) break;
+    if (before === after) break;
+  }
+  if (get().activeId === activeId && get().online) get().markRead(activeId);
 }

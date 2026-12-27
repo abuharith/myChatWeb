@@ -34,6 +34,7 @@ export function ConversationList({
   const select = useChatStore((state) => state.select);
   const loading = useChatStore((state) => state.loadingConversations);
   const online = useChatStore((state) => state.online);
+  const reconnecting = useChatStore((state) => state.reconnecting);
   const groupCalls = useCallStore((state) => state.groupCalls);
   const callPhase = useCallStore((state) => state.phase);
 
@@ -51,9 +52,15 @@ export function ConversationList({
             <p className="flex items-center gap-1.5 font-mono text-xs text-bone/60">
               <span
                 className="h-1.5 w-1.5 rounded-full"
-                style={{ background: online ? 'var(--gem-emerald)' : 'var(--ember)' }}
+                style={{
+                  background: online
+                    ? 'var(--gem-emerald)'
+                    : reconnecting
+                      ? 'var(--gem-amber)'
+                      : 'var(--ember)',
+                }}
               />
-              {online ? 'online' : 'offline'}
+              {online ? 'online' : reconnecting ? 'reconnecting' : 'offline'}
             </p>
           </div>
           <button

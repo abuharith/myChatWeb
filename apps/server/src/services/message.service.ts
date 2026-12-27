@@ -18,7 +18,12 @@ import {
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { purgeMessageAttachments } from './media-lifecycle.service';
-import { createMessage, findMessage, searchMessages } from '../repositories/messages.repo';
+import {
+  createMessage,
+  findByClientId,
+  findMessage,
+  searchMessages,
+} from '../repositories/messages.repo';
 import {
   decodeSearchCursor,
   encodeSearchCursor,
@@ -48,6 +53,16 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
     select: { id: true, type: true },
   });
   if (!conversation) throw notFound('Conversation not found');
+
+  // The client id is the idempotency key: a replay returns the stored message
+  // before attachment checks run, so an offline media send can be retried
+  // safely after the first copy already claimed its attachment. Another
+  // account reusing the same id is refused rather than shown someone else's row.
+  const existing = await findByClientId(input.conversationId, input.clientId);
+  if (existing) {
+    if (existing.senderId !== userId) throw conflict('That client id is already in use');
+    return { message: toMessage(existing, userId), duplicate: true };
+  }
 
   if (conversation.type === 'DIRECT') {
     const recipients = (await getParticipantIds(conversation.id)).filter(
@@ -150,6 +165,7 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
     attachmentIds,
     viewOnce: input.viewOnce,
   });
+  if (row.senderId !== userId) throw conflict('That client id is already in use');
 
   const message = toMessage(row, userId);
   if (!duplicate) {
