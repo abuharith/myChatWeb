@@ -313,6 +313,36 @@ describe('security pass', () => {
     expect(fileDelivery.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
   });
 
+  it('accepts audio/x-m4a uploads and stores them as audio/mp4', async () => {
+    const m4a = Buffer.concat([
+      Buffer.from([0, 0, 0, 20]),
+      Buffer.from('ftypM4A '),
+      Buffer.from([0, 0, 0, 0]),
+    ]);
+    const presigned = await presign(ownerToken, 'AUDIO', 'audio/x-m4a', m4a.length).expect(201);
+    uploadIds.push(presigned.body.data.uploadId as string);
+    expect(presigned.body.data.key).toMatch(/\.m4a$/);
+    expect(presigned.body.data.headers['content-type']).toBe('audio/mp4');
+
+    const put = await putObject(presigned.body.data.url as string, m4a, 'audio/mp4');
+    expect(put.status).toBe(200);
+    const completed = await request(app)
+      .post(`/v1/uploads/${presigned.body.data.uploadId as string}/complete`)
+      .set(auth(ownerToken))
+      .send({ durationMs: 1000 })
+      .expect(200);
+    const attachmentId = completed.body.data.attachment.id as string;
+    attachmentIds.push(attachmentId);
+    expect(completed.body.data.attachment.mimeType).toBe('audio/mp4');
+
+    const stored = await prisma.attachment.findUniqueOrThrow({ where: { id: attachmentId } });
+    expect(stored.mimeType).toBe('audio/mp4');
+    const sent = await sendAttachment(ownerToken, attachmentId);
+    const delivery = await request(app).get(sent.url).expect(200);
+    expect(delivery.headers['content-type']).toBe('audio/mp4');
+    expect(delivery.headers['content-disposition']).toBe('inline; filename="voidlink-audio.m4a"');
+  });
+
   it('refuses outsider socket sends and does not let them join a conversation room', async () => {
     const messagesBefore = await prisma.message.count({ where: { conversationId } });
     const chat = await connect(outsiderToken);

@@ -107,6 +107,16 @@ function baseMimeType(mimeType: string): string {
   return (mimeType.split(';')[0] ?? '').trim().toLowerCase();
 }
 
+/** Old or browser-specific names that mean the same allow-listed type. */
+const MIME_ALIASES: Record<string, string> = {
+  'audio/x-m4a': 'audio/mp4',
+};
+
+function canonicalMimeType(mimeType: string): string {
+  const base = baseMimeType(mimeType);
+  return MIME_ALIASES[base] ?? base;
+}
+
 /** The per-kind size cap is enforced by `presignUploadSchema`; only MIME fit remains here. */
 function assertMimeAllowed(kind: AttachmentKind, mimeType: string): void {
   const allowedMimes =
@@ -355,7 +365,7 @@ async function processAudio(
 
 export async function presignUpload(userId: string, raw: unknown): Promise<PresignedUploadDTO> {
   const input = presignUploadSchema.parse(raw);
-  const mimeType = baseMimeType(input.mimeType);
+  const mimeType = canonicalMimeType(input.mimeType);
   assertMimeAllowed(input.kind, mimeType);
 
   const id = randomUUID();

@@ -55,4 +55,13 @@ describe('upload content sniffing', () => {
       ),
     ).toBe(true);
   });
+
+  it('accepts audio/x-m4a as the same container as audio/mp4', () => {
+    const m4a = Buffer.concat([bytes(0, 0, 0, 20), Buffer.from('ftypM4A '), bytes(0, 0, 0, 0)]);
+    const isomAudio = Buffer.concat([bytes(0, 0, 0, 20), Buffer.from('ftypisom'), bytes(0, 0, 0, 0)]);
+    expect(matchesDeclaredMime(m4a, 'audio/x-m4a')).toBe(true);
+    expect(matchesDeclaredMime(isomAudio, 'audio/x-m4a')).toBe(true);
+    expect(matchesDeclaredMime(m4a, 'audio/x-m4a;codecs=mp4a.40.2')).toBe(true);
+    expect(matchesDeclaredMime(Buffer.from('not audio'), 'audio/x-m4a')).toBe(false);
+  });
 });
