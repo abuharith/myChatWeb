@@ -14,6 +14,8 @@ COPY apps/web apps/web
 RUN npm run build -w @voidlink/web
 
 FROM nginx:1.27-alpine
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# The official nginx entrypoint fills ${PUBLIC_HOST} into the template before it
+# starts, so the CSP names the real Tailscale host instead of a wildcard.
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

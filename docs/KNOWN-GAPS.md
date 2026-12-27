@@ -44,7 +44,7 @@ this section with the dated automatic and checklist results.
 - A reset ends every refresh session and now also ends every issued access
   token and live socket at once (H4).
 - The reset route shares the auth limit of 10 tries a minute per IP; the admin
-  route has no limit of its own.
+  route uses the admin limit of 60 actions a minute per admin account (H7).
 - The whole flow was checked in headless Chromium at 360×800 (sign-up code,
   Welcome order, reset, admin-issued code; screenshots 15–19 in
   `docs/usability-test/`). It was not tried on a real phone.
@@ -155,6 +155,59 @@ this section with the dated automatic and checklist results.
   and was not viewed in a real browser. Docker log rotation (`json-file`,
   10 MB × 3 per container) is set on all 7 production services but was not
   checked with a real Docker daemon.
+
+## Security pass (H7)
+
+- Auth and reset no longer reveal whether an account exists or is banned:
+  unknown names run a dummy hash check, and the ban check runs only after a
+  correct password or recovery code. Wrong secret and unknown account give the
+  same `401`; a banned account with the right secret gives `403`. Covered by
+  `apps/server/tests/security.test.ts` against the dev database; the timing
+  equality of the dummy hash was not measured on a real host.
+- Rate limits now cover `/auth/refresh`, `/auth/logout`, `/auth/me` (60 per
+  minute per IP), every `/v1/admin/*` route including admin recovery codes (60
+  per minute per admin account) and upload completion (shared upload bucket).
+  The admin and session buckets use the shared Redis store when `REDIS_URL` is
+  set; unit tests use a fake Redis. The sign-in limiter stays off in test mode,
+  so its real 10-per-minute 429 was not observed in this test run. There is no
+  per-username lockout, so a distributed attack can still try passwords.
+- Upload completion now sniffs the first 4 KiB and rejects content that does
+  not match the declared allow-listed type, including HTML/XML/SVG markup
+  declared as an image or `text/plain`. Magic-byte checks cover the allowed
+  formats only; they are not a virus scanner, and a malformed PDF/ZIP/text
+  file that starts with the right header gets through the type check. Image
+  decode failures return `400`. No client file name is stored; files are
+  served as `Content-Disposition: attachment` with a generated name, images and
+  video/audio inline, all with `nosniff`, a sandbox CSP and
+  `Cross-Origin-Resource-Policy: same-origin`. Existing media rows created
+  before H7 are still served under the new headers; they are not re-checked.
+- Presigned upload links are capped at 15 minutes (`UPLOAD_URL_TTL_SECONDS` max
+  900). Attachment delivery URLs still default to 1 hour and can be configured
+  up to 24 hours; view-once links remain capped at 300 seconds. A signed media
+  URL is a bearer link usable by anyone who has it until it expires.
+- The web CSP and security headers live in `docker/nginx.conf`, now an envsubst
+  template with `PUBLIC_HOST` passed by compose. It allows `script-src 'self'`,
+  inline style attributes, the media host `:9443` and LiveKit
+  `wss://<host>:7443`. The guards and API header tests pass, but the nginx
+  template and CSP were not run in a real Docker/nginx container or viewed in a
+  real browser in this environment; check headers with `curl -sI` or
+  `scripts/smoke.sh` after deploy and check the browser console for CSP
+  violations (LiveKit, service worker, uploads, media, push). The dev Vite
+  server does not send this CSP.
+- CORS and socket.IO allow only `WEB_ORIGIN`; no wildcard. The API helmet CSP is
+  `default-src 'none'`; media routes override it with the sandbox policy.
+- Log scrubbing redacts sensitive keys, bearer tokens, signed query secrets and
+  error stacks. It cannot detect a secret pasted into a message-free field with
+  an innocent key, and it does not scrub data written by nginx, Docker,
+  PostgreSQL or other processes.
+- Socket handlers use the same membership-checked services as HTTP and no
+  longer return raw internal error messages on acks. Tests cover an outsider
+  send and a silent outsider room join; not every event was exercised over a
+  live socket in this pass, and call/signaling membership relies on existing
+  tests.
+- No independent penetration test, fuzzing or load test was done. `docs/SECURITY.md`
+  records the remaining trust limits: no end-to-end encryption, no antivirus
+  scanning, unencrypted backups, push provider visibility and host/tailnet trust.
 
 ## Chat actions and composer (WP7 / C1)
 

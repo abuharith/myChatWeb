@@ -1,0 +1,181 @@
+# VoidLink — Security
+
+What this build protects, what it does not protect, and who can see what. This
+is a small self-hosted app for a tailnet of friends, not a hardened public
+service. Read the limits before trusting it with sensitive material.
+
+## What is protected
+
+### Accounts, sessions and recovery
+
+- Passwords and recovery codes are stored only as Argon2id hashes. Recovery
+  codes are shown once at sign-up or admin reset and are never stored in clear
+  text.
+- Access tokens are signed JWTs valid for 15 minutes (`tv` carries the account
+  token version). Refresh tokens live in an `HttpOnly`, `Secure` (in
+  production), `SameSite=Lax` cookie scoped to `/v1/auth`.
+- `tokenVersion` is checked on every authenticated HTTP request and socket
+  handshake. A ban, a password reset and "sign out all devices" bump it and
+  close every live socket of the account.
+- Sign-in and password reset do not reveal whether an account exists or is
+  banned. Unknown names still run one dummy password/code hash check, and the
+  ban state is returned only after a correct secret. Wrong secret and unknown
+  account give the same `401` and message; a banned account with the right
+  secret gives `403`.
+- Recovery-code reset spends the old code, revokes every session and returns a
+  new code once. Admin-issued codes replace the old code at once and are
+  written to the moderation log.
+
+### Rate limits
+
+| Route group | Budget | Key |
+| --- | --- | --- |
+| `POST /v1/auth/register`, `login`, `reset-password` | 10 per minute | client IP |
+| `POST /v1/auth/refresh`, `logout`, `GET /v1/auth/me` | 60 per minute | client IP |
+| Every `/v1/admin/*` route (including admin recovery codes) | 60 per minute | signed-in admin account |
+| `POST /v1/uploads/presign` and `/v1/uploads/:id/complete` | 40 per minute | client IP |
+| `GET /v1/messages/search` | 30 per minute | signed-in account |
+| `POST /v1/calls` | 6 per minute | signed-in account |
+| Socket sends, edits, pins, forwards, reactions and typing | sliding window in process | account |
+
+With `REDIS_URL`, the auth, session, admin, upload, search and call buckets are
+shared across API instances and survive a restart. The `auth` limiter is off
+only when the server runs as a test server. Socket limits are in memory per API
+instance.
+
+### Conversations, media and admin access
+
+- Every conversation, message, call, pin, reaction, edit, forward, media
+  refresh and conversation-media request checks that the caller is an active
+  participant of that conversation. Outsiders get `403` or `404` without data.
+- Every socket event uses the same services. Chat sends, edits, pins, forwards,
+  reactions, receipts and typing check membership; `conversation:join` joins a
+  room only for an active participant; call and signaling events load the call
+  through the caller's membership and check relay targets. Internal errors are
+  logged, not echoed to the client; only `AppError` messages reach socket acks.
+- Media delivery uses an HMAC-signed, time-limited `/v1/media/:id` URL.
+  Attachment URLs default to 1 hour (`MEDIA_URL_TTL_SECONDS`, max 24 hours);
+  view-once links are at most 300 seconds and are capped by the burn grace
+  window. Story URLs expire with the story (24 hours) and are checked on every
+  read. A signed URL works for anyone who holds it until it expires: treat it
+  as a bearer link.
+- Admin endpoints require the `ADMIN` role. They show reports, the reported
+  message snapshot, account lookup (role, ban state, reports and moderation
+  actions against that account) and aggregate stats. There is no general
+  "read any conversation" admin endpoint.
+- A blocked account is hidden from the blocker's participant list, messages,
+  stories, calls, search and pinned list as described in
+  [API.md](API.md). No account can read a direct or group conversation it has
+  left.
+
+### Uploads and served media
+
+- `POST /v1/uploads/presign` accepts only allow-listed MIME types per kind and
+  enforces size limits before a URL is issued: images 15 MB, video 100 MB,
+  audio/voice/files 25 MB. The S3 bucket is private; the browser uploads with a
+  presigned PUT that expires in at most 900 seconds (`UPLOAD_URL_TTL_SECONDS`).
+- Before an upload is attached, the server reads the first bytes of the stored
+  object and checks the real content against the declared type (JPEG, PNG, GIF,
+  WebP, AVIF, MP4/MOV/M4A, WebM, Ogg, MP3, AAC, WAV, PDF, ZIP, plain text).
+  HTML, XML and SVG markup is detected and refused, including when declared as
+  `text/plain`. A mismatch is `400`; the upload stays `PENDING` and the sweep
+  removes it later.
+- Images are decoded and re-encoded with `sharp` (which drops EXIF/GPS);
+  processing failures are a `400`, not an unhandled error. No client file name
+  is stored or used: storage keys are generated as UUIDs plus an extension.
+- `/v1/media/:id` answers with `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'; sandbox` and
+  `Cross-Origin-Resource-Policy: same-origin`. Photos, audio and video are
+  `Content-Disposition: inline`; files are always
+  `Content-Disposition: attachment` with a generated `voidlink-file.<ext>`
+  name. Deleted, tombstoned, purged and expired media return `404` at once.
+
+### Headers, CSP and CORS
+
+- The web app is served by nginx behind Tailscale HTTPS. `docker/nginx.conf` is
+  an envsubst template (`PUBLIC_HOST` filled at container start) and sends:
+  - Content-Security-Policy:
+    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${PUBLIC_HOST}:9443; media-src 'self' blob: https://${PUBLIC_HOST}:9443; font-src 'self' data:; connect-src 'self' https://${PUBLIC_HOST}:9443 wss://${PUBLIC_HOST}:7443; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`
+  - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+    `Referrer-Policy: strict-origin-when-cross-origin`, HSTS, a
+    `Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin`.
+  There is no inline script, `eval`, wildcard or third-party origin in the
+  policy. The media host on 9443 and LiveKit on `wss://<host>:7443` are the only
+  extra sources. Inline style attributes stay allowed because React sets them.
+- The API sends helmet headers with a strict `default-src 'none'` CSP,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Media responses
+  override the CSP with the sandbox policy above.
+- CORS and the socket.IO handshake allow only `WEB_ORIGIN` (the configured app
+  origin). There is no wildcard and other origins get no
+  `Access-Control-Allow-Origin` header.
+- Cookies are `HttpOnly`, `SameSite=Lax`, scoped to `/v1/auth`; production sets
+  `Secure`. JSON is never serialized into HTML pages.
+
+### Logs
+
+- The server logger removes sensitive fields before writing JSON: keys matching
+  password, secret, token, authorization, cookie, recovery, credential, API key,
+  private key or session id become `[redacted]`. Strings lose bearer tokens and
+  signed URL query secrets (`token`, `sig`, `signature`, `key`, `code`,
+  `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`). Error messages
+  and stacks go through the same string scrub. Circular and very deep objects
+  are cut.
+- Request logs and error logs do not include request bodies or message text by
+  design; if code is added that logs message content, scrubbing will not catch
+  ordinary chat text.
+
+## What is not protected
+
+- **No end-to-end encryption.** The server stores readable message text and
+  media objects. The API process, the database, the S3 store and anyone with
+  access to the host or backups can read conversations and media. The
+  `encrypted` flag is only a marker; there is no key exchange or client-side
+  encryption in this build.
+- **Host and tailnet trust.** Tailscale controls who can reach the ports. A
+  tailnet member who can reach the host ports or tailscale serve endpoints is
+  inside the network boundary. Anyone with root on the host, the Docker socket
+  or `.env.production` can read secrets, the database and all media. The
+  owner's backups are plain files, not encrypted.
+- **Admin and moderator accounts.** An admin can read reported message bodies,
+  account details and the moderation log, and can ban accounts or issue
+  recovery codes. Keep admin accounts few and use strong passwords.
+- **LiveKit and TURN.** Calls are encrypted between client and the LiveKit SFU
+  (WebRTC DTLS-SRTP), but the SFU relays media and can see call metadata and,
+  with host access, call media. TURN relays encrypted packets but sees IP
+  addresses and timing.
+- **Push notifications.** Message and call previews go through the browser push
+  service (for example Mozilla or Google infrastructure), which sees the
+  notification payload. Encrypted and view-once messages send only a generic
+  preview; ordinary message text may be included (up to 140 characters).
+- **File malware.** Uploads are checked for real type and images are re-encoded,
+  but there is no antivirus scanner. PDFs, text files and ZIPs can contain
+  malicious content. Files are served only as attachments with `nosniff` and a
+  sandbox CSP; users still open them at their own risk. There is no server-side
+  document preview or ZIP extraction.
+- **Abuse limits are not DDoS protection.** Limits are per IP or account and
+  are stored in memory unless Redis is set. A distributed attacker can still
+  exhaust CPU, disk or bandwidth. Tailscale and the host firewall are the outer
+  boundary.
+- **No independent security audit or penetration test.** The checks here are
+  unit/integration tests against the dev database and a local S3 stub. The nginx
+  template and CSP were not run in a real Docker/nginx container in this
+  build environment; the owner should confirm headers with `scripts/smoke.sh`
+  and browser devtools after deploy.
+- **Dependencies.** `npm audit --omit=dev` still reports high findings that
+  require breaking upgrades (zod 4, Prisma 7). See
+  [KNOWN-GAPS.md](KNOWN-GAPS.md#dependencies-13).
+
+## Who can see what
+
+| Data | Who can see it |
+| --- | --- |
+| Account profile, contacts, blocks, settings | The account itself; other members see public profile fields; admins see account lookup fields |
+| Conversation messages and attachments | Active participants, plus an admin only for a message included in a report; host/database operators can read all data |
+| Stories | Author, contacts per visibility, favourite contacts for close circle; author sees the viewer list |
+| Calls and signaling | Participants of the call; host/LiveKit stores call metadata; TURN sees IP and timing |
+| Recovery code | Shown once to the account or admin who created it; server stores only its hash |
+| Signed media URL | Anyone holding the unexpired link; participants get it through authenticated endpoints |
+| Reports and moderation log | Reporters see their own reports; admins see all reports, notes and actions against an account |
+| Push subscription endpoint and keys | The owning account; the push service; admins do not get a subscription list endpoint |
+| Server logs | Host operators; secrets and bearer/signed tokens are scrubbed before writing |
+| Host health card | Admins only (API uptime, database/storage/call probes, disk and backup age) |

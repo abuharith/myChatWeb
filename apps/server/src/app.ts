@@ -14,15 +14,33 @@ export function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false, // the API serves JSON only; CSP belongs to the web app
+      // JSON and media only: nothing in an API answer may load or frame content.
+      // The web app sends its own CSP from nginx (docker/nginx.conf).
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+          frameAncestors: ["'none'"],
+          objectSrc: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'no-referrer' },
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
+  // CORS answers only the configured app origin; no wildcard and no echo of
+  // other origins, so a hostile page cannot read API answers with cookies.
   app.use(
     cors({
-      origin: env.WEB_ORIGIN,
+      origin: (origin, callback) => {
+        // No Origin means same-origin or a non-browser client (curl, tests).
+        callback(null, !origin || origin === env.WEB_ORIGIN);
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
     }),
   );
   app.use(express.json({ limit: '1mb' }));

@@ -375,8 +375,12 @@ dashes. On success the password changes, the code is spent, every existing
 session of the account is revoked, a new session is issued and the answer is
 `{ user, accessToken, recoveryCode }` with a fresh code. A wrong code and an
 unknown account both answer `401` with `That username or recovery code is not
-correct`; a banned account is `403`; a malformed code or a short password is
-`400`. The route shares the auth rate limit (10 per minute per IP).
+correct`; a banned account with the right code is `403`, while a wrong code for
+a banned account is the same `401`; a malformed code or a short password is
+`400`. The route shares the auth rate limit (10 per minute per IP). Sign-in
+behaves the same way: an unknown name, a wrong password and a banned account
+with a wrong password all give `401` with `Invalid credentials`; a banned
+account with the right password gives `403` with `This account is suspended`.
 
 ```
 POST /v1/admin/users/:username/recovery-code   (admin only)
@@ -474,7 +478,9 @@ GET /v1/admin/health   (admin only, read-only)
 ```
 
 Answers `{ health }` for the Admin screen's Host health card. A guest gets
-`401`; a signed-in non-admin gets `403`. The route changes nothing. Checks run
+`401`; a signed-in non-admin gets `403`. The route changes nothing. Like every `/v1/admin/*` route it counts against
+the admin limit (60 actions per minute per admin account; the auth, search,
+upload and call limits are listed in [SECURITY.md](SECURITY.md)). Checks run
 in parallel with a 2.5 second timeout each, and one failed probe never fails
 the whole request:
 

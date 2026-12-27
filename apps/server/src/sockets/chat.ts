@@ -83,7 +83,7 @@ export function attachChat(io: ChatServer): void {
         ack({ ok: true, message: result.message });
       } catch (error) {
         fail(socket, error);
-        ack({ ok: false, error: error instanceof Error ? error.message : 'Message failed' });
+        ack({ ok: false, error: error instanceof AppError ? error.message : 'Message failed' });
       }
     });
 
@@ -108,7 +108,7 @@ export function attachChat(io: ChatServer): void {
         ack({ ok: true, messages: result.messages });
       } catch (error) {
         fail(socket, error);
-        ack({ ok: false, error: error instanceof Error ? error.message : 'Forward failed' });
+        ack({ ok: false, error: error instanceof AppError ? error.message : 'Forward failed' });
       }
     });
 
@@ -133,7 +133,7 @@ export function attachChat(io: ChatServer): void {
         ack({ ok: true, message });
       } catch (error) {
         fail(socket, error);
-        ack({ ok: false, error: error instanceof Error ? error.message : 'Pin failed' });
+        ack({ ok: false, error: error instanceof AppError ? error.message : 'Pin failed' });
       }
     });
 
@@ -158,7 +158,7 @@ export function attachChat(io: ChatServer): void {
         ack({ ok: true, message });
       } catch (error) {
         fail(socket, error);
-        ack({ ok: false, error: error instanceof Error ? error.message : 'Edit failed' });
+        ack({ ok: false, error: error instanceof AppError ? error.message : 'Edit failed' });
       }
     });
 
@@ -183,7 +183,7 @@ export function attachChat(io: ChatServer): void {
         ack({ ok: true, reactions: result.reactions });
       } catch (error) {
         fail(socket, error);
-        ack({ ok: false, error: error instanceof Error ? error.message : 'Reaction failed' });
+        ack({ ok: false, error: error instanceof AppError ? error.message : 'Reaction failed' });
       }
     });
 

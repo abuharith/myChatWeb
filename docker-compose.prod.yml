@@ -131,6 +131,9 @@ services:
       dockerfile: docker/web.Dockerfile
     restart: unless-stopped
     logging: *default-logging
+    environment:
+      # nginx fills this into the CSP template at start (media :9443, LiveKit :7443).
+      PUBLIC_HOST: ${PUBLIC_HOST:?Run scripts/generate-secrets.mjs first}
     ports:
       - '127.0.0.1:8080:80'
     depends_on:

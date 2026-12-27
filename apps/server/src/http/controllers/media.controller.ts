@@ -58,6 +58,20 @@ export async function stream(req: Request, res: Response) {
   res.setHeader('Content-Type', media.mimeType);
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', media.viewOnce ? 'private, no-store' : 'private, max-age=300');
+  // A file is always a download; photos, audio and video may show inline.
+  // The file name is generated from the server extension, never the client's.
+  const extension =
+    (media.key.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) ||
+    'bin';
+  const disposition = media.kind === 'FILE' ? 'attachment' : 'inline';
+  res.setHeader(
+    'Content-Disposition',
+    `${disposition}; filename="voidlink-${media.kind.toLowerCase()}.${extension}"`,
+  );
+  // Media never runs as a document, even if a legacy row has a markup type.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   if (object.ContentLength !== undefined) {
     res.setHeader('Content-Length', String(object.ContentLength));
   }

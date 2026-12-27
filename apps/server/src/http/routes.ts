@@ -82,22 +82,53 @@ export function createLimiters(storeFactory: StoreFactory = createRateLimitStore
     message: { error: { code: 'RATE_LIMITED', message: 'Too many searches, wait a minute' } },
   });
 
+  // Session routes are cheap but still reachable without a valid access token
+  // (refresh) or with a stale one, so each client gets a steady budget.
+  const session = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.session,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('session'),
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many requests, wait a minute' } },
+  });
+
+  // Every admin and recovery-code action counts against the signed-in admin,
+  // so one admin token cannot loop account recovery or moderation calls.
+  const admin = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.admin,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('admin'),
+    // authGuard and requireRole run first, so every key is a signed-in admin.
+    keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many admin actions, wait a minute' } },
+  });
+
   const auth = rateLimit({
     windowMs: 60_000,
     limit: RATE_LIMITS.auth,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: storeFactory('auth'),
     // The browser suite registers and signs in several accounts from one IP, so
     // the per-IP sign-in limit is off while the server runs as a test server.
     skip: () => isTest,
     message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
   });
 
-  return { uploads, calls, search, auth };
+  return { uploads, calls, search, session, admin, auth };
 }
 
-const { uploads: uploadLimiter, calls: callLimiter, search: searchLimiter, auth: authLimiter } =
-  createLimiters();
+const {
+  uploads: uploadLimiter,
+  calls: callLimiter,
+  search: searchLimiter,
+  session: sessionLimiter,
+  admin: adminLimiter,
+  auth: authLimiter,
+} = createLimiters();
 
 export function buildRouter(): Router {
   const router = Router();
@@ -119,9 +150,9 @@ export function buildRouter(): Router {
     validateBody(resetPasswordSchema),
     asyncHandler(authController.resetPassword),
   );
-  router.post('/auth/refresh', asyncHandler(authController.refresh));
-  router.post('/auth/logout', asyncHandler(authController.logout));
-  router.get('/auth/me', authGuard, asyncHandler(authController.me));
+  router.post('/auth/refresh', sessionLimiter, asyncHandler(authController.refresh));
+  router.post('/auth/logout', sessionLimiter, asyncHandler(authController.logout));
+  router.get('/auth/me', authGuard, sessionLimiter, asyncHandler(authController.me));
 
   router.get('/users/search', authGuard, asyncHandler(usersController.search));
 
@@ -186,7 +217,12 @@ export function buildRouter(): Router {
     uploadLimiter,
     asyncHandler(mediaController.presign),
   );
-  router.post('/uploads/:id/complete', authGuard, asyncHandler(mediaController.complete));
+  router.post(
+    '/uploads/:id/complete',
+    authGuard,
+    uploadLimiter,
+    asyncHandler(mediaController.complete),
+  );
   router.get('/attachments/:id/url', authGuard, asyncHandler(mediaController.refreshUrls));
   router.post('/attachments/:id/view', authGuard, asyncHandler(mediaController.viewOnce));
   // Token-signed delivery so <img>/<video> can load private objects without a header.
@@ -317,42 +353,49 @@ export function buildRouter(): Router {
     '/admin/reports/:id/dismiss',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.dismiss),
   );
   router.post(
     '/admin/reports/:id/warn',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.warn),
   );
   router.post(
     '/admin/reports/:id/ban',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.ban),
   );
   router.post(
     '/admin/users/:username/recovery-code',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.newRecoveryCode),
   );
   router.get(
     '/admin/users/:username',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.user),
   );
   router.get(
     '/admin/stats',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.stats),
   );
   router.get(
     '/admin/health',
     authGuard,
     requireRole('ADMIN'),
+    adminLimiter,
     asyncHandler(adminController.health),
   );
 
