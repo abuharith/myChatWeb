@@ -59,6 +59,13 @@ export async function listPinned(req: Request, res: Response) {
   res.json({ data: result });
 }
 
+/** Reveals one blocked sender's message to the blocker who tapped it. */
+export async function revealMessage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const message = await messageService.reveal(req.auth.userId, req.params.id ?? '');
+  res.json({ data: { message } });
+}
+
 export async function addReaction(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const input = reactionToggleSchema.parse({

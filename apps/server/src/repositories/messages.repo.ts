@@ -98,6 +98,11 @@ export async function searchMessages(options: SearchMessageOptions): Promise<{
           SELECT 1 FROM message_hides h
           WHERE h."messageId" = m.id AND h."userId" = ${options.userId}
         )
+        -- A blocked sender's messages are invisible to the blocker in search.
+        AND NOT EXISTS (
+          SELECT 1 FROM blocks bl
+          WHERE bl."blockerId" = ${options.userId} AND bl."blockedId" = m."senderId"
+        )
     )
     SELECT r.id, r.seq::text AS seq, r.rank::text AS rank,
            ts_headline('simple', coalesce(m.body, ''), q.query, ${options.headlineOptions}) AS snippet

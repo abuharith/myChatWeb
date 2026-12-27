@@ -334,6 +334,38 @@ describe('message delivery pushes', () => {
     ).toHaveLength(0);
   });
 
+  it('does not push a group message to a recipient who blocked the sender', async () => {
+    const group = await request(app)
+      .post('/v1/conversations')
+      .set(auth(tokens.sender))
+      .send({ type: 'GROUP', title: 'Push block', memberIds: [ids.recipient] })
+      .expect(201);
+    const groupId = group.body.data.conversation.id as string;
+
+    try {
+      await request(app)
+        .post('/v1/contacts/blocks')
+        .set(auth(tokens.recipient))
+        .send({ userId: ids.sender })
+        .expect(201);
+
+      await request(app)
+        .post(`/v1/conversations/${groupId}/messages`)
+        .set(auth(tokens.sender))
+        .send({ clientId: crypto.randomUUID(), type: 'TEXT', body: 'Hidden from push' })
+        .expect(201);
+      await settlePush();
+
+      expect(sendToSubscriptions).not.toHaveBeenCalled();
+    } finally {
+      await request(app)
+        .delete(`/v1/contacts/blocks/${ids.sender}`)
+        .set(auth(tokens.recipient))
+        .expect(200);
+      await prisma.conversation.deleteMany({ where: { id: groupId } });
+    }
+  });
+
   it('answers a send while the push endpoint is stalled', async () => {
     let release!: (result: { enabled: true; sent: number; failed: number; removed: number }) => void;
     const stalled = new Promise<{ enabled: true; sent: number; failed: number; removed: number }>(

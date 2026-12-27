@@ -198,10 +198,41 @@ also see `CLOSE_CIRCLE` stories. `DELETE /v1/contacts/:userId` hides the contact
 without deleting the row, so adding it again restores it.
 
 `POST /v1/contacts/blocks` takes `{ userId, reason? }` and answers the blocked
-account. A block hides the contact from both lists, hides stories both ways and
-stops direct messages and calls in both directions. You must unblock an account
-before you can add it as a contact. `GET /v1/contacts/blocked` lists your blocks;
+account. A block hides the contact from both lists, hides stories both ways,
+stops direct messages and calls in both directions, stops a new group or direct
+chat from adding either account, and refuses direct call answers that were
+ringing when the block was set. You must unblock an account before you can add
+it as a contact. `GET /v1/contacts/blocked` lists your blocks;
 `DELETE /v1/contacts/blocks/:userId` removes one.
+
+A block also applies inside a shared group, on the server:
+
+- The blocked account is left out of the blocker's `ConversationDTO.participants`
+  (the group is not split or hidden; other members still see everyone).
+- The blocked account is not rung for a group call started by the blocker, and
+  the blocker is not rung for a group call started by the blocked account. The
+  call's participant list leaves that pair out.
+- An invite link whose group creator or member blocks the joiner answers
+  `state: 'BLOCKED'` on preview and `403` on join.
+- A group message from a blocked sender arrives collapsed for the blocker: the
+  same `MessageDTO` with `senderBlocked: true` and with `sender`, `body`,
+  `replyTo`, `attachments`, `reactions`, `call` and receipts withheld. The
+  blocker's `MessageDTO`s from other members stay full, and the sender and other
+  members receive the full message. Live `message:new`, `message:update` and
+  `message:deleted` events are tailored per socket the same way.
+- Blocked senders are left out of the blocker's message search hits and pinned
+  list, do not raise the blocker's unread count, and their group preview is
+  `{ body: null, blockedSender: true }`. A reaction or typing event from a
+  blocked account is hidden from the blocker in the shared group. Presence is
+  not shared between blocked accounts either way.
+- A new-message push, and a missed-call push or notification, is not sent to an
+  account that blocked the sender or caller.
+
+`GET /v1/messages/:id/reveal` answers `{ message: MessageDTO }` with the full
+message for a member of its conversation, so the blocker can tap "Blocked user,
+tap to show" and see that one message. A hidden message, a message the caller
+cannot see, or an outsider answers `404`. The next page load shows the message
+collapsed again.
 
 `POST /v1/contacts/reports` takes `{ userId, category, details? }` where
 `category` is `SPAM`, `HARASSMENT`, `NUDITY`, `VIOLENCE`, `IMPERSONATION`, `SCAM`

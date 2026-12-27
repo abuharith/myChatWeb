@@ -139,11 +139,24 @@ export async function pushNewMessage(
   const summary = emptySummary();
 
   const senderId = message.sender?.id;
-  const recipients = [...new Set(recipientIds)].filter((id) => id !== senderId);
+  let recipients = [...new Set(recipientIds)].filter((id) => id !== senderId);
   if (recipients.length === 0 || message.type === 'CALL' || message.type === 'SYSTEM') {
     return summary;
   }
   if (!pushService.isEnabled()) return summary;
+
+  // A blocker never gets a push for a message from the account they blocked.
+  if (senderId) {
+    const blockers = await prisma.block.findMany({
+      where: { blockedId: senderId, blockerId: { in: recipients } },
+      select: { blockerId: true },
+    });
+    if (blockers.length > 0) {
+      const hidden = new Set(blockers.map((row) => row.blockerId));
+      recipients = recipients.filter((id) => !hidden.has(id));
+      if (recipients.length === 0) return summary;
+    }
+  }
 
   // A chat muted by this member stays quiet until its mute window ends.
   const mutedRows = await prisma.participant.findMany({

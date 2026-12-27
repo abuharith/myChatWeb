@@ -87,11 +87,15 @@ export async function createGroup(creatorId: string, title: string, memberIds: s
   });
 }
 
-export async function unreadCount(conversationId: string, userId: string) {
+export async function unreadCount(
+  conversationId: string,
+  userId: string,
+  excludedSenderIds: string[] = [],
+) {
   return prisma.message.count({
     where: {
       conversationId,
-      senderId: { not: userId },
+      senderId: { notIn: [userId, ...excludedSenderIds] },
       deletedForEveryone: false,
       hides: { none: { userId } },
       receipts: { some: { userId, state: { not: 'READ' } } },

@@ -388,14 +388,47 @@ profiles, and a new account for the ban check. Not two browser products.
 - Story media is signed against the story id and served through `/v1/media/:id`;
   a holder of a live token can fetch it until the token or the story expires.
 
+## Blocks (H3)
+
+- A block is enforced on the server for direct messages (create, send, edit,
+  forward, react), direct calls (create and answering a ringing call), new
+  groups, group add and invite links, group call invitations, group messages,
+  search, pins, unread counts, live message/reaction/typing events, group
+  rosters, presence, and message/missed-call push.
+- A shared group is not split or hidden: both accounts stay members and can
+  read each other's messages if the blocker taps to show or the blocked account
+  reads normally. The blocked account is only removed from the blocker's view
+  of the roster, preview, search, pins and events.
+- A group message from a blocked sender reaches the blocker collapsed from the
+  server (`senderBlocked: true`, content withheld). Tapping "Blocked user, tap to show"
+  calls `GET /v1/messages/:id/reveal`; that full copy stays in the open tab
+  until the next page load, which collapses it again.
+- A group call started by a third member can still include both accounts; the
+  LiveKit call tiles and media are not filtered by blocks. A block set during an
+  already answered (active) call does not end it. Group calls started by either
+  blocked account leave the pair out.
+- A reply to a blocked user's message hides the quoted author and text for the
+  blocker (`Blocked user`, no body). The blocked user still sees the full quote.
+- Blocking does not emit a fresh conversation update to open tabs; a member
+  list already on screen changes after the next conversation update or reload.
+- A mention of the blocker by a blocked account sends no push, but the mention
+  text still sits in the collapsed message and is visible after tap to show.
+- Group system notes (for example "B added C") and the call history list can
+  still name the blocked account; shared media is filtered, but old call records
+  stay in both histories.
+- Reveal was checked by server tests (real app, database and sockets) and one
+  jsdom UI test; the collapsed row was not viewed in a real browser or on a
+  phone.
+
 ## Contacts (6d)
 
 - Adding a contact is immediate; there is no request or acceptance step.
 - No QR code or invite link; people are found through the existing name search.
 - The contact alias is stored and returned but the screen does not edit it yet.
 - Reports land in the queue as `OPEN`; the admin dashboard in 6e reads them.
-- Blocks stop direct messages and calls, but a shared group conversation is not
-  split or hidden.
+- Blocks stop direct messages and calls, group creation, group add and invite
+  links, and call invitations; a shared group conversation is not split or
+  hidden (see Blocks (H3)).
 
 ## Settings (WP8)
 

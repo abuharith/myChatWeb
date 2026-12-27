@@ -12,6 +12,7 @@ import { prisma } from '../lib/prisma';
 import * as repo from '../repositories/contacts.repo';
 import { findById as findUserById } from '../repositories/users.repo';
 import { toUserSummary } from './dto';
+import { invalidateAudience } from './presence.service';
 
 function toContact(row: repo.ContactRow): ContactDTO {
   return {
@@ -100,11 +101,14 @@ export async function block(
   input: BlockUserInput,
 ): Promise<BlockedUserDTO> {
   await requireTarget(userId, input.userId);
-  return toBlock(await repo.saveBlock(userId, input.userId, input.reason ?? null));
+  const row = await repo.saveBlock(userId, input.userId, input.reason ?? null);
+  invalidateAudience(userId, input.userId);
+  return toBlock(row);
 }
 
 export async function unblock(userId: string, blockedId: string): Promise<void> {
   await repo.removeBlock(userId, blockedId);
+  invalidateAudience(userId, blockedId);
 }
 
 export async function report(userId: string, input: ReportUserInput): Promise<ReportDTO> {
