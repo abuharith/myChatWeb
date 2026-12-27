@@ -12,14 +12,17 @@ this section with the dated automatic and checklist results.
 
 ## Dependencies (1.3)
 
-`npm audit --omit=dev` still reports high findings that need a breaking upgrade:
+`npm audit --omit=dev` still reports high findings in the Prisma CLI chain:
 
-- `zod` (<4.6.6): patched only in zod 4.6.7. The shared schemas use zod 3, so
-  this needs a zod 4 migration (breaking).
 - `effect` (<=3.22.0) and `deepmerge-ts` (<8.0.0): pulled in by
   `@prisma/config` inside `prisma@6.19.3`, which pins both exact versions and is
-  the last 6.x release. A fix needs Prisma 7 (`npm audit fix --force` proposes
-  prisma@7.10.1), a breaking upgrade of the client and CLI.
+  the last 6.x release. A fix needs Prisma 7.10.1 or later (`npm audit fix
+  --force` currently proposes prisma@8.0.1), a breaking upgrade of the client
+  and CLI.
+- `zod` was updated from 3.23.8 to 4.6.7. The shared and server typechecks and
+  the full server and web suites pass. The schemas are still written in the
+  zod 4 compatibility style; no validation rule or error shape was changed on
+  purpose, and no separate zod 4 migration test was added.
 - `ws` was updated to 8.23.0 (through `engine.io-client@6.6.9`) with
   `npm audit fix`; no `--force` was used.
 
