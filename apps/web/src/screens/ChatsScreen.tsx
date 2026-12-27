@@ -30,6 +30,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
   );
   const presence = useChat((state) => state.presence);
   const online = useChat((state) => state.online);
+  const reconnecting = useChat((state) => state.reconnecting);
   const callPhase = useCallStore((state) => state.phase);
   const callNotice = useCallStore((state) => state.notice);
   const groupCalls = useCallStore((state) => state.groupCalls);
@@ -101,9 +102,11 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
           {title}
         </h1>
         <p className="truncate text-xs text-bone/65">
-          {!online
-            ? 'You are offline'
-            : isGroup
+          {reconnecting
+            ? 'Reconnecting…'
+            : !online
+              ? 'You are offline'
+              : isGroup
               ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
               : status === 'ONLINE'
                 ? 'online'

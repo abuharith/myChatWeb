@@ -64,6 +64,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   const send = useChatStore((state) => state.send);
   const online = useChatStore((state) => state.online);
+  const reconnecting = useChatStore((state) => state.reconnecting);
   const me = useAuthStore((state) => state.user);
   const replyTarget = useChatStore((state) => state.replyTarget);
   const clearReplyTarget = useChatStore((state) => state.clearReplyTarget);
@@ -89,6 +90,10 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   const recorder = useVoiceRecorder();
 
   const uploadAbortRef = useRef<AbortController | null>(null);
+  /** Files that failed to upload in this composer, kept for retry or removal. */
+  const [failedUploads, setFailedUploads] = useState<
+    Array<{ id: string; file: File; name: string; error: string }>
+  >([]);
   const voiceUrlRef = useRef<string | null>(null);
   /** Recording state mirrored in a ref: pointer handlers run before React re-renders. */
   const recordingRef = useRef(false);
@@ -172,6 +177,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     }
     setVoicePreview(null);
     setUploading(null);
+    setFailedUploads([]);
     setSendingVoice(false);
     detachHoldListeners();
     holdRef.current = null;
@@ -283,7 +289,12 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
             notify('Upload cancelled.');
             break;
           }
-          setError(uploadError instanceof Error ? uploadError.message : 'Upload failed');
+          const message = uploadError instanceof Error ? uploadError.message : 'Upload failed';
+          setError(message);
+          setFailedUploads((current) => [
+            ...current,
+            { id: crypto.randomUUID(), file, name: file.name, error: message },
+          ]);
         }
       }
     } finally {
@@ -292,6 +303,43 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
         setUploading(null);
       }
     }
+  };
+
+  const retryFailedUpload = async (id: string) => {
+    const entry = failedUploads.find((item) => item.id === id);
+    if (!entry || uploading) return;
+    setError(null);
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+    setUploading({ name: entry.name, percent: 0 });
+    try {
+      const attachment = await uploadMedia(entry.file, {
+        onProgress: (percent) => setUploading({ name: entry.name, percent }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setStaged((current) => [...current, attachment]);
+      setFailedUploads((current) => current.filter((item) => item.id !== id));
+    } catch (uploadError) {
+      if (controller.signal.aborted) {
+        notify('Upload cancelled.');
+        return;
+      }
+      const message = uploadError instanceof Error ? uploadError.message : 'Upload failed';
+      setError(message);
+      setFailedUploads((current) =>
+        current.map((item) => (item.id === id ? { ...item, error: message } : item)),
+      );
+    } finally {
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+        setUploading(null);
+      }
+    }
+  };
+
+  const removeFailedUpload = (id: string) => {
+    setFailedUploads((current) => current.filter((item) => item.id !== id));
   };
 
   const removeStaged = (id: string) => {
@@ -587,7 +635,9 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
           role="status"
           className="mb-2 text-center text-xs text-[color:var(--ember)]"
         >
-          You are offline. Messages are saved and sent when you reconnect.
+          {reconnecting
+            ? 'Reconnecting… Messages are saved and sent when you reconnect.'
+            : 'You are offline. Messages are saved and sent when you reconnect.'}
         </p>
       ) : null}
 
@@ -645,6 +695,45 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
               style={{ width: `${uploading.percent}%` }}
             />
           </div>
+        </div>
+      ) : null}
+
+      {failedUploads.length > 0 ? (
+        <div data-testid="failed-uploads" className="mb-2 space-y-1">
+          {failedUploads.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between gap-2 border border-[color:var(--hairline)] bg-black/25 px-2 py-1"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-bone/75">
+                  {item.name}
+                </span>
+                <span className="block truncate text-xs text-[color:var(--ember)]">
+                  {item.error}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void retryFailedUpload(item.id)}
+                  disabled={uploading !== null}
+                  aria-label={`Retry upload ${item.name}`}
+                  className="min-h-11 px-2 text-xs font-medium text-[color:var(--titan-gold-300)] underline decoration-dotted disabled:opacity-50"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeFailedUpload(item.id)}
+                  aria-label={`Remove failed upload ${item.name}`}
+                  className="min-h-11 px-2 text-xs font-medium text-bone/70 hover:text-[color:var(--ember)]"
+                >
+                  Remove
+                </button>
+              </span>
+            </div>
+          ))}
         </div>
       ) : null}
 

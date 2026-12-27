@@ -250,6 +250,14 @@ export async function findMessage(id: string) {
   return prisma.message.findUnique({ where: { id }, include: messageInclude });
 }
 
+/** Idempotency lookup: one row per (conversationId, clientId). */
+export async function findByClientId(conversationId: string, clientId: string) {
+  return prisma.message.findUnique({
+    where: { conversationId_clientId: { conversationId, clientId } },
+    include: messageInclude,
+  });
+}
+
 export async function markDelivered(conversationId: string, userId: string, messageIds: string[]) {
   const result = await prisma.messageReceipt.updateMany({
     where: {

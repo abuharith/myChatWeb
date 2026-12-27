@@ -122,6 +122,13 @@ describe('phone chat back stack', () => {
     expect(isChatHistoryEntry(window.history.state)).toBe(true);
   });
 
+  it('shows Reconnecting in the chat header while the socket retries', async () => {
+    chatState.current = baseState({ activeId: 'conv-1', online: false, reconnecting: true });
+    render(React.createElement(ChatsScreen));
+    expect(screen.getByText('Reconnecting…')).toBeTruthy();
+    expect(screen.queryByText('You are offline')).toBeNull();
+  });
+
   it('the header back button steps back in history and closes the chat', async () => {
     const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
     const { closeActive } = await renderWithActive('conv-1');

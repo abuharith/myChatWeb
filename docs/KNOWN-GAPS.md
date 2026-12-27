@@ -78,6 +78,33 @@ this section with the dated automatic and checklist results.
   the client session-ended handler are jsdom tests only and were not viewed in
   a real browser. No real phone or two-device run was done.
 
+## Offline queue, reconnect and failed uploads (H5)
+
+- A queued message survives reload in `voidlink:queue:<userId>`, but its
+  optimistic bubble is not rebuilt from the queue after reload: it appears when
+  the replay is acked. The queue stores attachment ids, not attachment preview
+  metadata, so a queued media bubble also returns only after the ack.
+- The queue waits up to 8 seconds for one ack, then leaves that item at the
+  front. It retries on the next reconnect, Retry click or reload; there is no
+  timer that retries the same connected socket after a missing ack.
+- An explicit refusal removes the queued item and shows the error with Retry.
+  That includes the socket send limit of 30 messages a minute: flushing more
+  than 30 queued messages quickly can leave later ones failed for manual Retry.
+- Reconnect catch-up refreshes the conversation list and the open loaded
+  thread (up to 10 pages). Cached threads that are not open are not fetched
+  again until opened or reloaded; their unread badge still comes from the list.
+  If the catch-up request fails, the open thread is not marked read.
+- Failed composer uploads (photos, videos, files) keep Retry and Remove only
+  while that chat's composer stays mounted; a reload or chat switch clears the
+  list. Retry re-uploads the same file; there is no automatic upload retry or
+  backoff. A failed voice upload keeps its preview so Send voice note can be
+  pressed again, or Discard drops it.
+- Backoff (1 s to 30 s with jitter) and the `Reconnecting…` state are covered
+  by jsdom tests with a mocked socket, and the queue/idempotency rules by server
+  tests against the dev database. No real phone signal loss, slow network or
+  two-device reconnect was tried; the actual socket.io retry timing was not
+  measured. The app still has no offline page navigation.
+
 ## Chat actions and composer (WP7 / C1)
 
 - Viewed in headless Chromium at 360×800: the composer with its voice hint, 44 px
@@ -527,8 +554,8 @@ profiles, and a new account for the ban check. Not two browser products.
   headless Chromium (queue, "Sending" bubble, reconnect flush to "Sent"). A
   real phone losing signal mid-send, and a send that never reconnects, were
   not tried. The queued message stays in `voidlink:queue:<userId>` until the
-  socket reconnects; media sends are refused offline with the existing
-  "Reconnect to send media" error.
+  socket reconnects. H5 later changed media sends to queue too after upload;
+  see the H5 section above.
 - Motion: the in-app Reduced motion switch now also passes
   `reducedMotion="always"` to Framer Motion and sets a global
   `.reduce-motion *` rule (0.01 ms animations and transitions), and the OS
