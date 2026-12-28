@@ -108,7 +108,7 @@ Tailscale):
    is 4.6.7. Two npm overrides keep the Prisma 7.10.1 CLI chain patched. The
    full audit still lists development-only test and S3-stub findings; see
    KNOWN-GAPS.
-7. **Smaller gaps.** The Shared media panel shows the newest 60 items per chat
-   and there is no cross-chat gallery; view-once items are not listed there;
-   the Media dock tab only points to the chat panel; the call-ended note clears
-   after 4 seconds. The full list is in [KNOWN-GAPS.md](KNOWN-GAPS.md).
+7. **Smaller gaps.** The Shared media panel pages older items on demand and
+   lists view-once items; there is no cross-chat gallery; the Media dock tab
+   only points to the chat panel; the call-ended note clears after 4 seconds.
+   The full list is in [KNOWN-GAPS.md](KNOWN-GAPS.md).

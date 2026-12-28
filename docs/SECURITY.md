@@ -53,6 +53,10 @@ instance.
   room only for an active participant; call and signaling events load the call
   through the caller's membership and check relay targets. Internal errors are
   logged, not echoed to the client; only `AppError` messages reach socket acks.
+- Conversation media pages apply the same participant, block, hidden-message
+  and tombstone checks as the message timeline. View-once rows in the list
+  carry no URL or thumbnail; only `POST /v1/attachments/:id/view` issues a
+  one-time link, and it burns the item atomically so a second open gets `410`.
 - Media delivery uses an HMAC-signed, time-limited `/v1/media/:id` URL.
   Attachment URLs default to 1 hour (`MEDIA_URL_TTL_SECONDS`, max 24 hours);
   view-once links are at most 300 seconds and are capped by the burn grace

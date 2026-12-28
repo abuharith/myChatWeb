@@ -69,7 +69,9 @@ message history) and the 120-row window it guards are described in
   first `POST /v1/attachments/:id/view` burns it atomically (`410` afterwards).
 - **Client:** attachment tray with progress, drag/drop and paste, lightbox with zoom and
   download, waveform voice player with speed control, view-once shroud and the gold/violet
-  Dust Dissolve on burn (fade under reduced motion).
+  Dust Dissolve on burn (fade under reduced motion). The Shared media panel pages older
+  items and lists view-once photos and videos as locked tiles that open through the burn
+  endpoint.
 - **Local dev:** the API can host an in-process S3 API so no MinIO/Docker is needed:
 
   ```bash

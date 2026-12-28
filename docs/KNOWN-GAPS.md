@@ -95,13 +95,23 @@ this section with the dated automatic and checklist results.
 
 ## Shared media panel (1.1)
 
-- The panel loads the newest 60 items per chat from
-  `GET /v1/conversations/:id/media`; older items are not paged.
-- View-once media, purged media and media on messages deleted for everyone or
-  hidden for you do not appear. Only photos, videos and voice notes are listed.
-- Voice notes play inline; only photos and videos open in the lightbox.
+- The panel loads shared media newest first in pages of 60 from
+  `GET /v1/conversations/:id/media`. Older items load with the opaque
+  `nextCursor`; `limit=1..60` is accepted. A failed older page shows a retry
+  and keeps the items already on screen.
+- Photos, videos, voice notes and view-once photos and videos are listed.
+  Purged media, media on messages deleted for everyone, media hidden for you
+  and media from a blocked sender do not appear. Files are still not listed.
+- View-once tiles have no URL or thumbnail. Tapping one calls
+  `POST /v1/attachments/:id/view` and opens the one-time link in the same
+  lightbox. Closing marks the tile opened once and it cannot be reopened; the
+  row stays visible until the media sweep purges it. If another tab burns it
+  first, tapping shows an error and the tile clears on the next refresh.
+- Voice notes play inline; photos, videos and view-once media open in the
+  lightbox.
 - The Media dock tab has no cross-chat gallery; it points to the chat side panel.
-- Covered by jsdom tests only; not viewed in a real browser.
+- Covered by server integration tests and jsdom tests only; not viewed in a
+  real browser.
 
 ## Account recovery (WP4b)
 

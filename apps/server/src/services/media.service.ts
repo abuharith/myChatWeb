@@ -13,6 +13,7 @@ import {
   type AttachmentUrlsDTO,
   type CompletedUploadDTO,
   type ConversationMediaItemDTO,
+  type ConversationMediaPage,
   type OpenViewOnceDTO,
   type PresignedUploadDTO,
 } from '@voidlink/shared';
@@ -20,6 +21,7 @@ import { env, MIN_VIEW_ONCE_GRACE_SECONDS } from '../config/env';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
+import type { Prisma } from '../generated/prisma/client';
 import { verifyMediaToken, mediaUrl } from '../lib/media-signing';
 import { matchesDeclaredMime } from '../lib/file-type';
 import {
@@ -591,20 +593,56 @@ const CONVERSATION_MEDIA_BY_FILTER: Record<string, AttachmentKind[]> = {
 };
 const CONVERSATION_MEDIA_LIMIT = 60;
 
+/** Opaque cursor: the message time and attachment id of the last item served. */
+function encodeMediaCursor(createdAt: Date, id: string): string {
+  return Buffer.from(`${createdAt.toISOString()}|${id}`, 'utf8').toString('base64url');
+}
+
+function decodeMediaCursor(value: unknown): { createdAt: Date; id: string } | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return null;
+  try {
+    const text = Buffer.from(value, 'base64url').toString('utf8');
+    const separator = text.indexOf('|');
+    if (separator <= 0 || separator === text.length - 1) return null;
+    const createdAt = new Date(text.slice(0, separator));
+    const id = text.slice(separator + 1);
+    if (Number.isNaN(createdAt.getTime()) || id.length > 128) return null;
+    return { createdAt, id };
+  } catch {
+    return null;
+  }
+}
+
+function parseMediaLimit(value: unknown): number {
+  if (value === undefined) return CONVERSATION_MEDIA_LIMIT;
+  const limit = typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isInteger(limit) || limit < 1 || limit > CONVERSATION_MEDIA_LIMIT) {
+    throw badRequest('Invalid media limit');
+  }
+  return limit;
+}
+
 /**
- * Shared media for one chat. View-once media is left out (it burns on open),
- * as are purged rows and media on tombstones or messages hidden by the caller.
+ * One page of shared media for a chat, newest message first. View-once media
+ * is listed without a URL; its burn endpoint issues the one-time link. Purged
+ * rows and media on tombstones or messages hidden by the caller stay out.
  */
 export async function listConversationMedia(
   userId: string,
   conversationId: string,
-  kind?: unknown,
-): Promise<ConversationMediaItemDTO[]> {
+  query: { kind?: unknown; cursor?: unknown; limit?: unknown },
+): Promise<ConversationMediaPage> {
   let kinds = CONVERSATION_MEDIA_DEFAULT;
-  if (typeof kind === 'string' && kind.length > 0) {
-    const mapped = CONVERSATION_MEDIA_BY_FILTER[kind];
+  if (typeof query.kind === 'string' && query.kind.length > 0) {
+    const mapped = CONVERSATION_MEDIA_BY_FILTER[query.kind];
     if (!mapped) throw badRequest('Unknown media kind');
     kinds = mapped;
+  }
+  const limit = parseMediaLimit(query.limit);
+  let cursor: { createdAt: Date; id: string } | null = null;
+  if (query.cursor !== undefined) {
+    cursor = decodeMediaCursor(query.cursor);
+    if (!cursor) throw badRequest('Invalid media cursor');
   }
 
   const conversation = await prisma.conversation.findFirst({
@@ -619,36 +657,60 @@ export async function listConversationMedia(
 
   // Shared media from a blocked sender stays out of the blocker's panel.
   const blocked = await blockedIdsFor(userId);
+  const messageWhere: Prisma.MessageWhereInput = {
+    conversationId,
+    deletedForEveryone: false,
+    deletedAt: null,
+    hides: { none: { userId } },
+    ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
+  };
   const rows = await prisma.attachment.findMany({
     where: {
       purgedAt: null,
-      viewOnce: false,
       kind: { in: kinds },
-      message: {
-        conversationId,
-        deletedForEveryone: false,
-        deletedAt: null,
-        hides: { none: { userId } },
-        ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
-      },
+      // The cursor is exclusive: the next page starts below the last row's
+      // message time, with the attachment id breaking ties inside one message.
+      ...(cursor
+        ? {
+            OR: [
+              { message: { ...messageWhere, createdAt: { lt: cursor.createdAt } } },
+              {
+                message: { ...messageWhere, createdAt: cursor.createdAt },
+                id: { lt: cursor.id },
+              },
+            ],
+          }
+        : { message: messageWhere }),
     },
     include: { message: { select: { id: true, createdAt: true } } },
-    orderBy: { createdAt: 'desc' },
-    take: 200,
+    orderBy: [{ message: { createdAt: 'desc' } }, { id: 'desc' }],
+    take: limit + 1,
   });
 
-  return rows
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const media = page
     .filter(
       (row): row is typeof row & { message: { id: string; createdAt: Date } } =>
         row.message !== null,
     )
-    .sort((a, b) => b.message.createdAt.getTime() - a.message.createdAt.getTime())
-    .slice(0, CONVERSATION_MEDIA_LIMIT)
-    .map((row) => ({
-      ...toAttachmentDTO(row),
-      messageId: row.message.id,
-      createdAt: row.message.createdAt.toISOString(),
-    }));
+    .map(
+      (row): ConversationMediaItemDTO => ({
+        ...toAttachmentDTO(row),
+        messageId: row.message.id,
+        createdAt: row.message.createdAt.toISOString(),
+      }),
+    );
+
+  return {
+    media,
+    hasMore,
+    nextCursor:
+      hasMore && last?.message
+        ? encodeMediaCursor(last.message.createdAt, last.id)
+        : null,
+  };
 }
 
 export interface ResolvedMedia {

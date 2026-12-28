@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { ConversationMediaItemDTO } from '@voidlink/shared';
+import type { ConversationMediaItemDTO, ConversationMediaPage } from '@voidlink/shared';
 
-// Shared media list for one chat: newest message first, no view-once, no
-// purged rows, no tombstones, no messages hidden by the caller, participants only.
+// Shared media list for one chat: newest message first, with view-once rows but
+// no purged rows, no tombstones, no messages hidden by the caller, participants
+// only, and cursor paging below the newest 60 items.
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
 
@@ -32,6 +33,8 @@ let B: Person;
 let C: Person;
 let directId = '';
 let otherId = '';
+let pagingId = '';
+const pagingItems: Array<Awaited<ReturnType<typeof addMedia>>> = [];
 
 const MIME: Record<string, string> = {
   IMAGE: 'image/jpeg',
@@ -86,6 +89,7 @@ describe('conversation shared media', () => {
   let voice: Awaited<ReturnType<typeof addMedia>>;
   let file: Awaited<ReturnType<typeof addMedia>>;
   let hidden: Awaited<ReturnType<typeof addMedia>>;
+  let viewOnce: Awaited<ReturnType<typeof addMedia>>;
 
   beforeAll(async () => {
     A = await person('a');
@@ -112,40 +116,75 @@ describe('conversation shared media', () => {
     voice = await addMedia(directId, A.id, 'VOICE', { createdAt: new Date(base.getTime() + 3000) });
     file = await addMedia(directId, A.id, 'FILE', { createdAt: new Date(base.getTime() + 4000) });
 
-    // Rows that must never show up in the list.
-    await addMedia(directId, A.id, 'IMAGE', { viewOnce: true, createdAt: new Date(base.getTime() + 5000) });
+    // View-once is listed (without a URL); these rows must never show up.
+    viewOnce = await addMedia(directId, A.id, 'IMAGE', {
+      viewOnce: true,
+      createdAt: new Date(base.getTime() + 5000),
+    });
     await addMedia(directId, A.id, 'IMAGE', { purged: true, createdAt: new Date(base.getTime() + 6000) });
     await addMedia(directId, A.id, 'IMAGE', { deleted: true, createdAt: new Date(base.getTime() + 7000) });
     hidden = await addMedia(directId, B.id, 'IMAGE', { createdAt: new Date(base.getTime() + 8000) });
     await prisma.messageHide.create({ data: { messageId: hidden.message.id, userId: A.id } });
+
+    const paged = await request(app)
+      .post('/v1/conversations')
+      .set(auth(A.token))
+      .send({ type: 'GROUP', title: `Media paging ${suffix}`, memberIds: [C.id] })
+      .expect(201);
+    pagingId = paged.body.data.conversation.id as string;
+    const pageBase = new Date('2026-11-01T10:00:00.000Z');
+    for (let index = 0; index < 65; index += 1) {
+      pagingItems.push(
+        await addMedia(pagingId, A.id, 'IMAGE', {
+          createdAt: new Date(pageBase.getTime() + index * 1000),
+          viewOnce: index === 0,
+        }),
+      );
+    }
   }, 60_000);
 
   afterAll(async () => {
     const people = [A, B, C].filter(Boolean);
     const ids = people.map((p) => p.id);
-    await prisma.conversation.deleteMany({ where: { id: { in: [directId, otherId] } } });
+    await prisma.conversation.deleteMany({ where: { id: { in: [directId, otherId, pagingId] } } });
     await prisma.session.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
   });
 
-  it('lists photos, videos and voice notes newest first and leaves out the rest', async () => {
+  it('lists media newest first, includes view-once without a URL and leaves out the rest', async () => {
     const response = await request(app)
       .get(`/v1/conversations/${directId}/media`)
       .set(auth(A.token))
       .expect(200);
-    const media = response.body.data.media as ConversationMediaItemDTO[];
+    const page = response.body.data as ConversationMediaPage;
+    const media = page.media;
 
-    // `hidden` is hidden for A only; the view-once, purged and tombstoned rows are gone.
-    expect(media.map((item) => item.id)).toEqual([voice.attachment.id, video.attachment.id, photo.attachment.id]);
-    for (const item of media) {
+    // `hidden` is hidden for A only; the purged and tombstoned rows are gone.
+    expect(media.map((item) => item.id)).toEqual([
+      viewOnce.attachment.id,
+      voice.attachment.id,
+      video.attachment.id,
+      photo.attachment.id,
+    ]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+    expect(media[0]).toMatchObject({
+      viewOnce: true,
+      url: null,
+      thumbnailUrl: null,
+      openedAt: null,
+    });
+    for (const item of media.slice(1)) {
       expect(item.url).toMatch(/^\/v1\/media\//);
       expect(item.viewOnce).toBe(false);
-      expect(item.messageId).toBeTruthy();
-      expect(Date.parse(item.createdAt)).toBeGreaterThan(0);
     }
-    expect(media[0]!.kind).toBe('VOICE');
-    expect(media[1]!.thumbnailUrl).toMatch(/^\/v1\/media\//);
+    for (const row of media) {
+      expect(row.messageId).toBeTruthy();
+      expect(Date.parse(row.createdAt)).toBeGreaterThan(0);
+    }
+    expect(media[1]!.kind).toBe('VOICE');
+    expect(media[2]!.thumbnailUrl).toMatch(/^\/v1\/media\//);
 
     // B does not hide `hidden`, so it is in B's list, newest first.
     const forB = await request(app)
@@ -162,6 +201,7 @@ describe('conversation shared media', () => {
       .expect(200);
     expect((images.body.data.media as ConversationMediaItemDTO[]).map((item) => item.id)).toEqual([
       hidden.attachment.id,
+      viewOnce.attachment.id,
       photo.attachment.id,
     ]);
 
@@ -178,6 +218,72 @@ describe('conversation shared media', () => {
       .set(auth(A.token))
       .expect(400);
     expect(bogus.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('pages older media with an opaque cursor and keeps view-once on the older page', async () => {
+    const first = await request(app)
+      .get(`/v1/conversations/${pagingId}/media`)
+      .set(auth(A.token))
+      .expect(200);
+    const page1 = first.body.data as ConversationMediaPage;
+    expect(page1.media).toHaveLength(60);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toEqual(expect.any(String));
+    expect(page1.media[0]!.id).toBe(pagingItems[64]!.attachment.id);
+    expect(page1.media[59]!.id).toBe(pagingItems[5]!.attachment.id);
+
+    const second = await request(app)
+      .get(`/v1/conversations/${pagingId}/media?cursor=${encodeURIComponent(page1.nextCursor!)}`)
+      .set(auth(A.token))
+      .expect(200);
+    const page2 = second.body.data as ConversationMediaPage;
+    expect(page2.media.map((item) => item.id)).toEqual(
+      [4, 3, 2, 1, 0].map((index) => pagingItems[index]!.attachment.id),
+    );
+    expect(page2.hasMore).toBe(false);
+    expect(page2.nextCursor).toBeNull();
+    expect(page2.media.at(-1)).toMatchObject({
+      viewOnce: true,
+      url: null,
+      thumbnailUrl: null,
+      openedAt: null,
+    });
+
+    const combined = [...page1.media, ...page2.media].map((item) => item.id);
+    expect(new Set(combined).size).toBe(65);
+  });
+
+  it('honours a smaller limit and refuses bad paging input', async () => {
+    const first = await request(app)
+      .get(`/v1/conversations/${pagingId}/media?kind=image&limit=2`)
+      .set(auth(A.token))
+      .expect(200);
+    const page1 = first.body.data as ConversationMediaPage;
+    expect(page1.media.map((item) => item.id)).toEqual([
+      pagingItems[64]!.attachment.id,
+      pagingItems[63]!.attachment.id,
+    ]);
+    expect(page1.hasMore).toBe(true);
+
+    const second = await request(app)
+      .get(
+        `/v1/conversations/${pagingId}/media?kind=image&limit=2&cursor=${encodeURIComponent(page1.nextCursor!)}`,
+      )
+      .set(auth(A.token))
+      .expect(200);
+    const page2 = second.body.data as ConversationMediaPage;
+    expect(page2.media.map((item) => item.id)).toEqual([
+      pagingItems[62]!.attachment.id,
+      pagingItems[61]!.attachment.id,
+    ]);
+
+    for (const query of ['cursor=not-a-cursor', 'limit=0', 'limit=61', 'limit=abc']) {
+      const bad = await request(app)
+        .get(`/v1/conversations/${pagingId}/media?${query}`)
+        .set(auth(A.token))
+        .expect(400);
+      expect(bad.body.error.code).toBe('BAD_REQUEST');
+    }
   });
 
   it('allows only participants and requires a session', async () => {

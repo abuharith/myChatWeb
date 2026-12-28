@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ConversationMediaItemDTO } from '@voidlink/shared';
+import type { ConversationMediaItemDTO, ConversationMediaPage } from '@voidlink/shared';
 import { api } from '../../lib/api';
 import { useAttachmentUrls } from '../../hooks/useAttachmentUrls';
 import { useChatStore } from '../../store/chat';
@@ -99,11 +99,72 @@ function VideoTile({
   );
 }
 
+function ViewOnceTile({
+  item,
+  onOpen,
+}: {
+  item: ConversationMediaItemDTO;
+  onOpen: (item: ConversationMediaItemDTO) => void;
+}) {
+  const opened = Boolean(item.openedAt);
+  return (
+    <button
+      type="button"
+      disabled={opened}
+      onClick={() => onOpen(item)}
+      aria-label={opened ? 'View-once media already opened' : 'Open view-once media'}
+      className={
+        opened
+          ? 'relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden border border-[color:var(--hairline)] bg-black/40 text-bone/60'
+          : 'relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden border border-[color:rgba(201,162,39,0.45)] bg-black/40 text-[color:var(--titan-gold-300)]'
+      }
+    >
+      {!opened && item.blurhash ? <Blurhash hash={item.blurhash} /> : null}
+      {!opened && !item.blurhash ? (
+        <span
+          aria-hidden
+          className="absolute inset-0 bg-[radial-gradient(circle_at_35%_30%,rgba(155,92,255,0.35),rgba(8,5,14,0.9))]"
+        />
+      ) : null}
+      <span className="relative z-10 flex flex-col items-center gap-0.5 px-1 text-center">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+          {opened ? (
+            <path
+              d="M4 4l16 16M10.6 6.2A9.9 9.9 0 0 1 12 6c5 0 9 4.2 9 6 0 .8-.9 2.2-2.5 3.5M6.4 8.1C4.6 9.5 3 11.3 3 12c0 1.8 4 6 9 6 1.6 0 3-.4 4.2-1.1"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          ) : (
+            <>
+              <path
+                d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            </>
+          )}
+        </svg>
+        <span className="text-xs font-medium">{opened ? 'opened once' : 'view once'}</span>
+        {!opened ? <span className="text-xs text-bone/60">burns on close</span> : null}
+      </span>
+    </button>
+  );
+}
+
 export function SharedMediaPanel({ conversationId }: { conversationId: string }) {
   const [items, setItems] = useState<ConversationMediaItemDTO[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<LightboxItem | null>(null);
   const requestRef = useRef(0);
 
@@ -115,23 +176,91 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
     setItems([]);
     setLoaded(false);
     setViewer(null);
+    setHasMore(false);
+    setNextCursor(null);
+    setLoadingMore(false);
+    setMoreError(false);
+    setActionError(null);
   }, [conversationId]);
 
   useEffect(() => {
     const request = ++requestRef.current;
     setError(false);
+    setMoreError(false);
+    setLoadingMore(false);
+    setActionError(null);
     api
-      .get<{ media: ConversationMediaItemDTO[] }>(`/v1/conversations/${conversationId}/media`)
-      .then((data) => {
+      .get<ConversationMediaPage>(`/v1/conversations/${conversationId}/media`)
+      .then((page) => {
         if (request !== requestRef.current) return;
-        setItems(Array.isArray(data?.media) ? data.media : []);
+        setItems(Array.isArray(page?.media) ? page.media : []);
+        setHasMore(Boolean(page?.hasMore));
+        setNextCursor(typeof page?.nextCursor === 'string' ? page.nextCursor : null);
         setLoaded(true);
       })
       .catch(() => {
         if (request !== requestRef.current) return;
         setError(true);
+        setHasMore(false);
+        setNextCursor(null);
       });
   }, [conversationId, revision, reloadToken]);
+
+  const loadOlder = async () => {
+    if (!nextCursor || loadingMore) return;
+    const request = requestRef.current;
+    setLoadingMore(true);
+    setMoreError(false);
+    try {
+      const page = await api.get<ConversationMediaPage>(
+        `/v1/conversations/${conversationId}/media?cursor=${encodeURIComponent(nextCursor)}`,
+      );
+      if (request !== requestRef.current) return;
+      setItems((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        const older = Array.isArray(page?.media) ? page.media : [];
+        return [...current, ...older.filter((item) => !seen.has(item.id))];
+      });
+      setHasMore(Boolean(page?.hasMore));
+      setNextCursor(typeof page?.nextCursor === 'string' ? page.nextCursor : null);
+    } catch {
+      if (request !== requestRef.current) return;
+      setMoreError(true);
+    } finally {
+      if (request === requestRef.current) setLoadingMore(false);
+    }
+  };
+
+  const openViewOnce = async (item: ConversationMediaItemDTO) => {
+    setActionError(null);
+    try {
+      const data = await api.post<{ url: string; expiresAt: string }>(
+        `/v1/attachments/${item.id}/view`,
+      );
+      if (data?.url) {
+        setViewer({
+          url: data.url,
+          kind: item.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE',
+          viewOnce: true,
+          attachmentId: item.id,
+        });
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not open this view-once item.');
+    }
+  };
+
+  const burnViewer = () => {
+    if (!viewer?.attachmentId || !viewer.viewOnce) return;
+    const openedAt = new Date().toISOString();
+    setItems((current) =>
+      current.map((item) =>
+        item.id === viewer.attachmentId
+          ? { ...item, openedAt, url: null, thumbnailUrl: null }
+          : item,
+      ),
+    );
+  };
 
   const visual = items.filter((item) => item.kind === 'IMAGE' || item.kind === 'VIDEO');
   const voices = items.filter((item) => item.kind === 'VOICE');
@@ -159,8 +288,8 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
         <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">
           <GemIcon gem="amber" size={22} className="opacity-60" />
           <p className="mt-2 text-xs leading-relaxed text-bone/60">
-            Photos, videos and voice notes from this chat appear here. Send one with the
-            + button in the message box.
+            Photos, videos, voice notes and view-once media from this chat appear here.
+            Send one with the + button in the message box.
           </p>
         </div>
       ) : null}
@@ -169,7 +298,9 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
         <div role="list" aria-label="Shared photos and videos" className="grid grid-cols-3 gap-1.5">
           {visual.map((item) => (
             <div role="listitem" key={item.id}>
-              {item.kind === 'IMAGE' ? (
+              {item.viewOnce ? (
+                <ViewOnceTile item={item} onOpen={(target) => void openViewOnce(target)} />
+              ) : item.kind === 'IMAGE' ? (
                 <PhotoTile item={item} onOpen={setViewer} />
               ) : (
                 <VideoTile item={item} onOpen={setViewer} />
@@ -192,7 +323,31 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
         </ul>
       ) : null}
 
-      <Lightbox item={viewer} onClose={() => setViewer(null)} />
+      {actionError ? (
+        <p role="alert" className="mt-2 text-xs text-[color:var(--ember)]">
+          {actionError}
+        </p>
+      ) : null}
+
+      {hasMore ? (
+        <div className="mt-3 flex flex-col items-center gap-1.5">
+          {moreError ? (
+            <p role="alert" className="text-xs text-[color:var(--ember)]">
+              Older media could not load. Check your connection and try again.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void loadOlder()}
+            disabled={loadingMore}
+            className="inline-flex min-h-11 items-center rounded-lg border border-[color:var(--hairline)] px-3 text-xs font-medium text-bone/65 transition-colors hover:text-[color:var(--titan-gold-300)] disabled:opacity-40"
+          >
+            {loadingMore ? 'Loading older media…' : moreError ? 'Retry older media' : 'Load older media'}
+          </button>
+        </div>
+      ) : null}
+
+      <Lightbox item={viewer} onClose={() => setViewer(null)} onBurn={burnViewer} />
     </Panel>
   );
 }
