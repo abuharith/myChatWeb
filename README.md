@@ -19,11 +19,11 @@ docker compose up -d postgres redis minio
 # or: npm run db:local -w @voidlink/server   (port 55432)
 
 # 2. Schema, demo data, API
-cd apps/server
 export DATABASE_URL="postgresql://voidlink:voidlink@localhost:5432/voidlink"
+npx prisma generate
 npx prisma migrate deploy
-npx tsx prisma/seed.ts
-npm run dev            # API + sockets on :4000
+npm run db:seed -w @voidlink/server
+npm run dev -w @voidlink/server   # API + sockets on :4000
 
 # 3. Web (second terminal, repo root)
 npm run dev            # http://localhost:3000
@@ -37,7 +37,7 @@ Checks: `npm run verify` runs them all — shared/server/web typechecks, the ser
 tests, `media:verify` and the web build — against the local embedded PostgreSQL
 (started on demand; this is what CI runs). Individually: `npm run typecheck` ·
 `npm test -w @voidlink/server` (needs PostgreSQL) ·
-`node apps/server/scripts/verify-search.mjs` · `node apps/server/scripts/smoke-realtime.mjs` ·
+`node apps/server/scripts/verify-search.mjs` · `node --import tsx apps/server/scripts/smoke-realtime.mjs` ·
 `npm run media:verify -w @voidlink/server` (self-contained: spins up S3 + FFmpeg).
 The browser suite (real Chromium, embedded PostgreSQL, position-preserving
 message history) and the 120-row window it guards are described in

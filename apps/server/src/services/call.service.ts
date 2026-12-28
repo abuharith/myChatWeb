@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { AccessToken } from 'livekit-server-sdk';
 import type {
   CallCredentialsDTO,

@@ -194,6 +194,10 @@ if (/script-src[^;]*unsafe-(inline|eval)|default-src[^;]*\*/.test(nginx)) {
 if (!nginx.includes('${PUBLIC_HOST}')) {
   failures.push('docker/nginx.conf: CSP must use the PUBLIC_HOST template value, not a fixed host');
 }
+const serverDockerfile = readFileSync(resolve(root, 'docker/server.Dockerfile'), 'utf8');
+if (!/^COPY .*prisma\.config\.ts/m.test(serverDockerfile)) {
+  failures.push('docker/server.Dockerfile: prisma.config.ts must be copied for generate and migrate');
+}
 const webDockerfile = readFileSync(resolve(root, 'docker/web.Dockerfile'), 'utf8');
 if (!webDockerfile.includes('/etc/nginx/templates/default.conf.template')) {
   failures.push('docker/web.Dockerfile: nginx config must be installed as an envsubst template');

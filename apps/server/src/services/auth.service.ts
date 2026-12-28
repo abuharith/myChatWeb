@@ -13,7 +13,7 @@ import {
   verifyRefreshToken,
 } from '../lib/tokens';
 import { createUser, findByIdentifier } from '../repositories/users.repo';
-import type { User } from '@prisma/client';
+import type { User } from '../generated/prisma/client';
 import { disconnectUserSockets } from '../lib/realtime';
 import * as pushService from './push.service';
 

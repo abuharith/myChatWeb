@@ -12,19 +12,56 @@ this section with the dated automatic and checklist results.
 
 ## Dependencies (1.3)
 
-`npm audit --omit=dev` still reports high findings in the Prisma CLI chain:
+`npm audit --omit=dev` now reports 0 vulnerabilities. The fixes are:
 
-- `effect` (<=3.22.0) and `deepmerge-ts` (<8.0.0): pulled in by
-  `@prisma/config` inside `prisma@6.19.3`, which pins both exact versions and is
-  the last 6.x release. A fix needs Prisma 7.10.1 or later (`npm audit fix
-  --force` currently proposes prisma@8.0.1), a breaking upgrade of the client
-  and CLI.
-- `zod` was updated from 3.23.8 to 4.6.7. The shared and server typechecks and
-  the full server and web suites pass. The schemas are still written in the
-  zod 4 compatibility style; no validation rule or error shape was changed on
+- `zod` 3.23.8 to 4.6.7. The schemas are still written in the zod 4
+  compatibility style; no validation rule or error shape was changed on
   purpose, and no separate zod 4 migration test was added.
-- `ws` was updated to 8.23.0 (through `engine.io-client@6.6.9`) with
-  `npm audit fix`; no `--force` was used.
+- Prisma 6.19.3 to 7.10.1, with `@prisma/adapter-pg` 7.10.1. See the Prisma 7
+  section below for the migration details.
+- `ws` 8.23.0 (through `engine.io-client@6.6.9`).
+- Two npm `overrides` keep the Prisma 7.10.1 CLI chain clear: `effect` 3.22.1
+  (it pins 3.20.0) and `mysql2` 3.25.0 (it pins 3.24.4). The app uses
+  PostgreSQL, so `mysql2` is only part of Prisma Studio's CLI install. These
+  versions are outside Prisma's exact pins; `prisma generate`, `prisma migrate
+  deploy`, `prisma validate` and the server tests pass with them. Remove the
+  overrides when Prisma ships a 7.x release with the fixes, or move to Prisma 8.
+- `npm audit` without `--omit=dev` still lists 11 findings in development-only
+  tools: `vitest`/`tinypool`/`esbuild`/`vite` and the local S3 stub `s3rver`
+  with `busboy`/`dicer`/`koa`/`fast-xml-parser`. Fixing them needs breaking
+  major upgrades (vitest 5, vite 8, or replacing s3rver); they are not in the
+  production image.
+
+## Prisma 7 upgrade
+
+- The schema uses the `prisma-client` generator and writes to
+  `apps/server/src/generated/prisma`, which is ignored by Git. A fresh checkout
+  must run `npx prisma generate` after install; `npm run verify` and the API
+  image do this. The runtime creates clients with `@prisma/adapter-pg` and the
+  old `datasources` option is gone.
+- `prisma.config.ts` at the repository root holds the schema path, migrations
+  path and `DATABASE_URL`. Prisma 7 does not load `.env` files itself, so run
+  CLI commands with `DATABASE_URL` set in the environment. Commands run from
+  `apps/server` or `apps/web` pass `--config ../../prisma.config.ts`. The API
+  image now copies `prisma.config.ts`; `scripts/check-prod-defaults.mjs` guards
+  that copy.
+- The dev database was empty, so the 13 migrations were applied from scratch
+  with `prisma migrate deploy`; a query through the new adapter worked and the
+  server tests passed (233/233). The connection pool now uses the `pg` driver's
+  defaults instead of Prisma 6's pool settings; pool size and connect timeout
+  were not measured. One `pg` deprecation warning about overlapping
+  `client.query()` calls appeared during the concurrent call-race test; the
+  test passed.
+- Not run after this upgrade: a real Docker image build or container start,
+  `scripts/restore.sh` on a real host, the Playwright browser suite (its 16
+  tests compile with `playwright test --list` from `apps/web`, but were not
+  run), and `smoke-realtime` against a live API. The updated `db:seed` and
+  `admin:first` scripts ran against the dev database. The updated commands,
+  image copy and adapter wiring are covered by typechecks, `prisma validate`,
+  migration, the server tests and the production-defaults guard only.
+- Prisma 8.0.1 also clears the audit, but it replaces the client and schema
+  tooling with its own ORM packages. That migration is much larger and was not
+  attempted here.
 
 ## Shared media panel (1.1)
 

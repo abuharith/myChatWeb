@@ -53,7 +53,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Generate Prisma client
-        run: npx prisma generate --schema apps/server/prisma/schema.prisma
+        run: npx prisma generate --config prisma.config.ts
 
       # A call that hangs must not hold the job for its full 25 minutes: this
       # step gets its own budget, and the upload below still fires on the
@@ -101,7 +101,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Generate Prisma client
-        run: npx prisma generate --schema apps/server/prisma/schema.prisma
+        run: npx prisma generate --config prisma.config.ts
 
       - name: Install LiveKit
         run: |

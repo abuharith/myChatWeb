@@ -1,4 +1,4 @@
-import type { MessageType, Prisma } from '@prisma/client';
+import type { MessageType, Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { conversationInclude, messageInclude } from '../services/dto';
 

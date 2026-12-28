@@ -93,15 +93,15 @@ Do not run the `UPDATE "messages" SET "body" = "body"` line.
 
 ```bash
 cd apps/server
-npx prisma migrate resolve --applied 20260101000500_search_unaccent
-npx prisma migrate resolve --applied 20260101000600_search_backfill_narrow
+npx prisma migrate resolve --config ../../prisma.config.ts --applied 20260101000500_search_unaccent
+npx prisma migrate resolve --config ../../prisma.config.ts --applied 20260101000600_search_backfill_narrow
 ```
 
 ## 4. Checks
 
 ```bash
-npx prisma migrate deploy    # must print "No pending migrations to apply."
-npx prisma migrate status    # must print "Database schema is up to date!"
+npx prisma migrate deploy --config ../../prisma.config.ts    # must print "No pending migrations to apply."
+npx prisma migrate status --config ../../prisma.config.ts    # must print "Database schema is up to date!"
 ```
 
 Then run these queries. Every result must match the comment.
@@ -153,8 +153,8 @@ accented word. Delete the test message afterwards.
 - A check after step 3 fails: undo the two marks, then repeat from step 2.
 
   ```bash
-  npx prisma migrate resolve --rolled-back 20260101000600_search_backfill_narrow
-  npx prisma migrate resolve --rolled-back 20260101000500_search_unaccent
+  npx prisma migrate resolve --config ../../prisma.config.ts --rolled-back 20260101000600_search_backfill_narrow
+  npx prisma migrate resolve --config ../../prisma.config.ts --rolled-back 20260101000500_search_unaccent
   ```
 
   Step 2 is safe to repeat: `CREATE EXTENSION IF NOT EXISTS` and

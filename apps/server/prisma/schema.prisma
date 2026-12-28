@@ -1,16 +1,16 @@
 // VoidLink — canonical data model (Phase 1)
-// Postgres 16 · Prisma 6
+// Postgres 16 · Prisma 7
 // Conventions:
 //   cuid ids, snake_case tables via @@map, soft-delete via deletedAt,
 //   timestamps are UTC timestamptz(3).
 
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ─────────────────────────────────────────────────────────────

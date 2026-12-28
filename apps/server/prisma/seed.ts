@@ -2,10 +2,13 @@
  * Development seed: three titans, a direct thread and a war room.
  * Password for every seeded account: voidlink-dev
  */
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from '@node-rs/argon2';
+import { PrismaClient } from '../src/generated/prisma/client';
 
-const prisma = new PrismaClient();
+const connectionString =
+  process.env.DATABASE_URL ?? 'postgresql://voidlink:voidlink@127.0.0.1:55432/voidlink';
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 const PASSWORD = 'voidlink-dev';
 

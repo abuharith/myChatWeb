@@ -1,4 +1,4 @@
-import type { ModerationActionType, Prisma, ReportStatus } from '@prisma/client';
+import type { ModerationActionType, Prisma, ReportStatus } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { userSummarySelect } from '../services/dto';
 

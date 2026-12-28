@@ -1,4 +1,4 @@
-import type { Prisma, ReportCategory } from '@prisma/client';
+import type { Prisma, ReportCategory } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { userSummarySelect } from '../services/dto';
 
