@@ -110,6 +110,6 @@ Tailscale):
    KNOWN-GAPS.
 7. **Smaller gaps.** The Shared media panel and the Media dock tab gallery
    page older items on demand and list photos, videos, voice notes, files and
-   view-once items; the gallery has no type filter or search; the call-ended
-   note clears after 4 seconds. The full list is in
+   view-once items; the gallery has type filters and a search by chat name or
+   file type; the call-ended note clears after 4 seconds. The full list is in
    [KNOWN-GAPS.md](KNOWN-GAPS.md).

@@ -72,8 +72,8 @@ message history) and the 120-row window it guards are described in
   Dust Dissolve on burn (fade under reduced motion). The Shared media panel pages older
   items and lists photos, videos, voice notes, files and view-once photos and videos;
   view-once tiles open through the burn endpoint and file rows open with a fresh URL. The
-  Media dock tab opens the same media as a cross-chat gallery, with each item's chat
-  name and a link to open that chat.
+  Media dock tab opens the same media as a cross-chat gallery, with type filters, a
+  search by chat name or file type, each item's chat name and a link to open that chat.
 - **Local dev:** the API can host an in-process S3 API so no MinIO/Docker is needed:
 
   ```bash

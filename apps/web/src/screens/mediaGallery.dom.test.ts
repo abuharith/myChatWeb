@@ -184,6 +184,135 @@ describe('media gallery screen', () => {
     ).toBeTruthy();
   });
 
+  it('filters the gallery by type and reloads when the filter changes', async () => {
+    const photo = galleryItem('photo1', 'IMAGE');
+    const file = galleryItem('file1', 'FILE', { conversationId: 'g1', conversationName: 'The ward' });
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/v1/media/gallery?kind=file') {
+        return { media: [file], hasMore: false, nextCursor: null };
+      }
+      return { media: [photo, file], hasMore: false, nextCursor: null };
+    });
+    await renderGallery();
+
+    const group = screen.getByRole('group', { name: 'Media type' });
+    expect(within(group).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      fireEvent.click(within(group).getByRole('button', { name: 'Files' }));
+    });
+    expect(api.get).toHaveBeenCalledWith('/v1/media/gallery?kind=file');
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Shared photos and videos' })).toBeNull(),
+    );
+    expect(screen.queryByRole('list', { name: 'Shared voice notes' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Shared files' })).getAllByRole('listitem')).toHaveLength(
+      1,
+    );
+    expect(
+      within(screen.getByRole('group', { name: 'Media type' }))
+        .getByRole('button', { name: 'Files' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Media type' })).getByRole('button', { name: 'All' }),
+      );
+    });
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/v1/media/gallery'));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Shared photos and videos' })).getAllByRole('listitem'),
+      ).toHaveLength(1),
+    );
+  });
+
+  it('searches the gallery by chat name or file type and offers a clear action', async () => {
+    const wardItem = galleryItem('ward1', 'IMAGE', {
+      conversationId: 'g1',
+      conversationName: 'The ward',
+    });
+    const ashItem = galleryItem('ash1', 'IMAGE');
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/v1/media/gallery?q=ward') {
+        return { media: [wardItem], hasMore: false, nextCursor: null };
+      }
+      if (path === '/v1/media/gallery?q=zzz') {
+        return { media: [], hasMore: false, nextCursor: null };
+      }
+      return { media: [ashItem, wardItem], hasMore: false, nextCursor: null };
+    });
+    await renderGallery();
+
+    const input = screen.getByRole('searchbox', { name: 'Search media' });
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'ward' } });
+    });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/v1/media/gallery?q=ward'));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Open chat Ashka Vorn' })).toBeNull(),
+    );
+    expect(screen.getByRole('button', { name: 'Open chat The ward' })).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'zzz' } });
+    });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/v1/media/gallery?q=zzz'));
+    await waitFor(() =>
+      expect(screen.getByText('No media matches your search or filter.')).toBeTruthy(),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters and search' }));
+    });
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/v1/media/gallery'));
+    expect((screen.getByRole('searchbox', { name: 'Search media' }) as HTMLInputElement).value).toBe(
+      '',
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Open chat Ashka Vorn' })).toHaveLength(1),
+    );
+  });
+
+  it('keeps the type filter and search on older gallery pages', async () => {
+    const newer = galleryItem('file1', 'FILE', {
+      conversationId: 'g1',
+      conversationName: 'The ward',
+    });
+    const older = galleryItem('file2', 'FILE', {
+      conversationId: 'g1',
+      conversationName: 'The ward',
+      createdAt: '2026-12-17T10:00:00.000Z',
+    });
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/v1/media/gallery?kind=file&q=pdf&cursor=c2') {
+        return { media: [older], hasMore: false, nextCursor: null };
+      }
+      if (path === '/v1/media/gallery?kind=file&q=pdf') {
+        return { media: [newer], hasMore: true, nextCursor: 'c2' };
+      }
+      return { media: [], hasMore: false, nextCursor: null };
+    });
+    await renderGallery();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search media' }), {
+        target: { value: 'pdf' },
+      });
+    });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/v1/media/gallery?kind=file&q=pdf'));
+    const loadButton = await screen.findByRole('button', { name: 'Load older media' });
+    await act(async () => {
+      fireEvent.click(loadButton);
+    });
+    expect(api.get).toHaveBeenCalledWith('/v1/media/gallery?kind=file&q=pdf&cursor=c2');
+    const files = screen.getByRole('list', { name: 'Shared files' });
+    await waitFor(() => expect(within(files).getAllByRole('listitem')).toHaveLength(2));
+  });
+
   it('opens a view-once gallery item through the burn endpoint and marks it opened', async () => {
     vi.stubGlobal(
       'matchMedia',

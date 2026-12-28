@@ -41,6 +41,7 @@ export async function gallery(req: Request, res: Response) {
     kind: req.query.kind,
     cursor: req.query.cursor,
     limit: req.query.limit,
+    q: req.query.q,
   });
   res.json({ data: page });
 }

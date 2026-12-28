@@ -418,13 +418,92 @@ describe('conversation shared media', () => {
       pagingTitle,
     ]);
 
-    for (const query of ['kind=sticker', 'cursor=not-a-cursor', 'limit=0', 'limit=61', 'limit=abc']) {
+    for (const query of [
+      'kind=sticker',
+      'cursor=not-a-cursor',
+      'limit=0',
+      'limit=61',
+      'limit=abc',
+      `q=${'x'.repeat(101)}`,
+      'q=a&q=b',
+    ]) {
       const bad = await request(app)
         .get(`/v1/media/gallery?${query}`)
         .set(auth(A.token))
         .expect(400);
       expect(bad.body.error.code).toBe('BAD_REQUEST');
     }
+  });
+
+  it('searches gallery media by chat title, member name and file type, and pages the results', async () => {
+    const byTitle = await request(app)
+      .get(`/v1/media/gallery?q=${encodeURIComponent(`paging ${suffix}`)}`)
+      .set(auth(A.token))
+      .expect(200);
+    const titled = byTitle.body.data as GalleryMediaPage;
+    expect(titled.media).toHaveLength(60);
+    expect(titled.hasMore).toBe(true);
+    expect(titled.media.every((item) => item.conversationId === pagingId)).toBe(true);
+    expect(titled.media[0]!.id).toBe(pagingItems[64]!.attachment.id);
+
+    const older = await request(app)
+      .get(
+        `/v1/media/gallery?q=${encodeURIComponent(`paging ${suffix}`)}&cursor=${encodeURIComponent(titled.nextCursor!)}`,
+      )
+      .set(auth(A.token))
+      .expect(200);
+    const olderPage = older.body.data as GalleryMediaPage;
+    expect(olderPage.media.map((item) => item.id)).toEqual(
+      [4, 3, 2, 1, 0].map((index) => pagingItems[index]!.attachment.id),
+    );
+    expect(olderPage.hasMore).toBe(false);
+    expect(olderPage.nextCursor).toBeNull();
+
+    // Search is case-insensitive and finds a direct chat by the other person's name.
+    const byName = await request(app)
+      .get(`/v1/media/gallery?q=${encodeURIComponent('media b')}`)
+      .set(auth(A.token))
+      .expect(200);
+    const named = byName.body.data as GalleryMediaPage;
+    expect(named.media.map((item) => item.id)).toEqual([
+      viewOnce.attachment.id,
+      file.attachment.id,
+      voice.attachment.id,
+      video.attachment.id,
+      photo.attachment.id,
+    ]);
+    expect(named.media.every((item) => item.conversationId === directId)).toBe(true);
+    expect(named.hasMore).toBe(false);
+
+    // File type text combines with the kind filter and still pages with the cursor.
+    const pdfs = await request(app)
+      .get('/v1/media/gallery?q=PDF&kind=file&limit=1')
+      .set(auth(A.token))
+      .expect(200);
+    const firstPdf = pdfs.body.data as GalleryMediaPage;
+    expect(firstPdf.media.map((item) => item.id)).toEqual([file.attachment.id]);
+    expect(firstPdf.hasMore).toBe(true);
+    const nextPdf = await request(app)
+      .get(
+        `/v1/media/gallery?q=PDF&kind=file&limit=1&cursor=${encodeURIComponent(firstPdf.nextCursor!)}`,
+      )
+      .set(auth(A.token))
+      .expect(200);
+    const secondPdf = nextPdf.body.data as GalleryMediaPage;
+    expect(secondPdf.media.map((item) => item.id)).toEqual([pagingItems[1]!.attachment.id]);
+    expect(secondPdf.hasMore).toBe(false);
+
+    // No match returns an empty page; blank search text is ignored.
+    const none = await request(app)
+      .get('/v1/media/gallery?q=no-such-media-xyz')
+      .set(auth(A.token))
+      .expect(200);
+    expect(none.body.data).toEqual({ media: [], hasMore: false, nextCursor: null });
+    const blank = await request(app)
+      .get('/v1/media/gallery?q=%20%20')
+      .set(auth(A.token))
+      .expect(200);
+    expect((blank.body.data as GalleryMediaPage).media).toHaveLength(60);
   });
 
   it('allows only participants and requires a session', async () => {

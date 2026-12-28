@@ -594,6 +594,7 @@ const CONVERSATION_MEDIA_BY_FILTER: Record<string, AttachmentKind[]> = {
   file: ['FILE'],
 };
 const CONVERSATION_MEDIA_LIMIT = 60;
+const GALLERY_SEARCH_MAX = 100;
 
 type MediaCursor = { createdAt: Date; id: string };
 
@@ -615,6 +616,16 @@ function decodeMediaCursor(value: unknown): MediaCursor | null {
   } catch {
     return null;
   }
+}
+
+/** Trimmed gallery search text, or null when the caller left it blank. */
+function parseGallerySearch(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string') throw badRequest('Invalid media search');
+  const text = value.trim();
+  if (text.length === 0) return null;
+  if (text.length > GALLERY_SEARCH_MAX) throw badRequest('Invalid media search');
+  return text;
 }
 
 function parseMediaLimit(value: unknown): number {
@@ -732,9 +743,10 @@ export async function listConversationMedia(
  */
 export async function listGalleryMedia(
   userId: string,
-  query: { kind?: unknown; cursor?: unknown; limit?: unknown },
+  query: { kind?: unknown; cursor?: unknown; limit?: unknown; q?: unknown },
 ): Promise<GalleryMediaPage> {
   const { kinds, limit, cursor } = parseMediaQuery(query);
+  const search = parseGallerySearch(query.q);
   const blocked = await blockedIdsFor(userId);
   const messageWhere: Prisma.MessageWhereInput = {
     conversation: {
@@ -746,22 +758,50 @@ export async function listGalleryMedia(
     hides: { none: { userId } },
     ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
   };
+  const filters: Prisma.AttachmentWhereInput[] = [
+    { purgedAt: null, kind: { in: kinds }, message: messageWhere },
+  ];
+  if (cursor) {
+    filters.push({
+      OR: [
+        { message: { ...messageWhere, createdAt: { lt: cursor.createdAt } } },
+        {
+          message: { ...messageWhere, createdAt: cursor.createdAt },
+          id: { lt: cursor.id },
+        },
+      ],
+    });
+  }
+  if (search) {
+    // Search matches a chat title, another member's display name, or the file
+    // type text (for example `pdf` or `image`). It runs in the query, so pages
+    // still hold only matches and the cursor stays correct.
+    filters.push({
+      OR: [
+        { mimeType: { contains: search, mode: 'insensitive' } },
+        {
+          message: {
+            conversation: {
+              OR: [
+                { title: { contains: search, mode: 'insensitive' } },
+                {
+                  participants: {
+                    some: {
+                      leftAt: null,
+                      userId: { not: userId },
+                      user: { displayName: { contains: search, mode: 'insensitive' } },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+  }
   const rows = await prisma.attachment.findMany({
-    where: {
-      purgedAt: null,
-      kind: { in: kinds },
-      ...(cursor
-        ? {
-            OR: [
-              { message: { ...messageWhere, createdAt: { lt: cursor.createdAt } } },
-              {
-                message: { ...messageWhere, createdAt: cursor.createdAt },
-                id: { lt: cursor.id },
-              },
-            ],
-          }
-        : { message: messageWhere }),
-    },
+    where: { AND: filters },
     include: {
       message: {
         select: {
