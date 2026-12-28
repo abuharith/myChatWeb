@@ -118,8 +118,14 @@ this section with the dated automatic and checklist results.
   retry behaviour as the panel. Each item shows its chat name; tapping the
   name opens that chat. Purged media, media on messages deleted for everyone,
   media hidden for you and media from a blocked sender do not appear.
-- The gallery has no type filter or search. Reopening the tab loads the newest
-  page again; older pages loaded during a visit are not kept across tabs.
+- The gallery has type filters (All, Photos, Videos, Voice notes, Files) and a
+  search box. Filter and search text go to `GET /v1/media/gallery` with the
+  same access checks, so older pages hold only matching items and the cursor
+  stays correct. Search matches the chat title, another member's display name
+  or the file type text (for example `pdf` or `image`), without case. It does
+  not search message text and it cannot search an original file name because
+  the server stores no display name. The filter and search reset when the tab
+  is reopened; older pages loaded during a visit are not kept across tabs.
 - Covered by server integration tests and jsdom tests only; not viewed in a
   real browser.
 

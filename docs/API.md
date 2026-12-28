@@ -89,18 +89,30 @@ GET /v1/media/gallery
 
 Pages shared media across every chat the caller is still in, newest message
 first. It takes the same `kind`, `cursor` and `limit` parameters as the chat
-media list. The response is
+media list, plus `q` for search. The response is
 `{ media: GalleryMediaItemDTO[], hasMore: boolean, nextCursor: string | null }`.
 Each item is a `ConversationMediaItemDTO` plus `conversationId` and
 `conversationName` (the group title, or the other person's display name).
 
+| Name | Required | Meaning |
+| ---- | -------- | ------- |
+| `q`  | no       | Search text, 1–100 characters after trim. Matches the chat title, another member's display name or the file type text (for example `pdf` or `image`), without case. Blank text is ignored. |
+
+`q`, `kind`, `cursor` and `limit` combine in one query, so each page holds
+only matches and `nextCursor` stays correct. Search runs in the database query,
+not on the loaded page.
+
 Only chats where the caller is an active participant and that are not deleted
 are searched. The same block, hidden-message, tombstone, purge and view-once
 rules apply as the chat media list. A missing session answers `401`; an unknown
-`kind`, bad `cursor` or bad `limit` answers `400` with `BAD_REQUEST`.
+`kind`, a `q` longer than 100 characters or not a single string, a bad `cursor`
+or a bad `limit` answers `400` with `BAD_REQUEST`.
 
 ```bash
 curl -s "$API/v1/media/gallery?limit=60" -H "Authorization: Bearer $TOKEN"
+
+curl -s "$API/v1/media/gallery?q=ward&kind=image" \
+  -H "Authorization: Bearer $TOKEN"
 
 curl -s "$API/v1/media/gallery?cursor=$NEXT_CURSOR" \
   -H "Authorization: Bearer $TOKEN"
