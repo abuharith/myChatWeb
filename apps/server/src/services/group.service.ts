@@ -26,7 +26,7 @@ import { createSystemMessage } from '../repositories/messages.repo';
 import { findBlockBetween } from '../repositories/users.repo';
 import { conversationInclude, toMessage } from './dto';
 import { dtoFor } from './conversation.service';
-import type { ConversationInvite } from '@prisma/client';
+import type { ConversationInvite } from '../generated/prisma/client';
 
 type GroupConversation = Awaited<
   ReturnType<typeof prisma.conversation.findFirst<{ include: typeof conversationInclude }>>

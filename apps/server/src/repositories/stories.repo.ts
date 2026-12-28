@@ -1,4 +1,4 @@
-import type { Prisma, StoryKind } from '@prisma/client';
+import type { Prisma, StoryKind } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { userSummarySelect } from '../services/dto';
 

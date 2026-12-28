@@ -3,14 +3,17 @@
  * Verifies: socket auth, presence broadcast, typing fan-out, message delivery
  * and the read-receipt round trip between two real accounts.
  *
- *   node apps/server/scripts/smoke-realtime.mjs
+ *   node --import tsx apps/server/scripts/smoke-realtime.mjs
  */
 import { io } from 'socket.io-client';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client';
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:4000';
 const PASSWORD = 'voidlink-dev';
-const prisma = new PrismaClient();
+const connectionString =
+  process.env.DATABASE_URL ?? 'postgresql://voidlink:voidlink@127.0.0.1:55432/voidlink';
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 const sockets = [];
 

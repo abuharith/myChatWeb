@@ -13,21 +13,26 @@
     "typecheck": "npm run typecheck -w @voidlink/web",
     "verify": "node scripts/verify.mjs",
     "test:e2e": "npm run test:e2e -w @voidlink/web",
-    "prisma:validate": "cd apps/server && prisma validate",
-    "prisma:generate": "cd apps/server && prisma generate"
+    "prisma:validate": "prisma validate --config prisma.config.ts",
+    "prisma:generate": "prisma generate --config prisma.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@prisma/adapter-pg": "^7.10.1",
     "embedded-postgres": "^19.0.0-beta.20",
     "pg": "^8.13.1",
     "prettier": "^3.3.3",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
     "typescript": "^5.6.3"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3"
+    "@prisma/client": "^7.10.1"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "mysql2": "3.25.0"
   }
 }

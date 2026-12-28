@@ -1,4 +1,4 @@
-import type { PushSubscription } from '@prisma/client';
+import type { PushSubscription } from '../generated/prisma/client';
 // web-push is CommonJS; a namespace import is what Node can load at runtime.
 import * as webpush from 'web-push';
 import type {

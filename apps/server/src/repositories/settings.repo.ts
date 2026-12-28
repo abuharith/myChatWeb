@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 
 /** Every account gets a settings row at registration; older rows are created on read. */

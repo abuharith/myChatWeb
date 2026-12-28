@@ -82,7 +82,7 @@ export default defineConfig({
       // query before Prisma connects, or migration fails with "not yet
       // accepting connections" and the whole run aborts.
       command:
-        'node ../server/scripts/wait-for-db.mjs && npx prisma migrate deploy --schema ../server/prisma/schema.prisma && npm run start -w @voidlink/server',
+        'node ../server/scripts/wait-for-db.mjs && npx prisma migrate deploy --config ../../prisma.config.ts && npm run start -w @voidlink/server',
       port: API_PORT,
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,

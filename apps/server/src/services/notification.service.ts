@@ -5,7 +5,7 @@ import type {
   CallNotificationOutcome,
   NotificationFeedDTO,
 } from '@voidlink/shared';
-import type { Notification } from '@prisma/client';
+import type { Notification } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { emitCallNotification, emitNotificationRead } from '../lib/realtime';
 import * as notificationsRepo from '../repositories/notifications.repo';

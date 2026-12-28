@@ -1,4 +1,4 @@
-import type { Attachment, Prisma } from '@prisma/client';
+import type { Attachment, Prisma } from '../generated/prisma/client';
 import { REACTION_EMOJIS } from '@voidlink/shared';
 import type {
   AttachmentDTO,

@@ -7,9 +7,15 @@
  * Plain Node, not TypeScript: the production image installs only runtime
  * dependencies, so tsx is not available there.
  */
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client';
 
-const prisma = new PrismaClient();
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error('DATABASE_URL is required.');
+  process.exit(1);
+}
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 const target = process.argv.slice(2).find((arg) => !arg.startsWith('-'));
 
 async function main() {

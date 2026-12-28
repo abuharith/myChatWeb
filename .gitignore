@@ -12,6 +12,7 @@ coverage
 playwright-report
 test-results
 apps/server/prisma/dev.db
+apps/server/src/generated/
 .vite
 artifacts
 *.tsbuildinfo

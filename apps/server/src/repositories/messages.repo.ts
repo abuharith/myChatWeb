@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { SEARCH_HIGHLIGHT } from '@voidlink/shared';
 import { highlightTerms, markSnippetTerms, type SearchCursor } from '../lib/search';

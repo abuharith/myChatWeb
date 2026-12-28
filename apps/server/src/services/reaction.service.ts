@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import type { ReactionSummaryDTO } from '@voidlink/shared';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';

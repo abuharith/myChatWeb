@@ -10,14 +10,17 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../server/src/generated/prisma/client';
 
 // The specs seed and assert on the same cluster the API uses; the config exports
 // the variable too, but workers are separate processes.
 process.env.DATABASE_URL ??= 'postgresql://voidlink:voidlink@127.0.0.1:55432/voidlink';
 
 export const PASSWORD = 'voidlink-e2e-pass';
-export const prisma = new PrismaClient();
+export const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 /**
  * The Argon2id digest of PASSWORD, with the same cost the server uses.

@@ -104,9 +104,10 @@ Tailscale):
 5. **Uploads fail if `S3_PUBLIC_ENDPOINT` or Tailscale serve on port 9443 is
    wrong.** The presigned `PUT` goes straight to MinIO on
    `https://<host>:9443`.
-6. **The Prisma CLI chain still has high-severity npm audit findings.** `zod`
-   was updated to 4.6.7; fixing `effect` and `deepmerge-ts` needs Prisma 7.10.1
-   or later, a breaking major logged in KNOWN-GAPS.
+6. **The production dependency audit is clear.** Prisma is now 7.10.1 and zod
+   is 4.6.7. Two npm overrides keep the Prisma 7.10.1 CLI chain patched. The
+   full audit still lists development-only test and S3-stub findings; see
+   KNOWN-GAPS.
 7. **Smaller gaps.** The Shared media panel shows the newest 60 items per chat
    and there is no cross-chat gallery; view-once items are not listed there;
    the Media dock tab only points to the chat panel; the call-ended note clears
