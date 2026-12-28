@@ -171,7 +171,7 @@ archive to restore the database only.
 
 **Restore on a new laptop.** Do this when the old laptop is lost or broken.
 
-1. Install Docker Engine with Compose v2, Node.js 22 and Tailscale. Sign in to
+1. Install Docker Engine with Compose v2, Node.js 22.12+ and Tailscale. Sign in to
    Tailscale and turn on MagicDNS and HTTPS certificates in the Tailscale admin
    console. Run `sudo tailscale up`.
 2. Get the code and the three private files:

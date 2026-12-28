@@ -26,11 +26,33 @@ this section with the dated automatic and checklist results.
   versions are outside Prisma's exact pins; `prisma generate`, `prisma migrate
   deploy`, `prisma validate` and the server tests pass with them. Remove the
   overrides when Prisma ships a 7.x release with the fixes, or move to Prisma 8.
-- `npm audit` without `--omit=dev` still lists 11 findings in development-only
-  tools: `vitest`/`tinypool`/`esbuild`/`vite` and the local S3 stub `s3rver`
-  with `busboy`/`dicer`/`koa`/`fast-xml-parser`. Fixing them needs breaking
-  major upgrades (vitest 5, vite 8, or replacing s3rver); they are not in the
-  production image.
+- Development tools were also updated: `vitest` 5.1.2, `vite` 8.4.6,
+  `@vitejs/plugin-react` 6.4.0, and the local S3 stub now uses
+  `@20minutes/s3rver` 4.0.4 with a `koa` 3.3.1 override. `npm audit` with and
+  without `--omit=dev` reports 0 vulnerabilities. See the Dev-tool upgrades
+  section below.
+
+## Dev-tool upgrades
+
+- `vitest` 5.1.2 and `vite` 8.4.6 are installed in the web app. Vite 8 builds
+  with Rolldown; `vite.config.ts` now returns chunk names from a `manualChunks`
+  function. One sound test mock changed from an arrow function to a function
+  because Vitest 5 requires `function` or `class` for constructor mocks.
+- The local S3 stub moved from `s3rver` 3.7.1 to the maintained fork
+  `@20minutes/s3rver` 4.0.4. It is a root dev dependency so the npm overrides
+  apply, and all imports and the type declaration use the new package name.
+  The repository Node minimum is now 22.12 because Vitest 5 needs it; the API
+  image still uses Node 22.
+- `@20minutes/s3rver` 4.0.4 asks for Koa `^2.16.4`. An npm override uses Koa
+  3.3.1 to clear the low Koa advisory. `@koa/router` stays at 13.1.1 because
+  15.7.2 changes wildcard route syntax and breaks the S3 stub's
+  `/:bucket/:key*` route. `npm install` warns that 13.1.1 is deprecated for a
+  security fix, but `npm audit` reports 0. This router is used only by the
+  development S3 stub, not by the app or the production image.
+- Not checked on a real host or production image: this package changes only
+  development and test tools. The web tests, server tests, media verification,
+  web build, production-defaults guard and the 12 non-call Playwright tests
+  (run after these upgrades) cover it.
 
 ## Prisma 7 upgrade
 

@@ -18,7 +18,7 @@ process.env.S3_SECRET_ACCESS_KEY = 'S3RVER';
 process.env.S3_BUCKET = bucket;
 process.env.MEDIA_SWEEP_DISABLED = 'true';
 
-const { default: S3rver } = await import('s3rver');
+const { default: S3rver } = await import('@20minutes/s3rver');
 const { default: request } = await import('supertest');
 const sharp = (await import('sharp')).default;
 const { createServer } = await import('node:http');

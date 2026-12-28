@@ -42,9 +42,10 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          three: ['three', '@react-three/fiber'],
-          motion: ['framer-motion'],
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/') || id.includes('/node_modules/@react-three/')) return 'three';
+          if (id.includes('/node_modules/framer-motion/')) return 'motion';
+          return undefined;
         },
       },
     },

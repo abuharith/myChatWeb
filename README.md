@@ -109,5 +109,5 @@ Full plan and phase log: [docs/PLAN.md](docs/PLAN.md).
 
 ## Local prerequisites (for later phases)
 
-Node 20+, npm 10+, Docker Desktop (optional: embedded PostgreSQL/S3 fallbacks exist),
+Node 22.12+, npm 10+, Docker Desktop (optional: embedded PostgreSQL/S3 fallbacks exist),
 FFmpeg + FFprobe on the server for video thumbnails and audio duration.
