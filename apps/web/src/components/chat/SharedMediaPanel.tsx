@@ -10,7 +10,7 @@ import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { FileRow } from './media/MediaMessage';
 import { VoiceNote } from './media/VoiceNote';
 
-function PhotoTile({
+export function PhotoTile({
   item,
   onOpen,
 }: {
@@ -51,7 +51,7 @@ function PhotoTile({
   );
 }
 
-function VideoTile({
+export function VideoTile({
   item,
   onOpen,
 }: {
@@ -100,7 +100,7 @@ function VideoTile({
   );
 }
 
-function ViewOnceTile({
+export function ViewOnceTile({
   item,
   onOpen,
 }: {

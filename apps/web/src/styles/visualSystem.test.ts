@@ -99,6 +99,7 @@ describe('visual system (WP-P5)', () => {
       'CallsScreen.tsx',
       'StatusScreen.tsx',
       'MoreScreen.tsx',
+      'MediaGalleryScreen.tsx',
       'PlaceholderScreen.tsx',
       'JoinGroupScreen.tsx',
     ]) {

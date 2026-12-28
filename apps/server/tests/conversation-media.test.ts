@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { ConversationMediaItemDTO, ConversationMediaPage } from '@voidlink/shared';
+import type {
+  ConversationMediaItemDTO,
+  ConversationMediaPage,
+  GalleryMediaPage,
+} from '@voidlink/shared';
 
 // Shared media list for one chat: newest message first, with files and view-once
 // rows but no purged rows, no tombstones, no messages hidden by the caller,
@@ -10,6 +14,7 @@ const { prisma } = await import('../src/lib/prisma');
 
 const app = createApp();
 const suffix = Math.random().toString(36).slice(2, 8);
+const pagingTitle = `Media paging ${suffix}`;
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 type Person = { token: string; id: string; username: string };
@@ -34,6 +39,8 @@ let C: Person;
 let directId = '';
 let otherId = '';
 let pagingId = '';
+let outsiderId = '';
+let outsiderMedia: Awaited<ReturnType<typeof addMedia>>;
 const pagingItems: Array<Awaited<ReturnType<typeof addMedia>>> = [];
 
 const MIME: Record<string, string> = {
@@ -126,10 +133,21 @@ describe('conversation shared media', () => {
     hidden = await addMedia(directId, B.id, 'IMAGE', { createdAt: new Date(base.getTime() + 8000) });
     await prisma.messageHide.create({ data: { messageId: hidden.message.id, userId: A.id } });
 
+    // A chat between B and C that A is not in: none of its media may reach A.
+    const outsider = await request(app)
+      .post('/v1/conversations')
+      .set(auth(B.token))
+      .send({ type: 'DIRECT', participantId: C.id })
+      .expect(201);
+    outsiderId = outsider.body.data.conversation.id as string;
+    outsiderMedia = await addMedia(outsiderId, B.id, 'IMAGE', {
+      createdAt: new Date('2026-12-18T10:00:09.000Z'),
+    });
+
     const paged = await request(app)
       .post('/v1/conversations')
       .set(auth(A.token))
-      .send({ type: 'GROUP', title: `Media paging ${suffix}`, memberIds: [C.id] })
+      .send({ type: 'GROUP', title: pagingTitle, memberIds: [C.id] })
       .expect(201);
     pagingId = paged.body.data.conversation.id as string;
     const pageBase = new Date('2026-11-01T10:00:00.000Z');
@@ -146,7 +164,9 @@ describe('conversation shared media', () => {
   afterAll(async () => {
     const people = [A, B, C].filter(Boolean);
     const ids = people.map((p) => p.id);
-    await prisma.conversation.deleteMany({ where: { id: { in: [directId, otherId, pagingId] } } });
+    await prisma.conversation.deleteMany({
+      where: { id: { in: [directId, otherId, pagingId, outsiderId] } },
+    });
     await prisma.session.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
@@ -285,6 +305,122 @@ describe('conversation shared media', () => {
     for (const query of ['cursor=not-a-cursor', 'limit=0', 'limit=61', 'limit=abc']) {
       const bad = await request(app)
         .get(`/v1/conversations/${pagingId}/media?${query}`)
+        .set(auth(A.token))
+        .expect(400);
+      expect(bad.body.error.code).toBe('BAD_REQUEST');
+    }
+  });
+
+  it('lists gallery media from all the caller chats with chat names and hides other chats', async () => {
+    await request(app).get('/v1/media/gallery').expect(401);
+
+    const first = await request(app)
+      .get('/v1/media/gallery')
+      .set(auth(A.token))
+      .expect(200);
+    const page1 = first.body.data as GalleryMediaPage;
+    expect(page1.media).toHaveLength(60);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toEqual(expect.any(String));
+
+    // The five newest direct-chat items come first, each with the peer's name.
+    expect(page1.media.slice(0, 5).map((item) => item.id)).toEqual([
+      viewOnce.attachment.id,
+      file.attachment.id,
+      voice.attachment.id,
+      video.attachment.id,
+      photo.attachment.id,
+    ]);
+    expect(page1.media[0]).toMatchObject({
+      conversationId: directId,
+      conversationName: 'Media B',
+      viewOnce: true,
+      url: null,
+      thumbnailUrl: null,
+    });
+    expect(page1.media[1]).toMatchObject({
+      conversationId: directId,
+      conversationName: 'Media B',
+      kind: 'FILE',
+      mimeType: 'application/pdf',
+    });
+    expect(page1.media[5]).toMatchObject({
+      id: pagingItems[64]!.attachment.id,
+      conversationId: pagingId,
+      conversationName: pagingTitle,
+    });
+    expect(page1.media.every((item) => item.conversationId === directId || item.conversationId === pagingId)).toBe(
+      true,
+    );
+    expect(page1.media.map((item) => item.id)).not.toContain(hidden.attachment.id);
+    expect(page1.media.map((item) => item.id)).not.toContain(outsiderMedia.attachment.id);
+
+    const second = await request(app)
+      .get(`/v1/media/gallery?cursor=${encodeURIComponent(page1.nextCursor!)}`)
+      .set(auth(A.token))
+      .expect(200);
+    const page2 = second.body.data as GalleryMediaPage;
+    expect(page2.media).toHaveLength(10);
+    expect(page2.hasMore).toBe(false);
+    expect(page2.nextCursor).toBeNull();
+    expect(page2.media.map((item) => item.id)).toEqual(
+      [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((index) => pagingItems[index]!.attachment.id),
+    );
+    expect(page2.media[8]).toMatchObject({
+      conversationId: pagingId,
+      conversationName: pagingTitle,
+      kind: 'FILE',
+      mimeType: 'application/pdf',
+    });
+    expect(page2.media[9]).toMatchObject({
+      conversationId: pagingId,
+      conversationName: pagingTitle,
+      viewOnce: true,
+      url: null,
+      thumbnailUrl: null,
+    });
+
+    const combined = [...page1.media, ...page2.media].map((item) => item.id);
+    expect(new Set(combined).size).toBe(70);
+  });
+
+  it('scopes gallery items to the caller chats, filters by kind and refuses bad paging input', async () => {
+    const forB = await request(app)
+      .get('/v1/media/gallery')
+      .set(auth(B.token))
+      .expect(200);
+    const galleryB = forB.body.data as GalleryMediaPage;
+    expect(galleryB.hasMore).toBe(false);
+    expect(galleryB.media).toHaveLength(7);
+    expect(
+      galleryB.media.every(
+        (item) => item.conversationId === directId || item.conversationId === outsiderId,
+      ),
+    ).toBe(true);
+    expect(galleryB.media.map((item) => item.id)).not.toContain(pagingItems[64]!.attachment.id);
+    expect(galleryB.media[0]).toMatchObject({
+      id: outsiderMedia.attachment.id,
+      conversationId: outsiderId,
+      conversationName: 'Media C',
+    });
+
+    const files = await request(app)
+      .get('/v1/media/gallery?kind=file')
+      .set(auth(A.token))
+      .expect(200);
+    const fileGallery = files.body.data as GalleryMediaPage;
+    expect(fileGallery.media.map((item) => item.id)).toEqual([
+      file.attachment.id,
+      pagingItems[1]!.attachment.id,
+    ]);
+    expect(fileGallery.media.map((item) => item.conversationName)).toEqual([
+      'Media B',
+      pagingTitle,
+    ]);
+
+    for (const query of ['kind=sticker', 'cursor=not-a-cursor', 'limit=0', 'limit=61', 'limit=abc']) {
+      const bad = await request(app)
+        .get(`/v1/media/gallery?${query}`)
         .set(auth(A.token))
         .expect(400);
       expect(bad.body.error.code).toBe('BAD_REQUEST');

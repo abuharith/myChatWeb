@@ -14,7 +14,7 @@ const LINKS: MoreLink[] = [
   {
     id: 'media',
     label: 'Media',
-    description: 'Where to find photos, videos and voice notes.',
+    description: 'Photos, videos, voice notes, files and view-once items from your chats.',
     gem: 'amber',
   },
   {

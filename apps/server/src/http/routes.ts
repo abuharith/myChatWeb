@@ -225,6 +225,9 @@ export function buildRouter(): Router {
   );
   router.get('/attachments/:id/url', authGuard, asyncHandler(mediaController.refreshUrls));
   router.post('/attachments/:id/view', authGuard, asyncHandler(mediaController.viewOnce));
+  // The gallery needs a session; it sits before the token-signed stream route so
+  // `/media/gallery` is never read as an attachment id.
+  router.get('/media/gallery', authGuard, asyncHandler(mediaController.gallery));
   // Token-signed delivery so <img>/<video> can load private objects without a header.
   router.get('/media/:id', asyncHandler(mediaController.stream));
 
