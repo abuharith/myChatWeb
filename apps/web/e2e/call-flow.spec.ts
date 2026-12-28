@@ -70,7 +70,7 @@ test.describe('calls in Chromium', () => {
     await expectCallsBadge(second, 'Calls 25 unread');
 
     await callsDock(first).click();
-    await expect(first.getByText('Chamber of voices')).toBeVisible();
+    await expect(first.getByRole('heading', { name: 'Calls' })).toBeVisible();
 
     // The other tab never reloads: notification:read carries the server's count,
     // so the badge clears to 0 instead of keeping a phantom remainder.

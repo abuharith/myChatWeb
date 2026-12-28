@@ -153,9 +153,9 @@ export async function startDirect(
 /** Signs in through the real form, so the session is created like a person's. */
 export async function signIn(page: Page, user: TestUser): Promise<void> {
   await page.goto('/');
-  await page.getByLabel('Sigil or email').fill(user.username);
-  await page.getByLabel('Ward phrase').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Open the gate' }).click();
+  await page.getByLabel('Username or email').fill(user.username);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(dock(page)).toBeVisible();
 }
 

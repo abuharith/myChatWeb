@@ -52,13 +52,21 @@ this section with the dated automatic and checklist results.
   were not measured. One `pg` deprecation warning about overlapping
   `client.query()` calls appeared during the concurrent call-race test; the
   test passed.
+- The Playwright browser suite ran from `apps/web` with the new Prisma 7
+  client: 12 of 16 tests passed. The sign-in helper and Calls heading selector
+  were updated from old themed labels to the current UI. The 4 call tests
+  (incoming-call accept, video frames, signaling drop, screen share) stayed on
+  "Connecting…"; a direct WebRTC probe in this VM gathered 0 ICE candidates, so
+  those call tests still need a real host or browser with a working network
+  interface. The run also needed Chromium system libraries unpacked into a
+  temporary local folder because `sudo` is blocked in this VM; no project
+  dependency was changed for that.
 - Not run after this upgrade: a real Docker image build or container start,
-  `scripts/restore.sh` on a real host, the Playwright browser suite (its 16
-  tests compile with `playwright test --list` from `apps/web`, but were not
-  run), and `smoke-realtime` against a live API. The updated `db:seed` and
-  `admin:first` scripts ran against the dev database. The updated commands,
-  image copy and adapter wiring are covered by typechecks, `prisma validate`,
-  migration, the server tests and the production-defaults guard only.
+  `scripts/restore.sh` on a real host, and `smoke-realtime` against a live API.
+  The updated `db:seed` and `admin:first` scripts ran against the dev database.
+  The updated commands, image copy and adapter wiring are covered by
+  typechecks, `prisma validate`, migration, the server tests, the
+  production-defaults guard, and the non-call Playwright tests.
 - Prisma 8.0.1 also clears the audit, but it replaces the client and schema
   tooling with its own ORM packages. That migration is much larger and was not
   attempted here.
