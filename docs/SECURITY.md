@@ -161,11 +161,10 @@ instance.
   template and CSP were not run in a real Docker/nginx container in this
   build environment; the owner should confirm headers with `scripts/smoke.sh`
   and browser devtools after deploy.
-- **Dependencies.** `zod` is now 4.6.7 and Prisma is 7.10.1.
-  `npm audit --omit=dev` reports 0 vulnerabilities. This uses two npm
-  `overrides` for the Prisma CLI chain (`effect` 3.22.1, `mysql2` 3.25.0).
-  Development-only tools still have audit findings. See
-  [KNOWN-GAPS.md](KNOWN-GAPS.md#dependencies-13).
+- **Dependencies.** `zod` is 4.6.7 and Prisma is 7.10.1. `npm audit` with and
+  without `--omit=dev` reports 0 vulnerabilities. This uses npm `overrides`
+  for the Prisma CLI chain (`effect` 3.22.1, `mysql2` 3.25.0) and the local S3
+  stub (`koa` 3.3.1). See [KNOWN-GAPS.md](KNOWN-GAPS.md#dependencies-13).
 
 ## Who can see what
 

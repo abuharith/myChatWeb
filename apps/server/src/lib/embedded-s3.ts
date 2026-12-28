@@ -8,7 +8,7 @@ import { logger } from './logger';
 export async function startEmbeddedS3(): Promise<void> {
   if (isProduction) throw new Error('Embedded S3 is a development-only feature');
 
-  const { default: S3rver } = await import('s3rver');
+  const { default: S3rver } = await import('@20minutes/s3rver');
   const port = Number(process.env.S3_EMBEDDED_PORT ?? 4568);
   const server = new S3rver({
     port,

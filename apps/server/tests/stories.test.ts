@@ -15,7 +15,7 @@ process.env.S3_ACCESS_KEY_ID = 'S3RVER';
 process.env.S3_SECRET_ACCESS_KEY = 'S3RVER';
 process.env.S3_BUCKET = bucket;
 
-const { default: S3rver } = await import('s3rver');
+const { default: S3rver } = await import('@20minutes/s3rver');
 const { default: request } = await import('supertest');
 const sharp = (await import('sharp')).default;
 const { createApp } = await import('../src/app');

@@ -19,7 +19,7 @@ process.env.MEDIA_SWEEP_DISABLED = 'true';
 process.env.MEDIA_VIEW_ONCE_GRACE_SECONDS = '0';
 process.env.MEDIA_ORPHAN_GRACE_SECONDS = '0';
 
-const { default: S3rver } = await import('s3rver');
+const { default: S3rver } = await import('@20minutes/s3rver');
 const { default: request } = await import('supertest');
 const sharp = (await import('sharp')).default;
 const { createApp } = await import('../src/app');

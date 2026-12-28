@@ -14,7 +14,7 @@ media store (pgsty/silo, a MinIO fork), coturn and LiveKit.
 - Tailscale installed and signed in on the host: `sudo tailscale up`.
 - MagicDNS and HTTPS certificates turned on in the Tailscale admin console
   (DNS -> MagicDNS, DNS -> HTTPS Certificates).
-- Node.js 22 on the host (for the secret script, smoke checks and device test).
+- Node.js 22.12+ on the host (for the secret script, smoke checks and device test).
 - The tailnet hostname and tailnet IP of the host:
   `tailscale ip -4` for the IP, and the machine name in the Tailscale admin
   console or `tailscale status` for `https://<host>.<tailnet>.ts.net`.

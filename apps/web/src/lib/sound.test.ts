@@ -37,13 +37,15 @@ describe('sound packs', () => {
       gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
       connect: vi.fn(() => ({ connect: vi.fn() })),
     };
-    const FakeAudio = vi.fn(() => ({
-      currentTime: 1,
-      destination: {},
-      resume: vi.fn(() => Promise.resolve()),
-      createOscillator: vi.fn(() => oscillator),
-      createGain: vi.fn(() => gain),
-    }));
+    const FakeAudio = vi.fn(function FakeAudio() {
+      return {
+        currentTime: 1,
+        destination: {},
+        resume: vi.fn(() => Promise.resolve()),
+        createOscillator: vi.fn(() => oscillator),
+        createGain: vi.fn(() => gain),
+      };
+    });
     vi.stubGlobal('AudioContext', FakeAudio);
 
     expect(playSound('titan', 'message', 0.5)).toBe(true);
