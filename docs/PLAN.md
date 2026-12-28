@@ -291,6 +291,7 @@ POST   /v1/messages/:id/view                  (view-once: burn + returns media U
 POST   /v1/uploads/presign                    POST /v1/uploads/:id/complete
 DELETE /v1/uploads/:id
 GET    /v1/conversations/:id/media?kind=image|video|voice|file&cursor=&limit=
+GET    /v1/media/gallery?kind=image|video|voice|file&cursor=&limit=
 
 GET    /v1/calls                              POST /v1/calls
 GET    /v1/calls/:id                          POST /v1/calls/:id/token      (LiveKit, group)

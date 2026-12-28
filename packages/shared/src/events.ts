@@ -93,6 +93,20 @@ export interface ConversationMediaPage {
   nextCursor: string | null;
 }
 
+/** One shared media item from any chat the caller belongs to. */
+export interface GalleryMediaItemDTO extends ConversationMediaItemDTO {
+  conversationId: string;
+  /** Group title or the other person's display name. */
+  conversationName: string;
+}
+
+/** One page of the cross-chat gallery; pass `nextCursor` back for older items. */
+export interface GalleryMediaPage {
+  media: GalleryMediaItemDTO[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
 export interface PresignedUploadDTO {
   uploadId: string;
   key: string;

@@ -81,6 +81,31 @@ curl -s "$API/v1/conversations/$CHAT/media?cursor=$NEXT_CURSOR" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+## Media gallery
+
+```
+GET /v1/media/gallery
+```
+
+Pages shared media across every chat the caller is still in, newest message
+first. It takes the same `kind`, `cursor` and `limit` parameters as the chat
+media list. The response is
+`{ media: GalleryMediaItemDTO[], hasMore: boolean, nextCursor: string | null }`.
+Each item is a `ConversationMediaItemDTO` plus `conversationId` and
+`conversationName` (the group title, or the other person's display name).
+
+Only chats where the caller is an active participant and that are not deleted
+are searched. The same block, hidden-message, tombstone, purge and view-once
+rules apply as the chat media list. A missing session answers `401`; an unknown
+`kind`, bad `cursor` or bad `limit` answers `400` with `BAD_REQUEST`.
+
+```bash
+curl -s "$API/v1/media/gallery?limit=60" -H "Authorization: Bearer $TOKEN"
+
+curl -s "$API/v1/media/gallery?cursor=$NEXT_CURSOR" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
 ---
 
 ## Message search

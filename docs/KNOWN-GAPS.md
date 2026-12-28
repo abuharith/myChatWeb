@@ -112,7 +112,14 @@ this section with the dated automatic and checklist results.
   tab through a fresh signed URL; if the browser blocks the new tab they open
   in the current tab. Their original file name is not shown because the server
   stores no display name.
-- The Media dock tab has no cross-chat gallery; it points to the chat side panel.
+- The Media dock tab opens a cross-chat gallery from `GET /v1/media/gallery`.
+  It shows photos, videos, voice notes, files and view-once media from every
+  chat you are still in, newest first in pages of 60 with the same cursor and
+  retry behaviour as the panel. Each item shows its chat name; tapping the
+  name opens that chat. Purged media, media on messages deleted for everyone,
+  media hidden for you and media from a blocked sender do not appear.
+- The gallery has no type filter or search. Reopening the tab loads the newest
+  page again; older pages loaded during a visit are not kept across tabs.
 - Covered by server integration tests and jsdom tests only; not viewed in a
   real browser.
 

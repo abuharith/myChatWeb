@@ -14,6 +14,8 @@ import {
   type CompletedUploadDTO,
   type ConversationMediaItemDTO,
   type ConversationMediaPage,
+  type GalleryMediaItemDTO,
+  type GalleryMediaPage,
   type OpenViewOnceDTO,
   type PresignedUploadDTO,
 } from '@voidlink/shared';
@@ -593,12 +595,14 @@ const CONVERSATION_MEDIA_BY_FILTER: Record<string, AttachmentKind[]> = {
 };
 const CONVERSATION_MEDIA_LIMIT = 60;
 
+type MediaCursor = { createdAt: Date; id: string };
+
 /** Opaque cursor: the message time and attachment id of the last item served. */
 function encodeMediaCursor(createdAt: Date, id: string): string {
   return Buffer.from(`${createdAt.toISOString()}|${id}`, 'utf8').toString('base64url');
 }
 
-function decodeMediaCursor(value: unknown): { createdAt: Date; id: string } | null {
+function decodeMediaCursor(value: unknown): MediaCursor | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > 256) return null;
   try {
     const text = Buffer.from(value, 'base64url').toString('utf8');
@@ -622,6 +626,25 @@ function parseMediaLimit(value: unknown): number {
   return limit;
 }
 
+function parseMediaQuery(query: { kind?: unknown; cursor?: unknown; limit?: unknown }): {
+  kinds: AttachmentKind[];
+  limit: number;
+  cursor: MediaCursor | null;
+} {
+  let kinds = CONVERSATION_MEDIA_DEFAULT;
+  if (typeof query.kind === 'string' && query.kind.length > 0) {
+    const mapped = CONVERSATION_MEDIA_BY_FILTER[query.kind];
+    if (!mapped) throw badRequest('Unknown media kind');
+    kinds = mapped;
+  }
+  let cursor: MediaCursor | null = null;
+  if (query.cursor !== undefined) {
+    cursor = decodeMediaCursor(query.cursor);
+    if (!cursor) throw badRequest('Invalid media cursor');
+  }
+  return { kinds, limit: parseMediaLimit(query.limit), cursor };
+}
+
 /**
  * One page of shared media for a chat, newest message first. View-once media
  * is listed without a URL; its burn endpoint issues the one-time link. Purged
@@ -632,18 +655,7 @@ export async function listConversationMedia(
   conversationId: string,
   query: { kind?: unknown; cursor?: unknown; limit?: unknown },
 ): Promise<ConversationMediaPage> {
-  let kinds = CONVERSATION_MEDIA_DEFAULT;
-  if (typeof query.kind === 'string' && query.kind.length > 0) {
-    const mapped = CONVERSATION_MEDIA_BY_FILTER[query.kind];
-    if (!mapped) throw badRequest('Unknown media kind');
-    kinds = mapped;
-  }
-  const limit = parseMediaLimit(query.limit);
-  let cursor: { createdAt: Date; id: string } | null = null;
-  if (query.cursor !== undefined) {
-    cursor = decodeMediaCursor(query.cursor);
-    if (!cursor) throw badRequest('Invalid media cursor');
-  }
+  const { kinds, limit, cursor } = parseMediaQuery(query);
 
   const conversation = await prisma.conversation.findFirst({
     where: {
@@ -702,6 +714,99 @@ export async function listConversationMedia(
         createdAt: row.message.createdAt.toISOString(),
       }),
     );
+
+  return {
+    media,
+    hasMore,
+    nextCursor:
+      hasMore && last?.message
+        ? encodeMediaCursor(last.message.createdAt, last.id)
+        : null,
+  };
+}
+
+/**
+ * One page of shared media across every chat the caller is still in. Each item
+ * carries its chat id and display name so the Media tab can group and link it.
+ * The same participant, block, hidden-message and tombstone rules apply.
+ */
+export async function listGalleryMedia(
+  userId: string,
+  query: { kind?: unknown; cursor?: unknown; limit?: unknown },
+): Promise<GalleryMediaPage> {
+  const { kinds, limit, cursor } = parseMediaQuery(query);
+  const blocked = await blockedIdsFor(userId);
+  const messageWhere: Prisma.MessageWhereInput = {
+    conversation: {
+      deletedAt: null,
+      participants: { some: { userId, leftAt: null } },
+    },
+    deletedForEveryone: false,
+    deletedAt: null,
+    hides: { none: { userId } },
+    ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
+  };
+  const rows = await prisma.attachment.findMany({
+    where: {
+      purgedAt: null,
+      kind: { in: kinds },
+      ...(cursor
+        ? {
+            OR: [
+              { message: { ...messageWhere, createdAt: { lt: cursor.createdAt } } },
+              {
+                message: { ...messageWhere, createdAt: cursor.createdAt },
+                id: { lt: cursor.id },
+              },
+            ],
+          }
+        : { message: messageWhere }),
+    },
+    include: {
+      message: {
+        select: {
+          id: true,
+          createdAt: true,
+          conversation: {
+            select: {
+              id: true,
+              type: true,
+              title: true,
+              participants: {
+                where: { leftAt: null, userId: { not: userId } },
+                select: { user: { select: { displayName: true } } },
+                orderBy: { joinedAt: 'asc' },
+                take: 1,
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: [{ message: { createdAt: 'desc' } }, { id: 'desc' }],
+    take: limit + 1,
+  });
+
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const media: GalleryMediaItemDTO[] = [];
+  for (const row of page) {
+    if (!row.message) continue;
+    const conversation = row.message.conversation;
+    const title = conversation.title?.trim();
+    const conversationName =
+      title ||
+      conversation.participants[0]?.user.displayName ||
+      (conversation.type === 'GROUP' ? 'Group chat' : 'Direct chat');
+    media.push({
+      ...toAttachmentDTO(row),
+      messageId: row.message.id,
+      createdAt: row.message.createdAt.toISOString(),
+      conversationId: conversation.id,
+      conversationName,
+    });
+  }
 
   return {
     media,

@@ -5,6 +5,7 @@ import { CallsScreen } from '../../screens/CallsScreen';
 import { AdminScreen } from '../../screens/AdminScreen';
 import { ChatsScreen } from '../../screens/ChatsScreen';
 import { ContactsScreen } from '../../screens/ContactsScreen';
+import { MediaGalleryScreen } from '../../screens/MediaGalleryScreen';
 import { MoreScreen } from '../../screens/MoreScreen';
 import { PlaceholderScreen } from '../../screens/PlaceholderScreen';
 import { SettingsScreen } from '../../screens/SettingsScreen';
@@ -172,6 +173,13 @@ export function AppShell() {
           <ContactsScreen />
         ) : activeScreen === 'more' ? (
           <MoreScreen isAdmin={isAdmin} onSelect={select} />
+        ) : activeScreen === 'media' ? (
+          <MediaGalleryScreen
+            onOpenConversation={(conversationId) => {
+              useChatStore.getState().select(conversationId);
+              select('chats');
+            }}
+          />
         ) : activeScreen === 'settings' ? (
           <SettingsScreen />
         ) : activeScreen === 'admin' ? (
