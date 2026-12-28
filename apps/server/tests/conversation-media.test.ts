@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { ConversationMediaItemDTO, ConversationMediaPage } from '@voidlink/shared';
 
-// Shared media list for one chat: newest message first, with view-once rows but
-// no purged rows, no tombstones, no messages hidden by the caller, participants
-// only, and cursor paging below the newest 60 items.
+// Shared media list for one chat: newest message first, with files and view-once
+// rows but no purged rows, no tombstones, no messages hidden by the caller,
+// participants only, and cursor paging below the newest 60 items.
 const { createApp } = await import('../src/app');
 const { prisma } = await import('../src/lib/prisma');
 
@@ -135,7 +135,7 @@ describe('conversation shared media', () => {
     const pageBase = new Date('2026-11-01T10:00:00.000Z');
     for (let index = 0; index < 65; index += 1) {
       pagingItems.push(
-        await addMedia(pagingId, A.id, 'IMAGE', {
+        await addMedia(pagingId, A.id, index === 1 ? 'FILE' : 'IMAGE', {
           createdAt: new Date(pageBase.getTime() + index * 1000),
           viewOnce: index === 0,
         }),
@@ -152,7 +152,7 @@ describe('conversation shared media', () => {
     await prisma.$disconnect();
   });
 
-  it('lists media newest first, includes view-once without a URL and leaves out the rest', async () => {
+  it('lists photos, videos, voice notes, files and view-once newest first and leaves out the rest', async () => {
     const response = await request(app)
       .get(`/v1/conversations/${directId}/media`)
       .set(auth(A.token))
@@ -163,6 +163,7 @@ describe('conversation shared media', () => {
     // `hidden` is hidden for A only; the purged and tombstoned rows are gone.
     expect(media.map((item) => item.id)).toEqual([
       viewOnce.attachment.id,
+      file.attachment.id,
       voice.attachment.id,
       video.attachment.id,
       photo.attachment.id,
@@ -183,8 +184,10 @@ describe('conversation shared media', () => {
       expect(row.messageId).toBeTruthy();
       expect(Date.parse(row.createdAt)).toBeGreaterThan(0);
     }
-    expect(media[1]!.kind).toBe('VOICE');
-    expect(media[2]!.thumbnailUrl).toMatch(/^\/v1\/media\//);
+    expect(media[1]).toMatchObject({ kind: 'FILE', mimeType: 'application/pdf', viewOnce: false });
+    expect(media[1]!.url).toMatch(/^\/v1\/media\//);
+    expect(media[2]!.kind).toBe('VOICE');
+    expect(media[3]!.thumbnailUrl).toMatch(/^\/v1\/media\//);
 
     // B does not hide `hidden`, so it is in B's list, newest first.
     const forB = await request(app)
@@ -242,6 +245,8 @@ describe('conversation shared media', () => {
     );
     expect(page2.hasMore).toBe(false);
     expect(page2.nextCursor).toBeNull();
+    expect(page2.media[3]).toMatchObject({ kind: 'FILE', mimeType: 'application/pdf' });
+    expect(page2.media[3]!.url).toMatch(/^\/v1\/media\//);
     expect(page2.media.at(-1)).toMatchObject({
       viewOnce: true,
       url: null,

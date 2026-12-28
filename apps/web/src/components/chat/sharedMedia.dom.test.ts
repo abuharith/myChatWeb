@@ -77,10 +77,17 @@ function mediaItem(
     id,
     messageId: `m-${id}`,
     kind,
-    mimeType: kind === 'IMAGE' ? 'image/jpeg' : kind === 'VIDEO' ? 'video/mp4' : 'audio/webm',
+    mimeType:
+      kind === 'IMAGE'
+        ? 'image/jpeg'
+        : kind === 'VIDEO'
+          ? 'video/mp4'
+          : kind === 'FILE'
+            ? 'application/pdf'
+            : 'audio/webm',
     sizeBytes: 1024,
-    width: kind === 'VOICE' ? null : 640,
-    height: kind === 'VOICE' ? null : 480,
+    width: kind === 'VOICE' || kind === 'FILE' ? null : 640,
+    height: kind === 'VOICE' || kind === 'FILE' ? null : 480,
     durationMs: kind === 'VOICE' ? 4000 : null,
     blurhash: null,
     waveform: kind === 'VOICE' ? [0.2, 0.8, 0.4] : null,
@@ -149,7 +156,9 @@ describe('shared media panel', () => {
     await renderPanel();
 
     expect(
-      screen.getByText(/Photos, videos, voice notes and view-once media from this chat appear here/),
+      screen.getByText(
+        /Photos, videos, voice notes, files and view-once media from this chat appear here/,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/Phase 4/)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Shared photos and videos' })).toBeNull();
@@ -185,6 +194,40 @@ describe('shared media panel', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close media' }));
     });
     expect(screen.queryByRole('dialog', { name: 'Media viewer' })).toBeNull();
+  });
+
+  it('lists file attachments beside photos, voice notes and view-once media and opens them with a fresh URL', async () => {
+    mockMedia([
+      mediaItem('file1', 'FILE'),
+      mediaItem('voice1', 'VOICE'),
+      mediaItem('once1', 'IMAGE', { viewOnce: true, url: null, thumbnailUrl: null }),
+      mediaItem('photo1', 'IMAGE'),
+    ]);
+    const target = { opener: null, location: { replace: vi.fn() } };
+    vi.stubGlobal('open', vi.fn(() => target));
+    await renderPanel();
+
+    const grid = screen.getByRole('list', { name: 'Shared photos and videos' });
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(grid).getByRole('button', { name: 'Open view-once media' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Shared voice notes' })).toBeTruthy();
+
+    const files = screen.getByRole('list', { name: 'Shared files' });
+    const link = within(files).getByRole('link', {
+      name: 'Open shared application/pdf file',
+    });
+    expect(within(link).getByText('Shared file')).toBeTruthy();
+    expect(link.getAttribute('href')).toBe('/v1/media/file1?variant=full&token=old');
+
+    await act(async () => {
+      fireEvent.click(link);
+    });
+    await waitFor(() =>
+      expect(target.location.replace).toHaveBeenCalledWith(
+        '/v1/media/file1?variant=full&token=fresh',
+      ),
+    );
+    expect(api.get).toHaveBeenCalledWith('/v1/attachments/file1/url');
   });
 
   it('shows an error with a retry when the media request fails', async () => {
