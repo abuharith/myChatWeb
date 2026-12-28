@@ -45,6 +45,43 @@ A client that opens the thread at an older hit asks for the page ending on it
 
 ---
 
+## Shared media
+
+```
+GET /v1/conversations/:id/media
+```
+
+Pages one chat's shared media, newest message first. The caller must be an
+active participant; an outsider gets `404`.
+
+| Name     | Required | Meaning                                                        |
+| -------- | -------- | -------------------------------------------------------------- |
+| `kind`   | no       | `image`, `video`, `voice` or `file`. Default: images, videos and voice notes. |
+| `cursor` | no       | Opaque value from a previous response's `nextCursor`.           |
+| `limit`  | no       | 1–60, default 60.                                               |
+
+The response is `{ media: ConversationMediaItemDTO[], hasMore: boolean, nextCursor: string | null }`.
+`media` is ordered by message time descending, then attachment id descending,
+so equal times page without gaps or repeats. Pass `nextCursor` back unchanged
+for the next older page; it is `null` when `hasMore` is false.
+
+A `viewOnce` item is listed with `url: null` and `thumbnailUrl: null`. Open it
+with `POST /v1/attachments/:id/view`, which issues the one-time URL once; after
+the burn it reports `openedAt` and still has no URL. Purged rows, media on
+messages deleted for everyone, media hidden by the caller and media from a
+blocked sender are omitted. Unknown `kind`, a bad `cursor` or a bad `limit`
+answer `400` with `BAD_REQUEST`.
+
+```bash
+curl -s "$API/v1/conversations/$CHAT/media?limit=60" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s "$API/v1/conversations/$CHAT/media?cursor=$NEXT_CURSOR" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
 ## Message search
 
 ```

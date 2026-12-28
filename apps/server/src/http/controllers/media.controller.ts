@@ -27,12 +27,12 @@ export async function refreshUrls(req: Request, res: Response) {
 
 export async function conversationMedia(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
-  const media = await mediaService.listConversationMedia(
+  const page = await mediaService.listConversationMedia(
     req.auth.userId,
     req.params.id ?? '',
-    req.query.kind,
+    { kind: req.query.kind, cursor: req.query.cursor, limit: req.query.limit },
   );
-  res.json({ data: { media } });
+  res.json({ data: page });
 }
 
 export async function viewOnce(req: Request, res: Response) {

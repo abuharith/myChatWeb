@@ -86,6 +86,13 @@ export interface ConversationMediaItemDTO extends AttachmentDTO {
   createdAt: string;
 }
 
+/** One page of a chat's shared media; pass `nextCursor` back for older items. */
+export interface ConversationMediaPage {
+  media: ConversationMediaItemDTO[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
 export interface PresignedUploadDTO {
   uploadId: string;
   key: string;

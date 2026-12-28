@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ConversationDTO, ConversationMediaItemDTO } from '@voidlink/shared';
 
 import { PeerPanel } from './PeerPanel';
@@ -93,9 +93,14 @@ function mediaItem(
   };
 }
 
-function mockMedia(media: ConversationMediaItemDTO[]) {
+function mockMedia(
+  media: ConversationMediaItemDTO[],
+  page: { hasMore?: boolean; nextCursor?: string | null } = {},
+) {
   vi.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === '/v1/conversations/d1/media') return { media };
+    if (path === '/v1/conversations/d1/media') {
+      return { media, hasMore: page.hasMore ?? false, nextCursor: page.nextCursor ?? null };
+    }
     if (path.startsWith('/v1/attachments/')) {
       const id = path.split('/')[3] ?? 'x';
       return {
@@ -131,17 +136,21 @@ describe('shared media panel', () => {
   beforeEach(() => {
     chatSocket.emit.mockReset();
     vi.mocked(api.get).mockReset();
+    vi.mocked(api.post).mockReset();
     mockMedia([]);
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('shows an empty state without the old phase text', async () => {
     await renderPanel();
 
-    expect(screen.getByText(/Photos, videos and voice notes from this chat appear here/)).toBeTruthy();
+    expect(
+      screen.getByText(/Photos, videos, voice notes and view-once media from this chat appear here/),
+    ).toBeTruthy();
     expect(screen.queryByText(/Phase 4/)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Shared photos and videos' })).toBeNull();
   });
@@ -188,5 +197,91 @@ describe('shared media panel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     });
     expect(screen.getByRole('list', { name: 'Shared photos and videos' })).toBeTruthy();
+  });
+
+  it('loads older pages with the cursor, retries a failed older page and appends without duplicates', async () => {
+    const newest = [mediaItem('photo60', 'IMAGE'), mediaItem('photo59', 'IMAGE')];
+    const older = [
+      mediaItem('voice1', 'VOICE'),
+      mediaItem('once1', 'IMAGE', { viewOnce: true, url: null, thumbnailUrl: null }),
+    ];
+    let olderAttempts = 0;
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/v1/conversations/d1/media') {
+        return { media: newest, hasMore: true, nextCursor: 'older-page-token' };
+      }
+      if (path === '/v1/conversations/d1/media?cursor=older-page-token') {
+        olderAttempts += 1;
+        if (olderAttempts === 1) throw new Error('offline');
+        return { media: older, hasMore: false, nextCursor: null };
+      }
+      return {};
+    });
+    await renderPanel();
+
+    const grid = screen.getByRole('list', { name: 'Shared photos and videos' });
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByRole('list', { name: 'Shared voice notes' })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Load older media' }));
+    });
+    expect(olderAttempts).toBe(1);
+    expect(screen.getByText(/Older media could not load/)).toBeTruthy();
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry older media' }));
+    });
+    expect(api.get).toHaveBeenCalledWith('/v1/conversations/d1/media?cursor=older-page-token');
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(grid).getByRole('button', { name: 'Open view-once media' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Shared voice notes' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /older media/i })).toBeNull();
+  });
+
+  it('opens an unopened view-once item through the burn endpoint and marks it opened', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    mockMedia([
+      mediaItem('once1', 'IMAGE', { viewOnce: true, url: null, thumbnailUrl: null }),
+    ]);
+    vi.mocked(api.post).mockResolvedValue({
+      url: '/v1/media/once1?variant=full&token=burn',
+      expiresAt: '2026-12-18T10:05:00.000Z',
+    });
+    await renderPanel();
+
+    const grid = screen.getByRole('list', { name: 'Shared photos and videos' });
+    expect(within(grid).getByText('view once')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(within(grid).getByRole('button', { name: 'Open view-once media' }));
+    });
+    expect(api.post).toHaveBeenCalledWith('/v1/attachments/once1/view');
+    expect(api.get).not.toHaveBeenCalledWith('/v1/attachments/once1/url');
+
+    const dialog = screen.getByRole('dialog', { name: 'Media viewer' });
+    expect(within(dialog).getByText(/view once/)).toBeTruthy();
+    expect(within(dialog).getByRole('img', { name: 'Shared media' }).getAttribute('src')).toBe(
+      '/v1/media/once1?variant=full&token=burn',
+    );
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close media' }));
+    });
+    await waitFor(() =>
+      expect(within(grid).getByRole('button', { name: 'View-once media already opened' })).toBeTruthy(),
+    );
+    expect(
+      within(grid).getByRole('button', { name: 'View-once media already opened' }).hasAttribute('disabled'),
+    ).toBe(true);
   });
 });
