@@ -7,6 +7,7 @@ import { GemIcon } from '../ui/GemIcon';
 import { Panel } from '../ui/Panel';
 import { Blurhash } from './media/Blurhash';
 import { Lightbox, type LightboxItem } from './media/Lightbox';
+import { FileRow } from './media/MediaMessage';
 import { VoiceNote } from './media/VoiceNote';
 
 function PhotoTile({
@@ -264,6 +265,7 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
 
   const visual = items.filter((item) => item.kind === 'IMAGE' || item.kind === 'VIDEO');
   const voices = items.filter((item) => item.kind === 'VOICE');
+  const files = items.filter((item) => item.kind === 'FILE');
 
   return (
     <Panel title="Shared media">
@@ -288,8 +290,8 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
         <div className="flex flex-col items-center justify-center border border-dashed border-[color:var(--hairline)] px-3 py-6 text-center">
           <GemIcon gem="amber" size={22} className="opacity-60" />
           <p className="mt-2 text-xs leading-relaxed text-bone/60">
-            Photos, videos, voice notes and view-once media from this chat appear here.
-            Send one with the + button in the message box.
+            Photos, videos, voice notes, files and view-once media from this chat appear
+            here. Send one with the + button in the message box.
           </p>
         </div>
       ) : null}
@@ -318,6 +320,21 @@ export function SharedMediaPanel({ conversationId }: { conversationId: string })
           {voices.map((item) => (
             <li key={item.id} className="border border-[color:var(--hairline)] px-2">
               <VoiceNote attachment={item} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {files.length > 0 ? (
+        <ul
+          aria-label="Shared files"
+          className={
+            visual.length > 0 || voices.length > 0 ? 'mt-2 space-y-1.5' : 'space-y-1.5'
+          }
+        >
+          {files.map((item) => (
+            <li key={item.id}>
+              <FileRow attachment={item} fill />
             </li>
           ))}
         </ul>

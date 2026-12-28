@@ -70,8 +70,8 @@ message history) and the 120-row window it guards are described in
 - **Client:** attachment tray with progress, drag/drop and paste, lightbox with zoom and
   download, waveform voice player with speed control, view-once shroud and the gold/violet
   Dust Dissolve on burn (fade under reduced motion). The Shared media panel pages older
-  items and lists view-once photos and videos as locked tiles that open through the burn
-  endpoint.
+  items and lists photos, videos, voice notes, files and view-once photos and videos;
+  view-once tiles open through the burn endpoint and file rows open with a fresh URL.
 - **Local dev:** the API can host an in-process S3 API so no MinIO/Docker is needed:
 
   ```bash

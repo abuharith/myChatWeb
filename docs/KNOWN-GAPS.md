@@ -99,16 +99,19 @@ this section with the dated automatic and checklist results.
   `GET /v1/conversations/:id/media`. Older items load with the opaque
   `nextCursor`; `limit=1..60` is accepted. A failed older page shows a retry
   and keeps the items already on screen.
-- Photos, videos, voice notes and view-once photos and videos are listed.
-  Purged media, media on messages deleted for everyone, media hidden for you
-  and media from a blocked sender do not appear. Files are still not listed.
+- Photos, videos, voice notes, files and view-once photos and videos are
+  listed. Purged media, media on messages deleted for everyone, media hidden
+  for you and media from a blocked sender do not appear.
 - View-once tiles have no URL or thumbnail. Tapping one calls
   `POST /v1/attachments/:id/view` and opens the one-time link in the same
   lightbox. Closing marks the tile opened once and it cannot be reopened; the
   row stays visible until the media sweep purges it. If another tab burns it
   first, tapping shows an error and the tile clears on the next refresh.
 - Voice notes play inline; photos, videos and view-once media open in the
-  lightbox.
+  lightbox. Files show as rows with the shared-file label and open in a new
+  tab through a fresh signed URL; if the browser blocks the new tab they open
+  in the current tab. Their original file name is not shown because the server
+  stores no display name.
 - The Media dock tab has no cross-chat gallery; it points to the chat side panel.
 - Covered by server integration tests and jsdom tests only; not viewed in a
   real browser.

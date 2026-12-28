@@ -56,7 +56,7 @@ active participant; an outsider gets `404`.
 
 | Name     | Required | Meaning                                                        |
 | -------- | -------- | -------------------------------------------------------------- |
-| `kind`   | no       | `image`, `video`, `voice` or `file`. Default: images, videos and voice notes. |
+| `kind`   | no       | `image`, `video`, `voice` or `file`. Default: images, videos, voice notes and files. |
 | `cursor` | no       | Opaque value from a previous response's `nextCursor`.           |
 | `limit`  | no       | 1–60, default 60.                                               |
 
@@ -67,10 +67,11 @@ for the next older page; it is `null` when `hasMore` is false.
 
 A `viewOnce` item is listed with `url: null` and `thumbnailUrl: null`. Open it
 with `POST /v1/attachments/:id/view`, which issues the one-time URL once; after
-the burn it reports `openedAt` and still has no URL. Purged rows, media on
-messages deleted for everyone, media hidden by the caller and media from a
-blocked sender are omitted. Unknown `kind`, a bad `cursor` or a bad `limit`
-answer `400` with `BAD_REQUEST`.
+the burn it reports `openedAt` and still has no URL. File items (`kind: 'FILE'`)
+carry their MIME type, size and a signed URL; the DTO has no original file
+name. Purged rows, media on messages deleted for everyone, media hidden by the
+caller and media from a blocked sender are omitted. Unknown `kind`, a bad
+`cursor` or a bad `limit` answer `400` with `BAD_REQUEST`.
 
 ```bash
 curl -s "$API/v1/conversations/$CHAT/media?limit=60" \

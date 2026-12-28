@@ -155,7 +155,13 @@ function MediaVideo({
   );
 }
 
-function FileRow({ attachment }: { attachment: AttachmentDTO }) {
+export function FileRow({
+  attachment,
+  fill = false,
+}: {
+  attachment: AttachmentDTO;
+  fill?: boolean;
+}) {
   const { url, refresh } = useAttachmentUrls(attachment);
   if (!url) return null;
 
@@ -178,7 +184,10 @@ function FileRow({ attachment }: { attachment: AttachmentDTO }) {
       target="_blank"
       rel="noreferrer"
       aria-label={`Open shared ${attachment.mimeType} file`}
-      className="flex w-[250px] max-w-full items-center gap-2.5 border border-[color:var(--hairline)] bg-black/25 px-3 py-2.5"
+      className={cn(
+        'flex max-w-full items-center gap-2.5 border border-[color:var(--hairline)] bg-black/25 px-3 py-2.5',
+        fill ? 'w-full' : 'w-[250px]',
+      )}
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-[color:var(--hairline)] text-[color:var(--titan-gold-300)]">
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden>

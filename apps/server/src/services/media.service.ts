@@ -584,7 +584,7 @@ export async function refreshAttachmentUrls(
   };
 }
 
-const CONVERSATION_MEDIA_DEFAULT: AttachmentKind[] = ['IMAGE', 'VIDEO', 'VOICE'];
+const CONVERSATION_MEDIA_DEFAULT: AttachmentKind[] = ['IMAGE', 'VIDEO', 'VOICE', 'FILE'];
 const CONVERSATION_MEDIA_BY_FILTER: Record<string, AttachmentKind[]> = {
   image: ['IMAGE'],
   video: ['VIDEO'],
