@@ -1,0 +1,413 @@
+/* Light theme ("Dawn") component rules (WP-L L1). Tokens live in tokens.css;
+   these rules cover the dark-only utility colours that still sit in markup
+   from earlier packages. Loaded after index.css so it wins at the same
+   specificity, and all rules are scoped to html[data-theme='light']. */
+
+html[data-theme='light'] body {
+  background-color: var(--void-black);
+  color: var(--bone);
+}
+
+html[data-theme='light'] ::selection {
+  background: rgba(123, 47, 190, 0.22);
+  color: #1b1230;
+}
+
+html[data-theme='light'] * {
+  scrollbar-color: rgba(138, 110, 20, 0.6) transparent;
+}
+
+html[data-theme='light'] *::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(138, 110, 20, 0.6), rgba(123, 47, 190, 0.5));
+  border-color: rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme='light'] input::placeholder,
+html[data-theme='light'] textarea::placeholder {
+  color: var(--bone-dim);
+  opacity: 1;
+}
+
+/* Scene: pale lavender and rose-gold washes, very low contrast. */
+html[data-theme='light'] .fixed.inset-0.z-0.overflow-hidden {
+  background:
+    radial-gradient(52% 42% at 10% 4%, rgba(167, 104, 232, 0.15), transparent 72%),
+    radial-gradient(46% 40% at 92% 8%, rgba(226, 168, 120, 0.16), transparent 72%),
+    radial-gradient(70% 55% at 50% 112%, rgba(240, 234, 248, 0.92), transparent 72%),
+    linear-gradient(180deg, #fcfafe 0%, #f6f2fb 48%, #f1ebf9 100%);
+}
+
+/* Hide the dark canvas, the dark monolith silhouette and the cursor aura; keep grain. */
+html[data-theme='light'] .fixed.inset-0.z-0.overflow-hidden > * {
+  display: none !important;
+}
+
+html[data-theme='light'] .fixed.inset-0.z-0.overflow-hidden > .grain-layer {
+  display: block !important;
+}
+
+/* Surfaces */
+html[data-theme='light'] [class*='bg-[color:rgba(9,5,16'] {
+  background-color: rgba(255, 255, 255, 0.84) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+html[data-theme='light'] [data-dock='primary'] {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 -12px 30px -24px rgba(75, 29, 122, 0.25);
+}
+
+html[data-theme='light'] [class*='bg-[color:rgba(5,3,10'] {
+  background-color: var(--basalt) !important;
+}
+
+html[data-theme='light'] [class*='bg-[color:rgba(13,7,21'],
+html[data-theme='light'] [class*='bg-[color:rgba(12,8,20'],
+html[data-theme='light'] [class*='bg-[color:rgba(20,14,32'] {
+  background-color: var(--panel) !important;
+}
+
+/* Error / notice wells. */
+html[data-theme='light'] [class*='bg-[rgba(20,8,10'],
+html[data-theme='light'] [class*='bg-[rgba(30,8,10'] {
+  background-color: #fff6f4 !important;
+}
+
+/* Scrims: violet at 35%, never black. */
+html[data-theme='light'] .fixed.inset-0.z-50[class*='bg-[color:rgba(5,3,10'],
+html[data-theme='light'] [class*='80%_80%_at_50%_40%,rgba(43,15,69,0.55)'] {
+  background: var(--scrim) !important;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+html[data-theme='light'] [class*='bg-[rgba(3,2,6'] {
+  background-color: rgba(246, 242, 251, 0.95) !important;
+}
+
+html[data-theme='light'] .glass,
+html[data-theme='light'] .surface {
+  background-color: var(--panel);
+  box-shadow: 0 18px 40px -30px rgba(75, 29, 122, 0.28), 0 2px 6px rgba(75, 29, 122, 0.05);
+}
+
+html[data-theme='light'] .glass-heavy {
+  background: var(--glass-heavy);
+  -webkit-backdrop-filter: blur(var(--blur-panel));
+  backdrop-filter: blur(var(--blur-panel));
+}
+
+html[data-theme='light'] .skeleton {
+  background: var(--panel-raised);
+  border-color: var(--hairline);
+}
+
+/* Dark utility colours that must follow the theme. */
+html[data-theme='light'] [class*='bg-black/'] {
+  background-color: var(--tint-well) !important;
+}
+
+html[data-theme='light'] [class~='bg-white/[0.04]'],
+html[data-theme='light'] [class~='bg-white/20'] {
+  background-color: var(--panel-raised) !important;
+}
+
+html[data-theme='light'] [class~='bg-white/10'],
+html[data-theme='light'] [class~='bg-white/15'] {
+  background-color: var(--tint-line) !important;
+}
+
+html[data-theme='light'] [class*='hover:bg-white']:hover,
+html[data-theme='light'] [class*='focus:bg-white']:focus {
+  background-color: var(--tint-hover) !important;
+}
+
+/* Gold-tinted active chips/tabs read as beige over white; use a lavender-purple
+   tint with the gold hairline so the active state matches the Dawn preview. */
+html[data-theme='light'] [class*='bg-[rgba(201,162,39'],
+html[data-theme='light'] [class*='bg-[color:rgba(201,162,39'] {
+  background-color: var(--tint-purple) !important;
+}
+
+html[data-theme='light'] [class*='border-[color:rgba(201,162,39'],
+html[data-theme='light'] [class*='border-[color:rgba(242,212,114'] {
+  border-color: rgba(138, 110, 20, 0.55) !important;
+}
+
+html[data-theme='light'] [class*='bg-[color:rgba(255,90,31'],
+html[data-theme='light'] [class*='bg-[rgba(255,90,31'],
+html[data-theme='light'] [class*='bg-[rgba(255,77,109'] {
+  background-color: var(--tint-ember) !important;
+}
+
+html[data-theme='light'] [class*='border-[color:rgba(255,90,31'],
+html[data-theme='light'] [class*='border-[color:rgba(255,107,61'] {
+  border-color: rgba(181, 55, 10, 0.45) !important;
+}
+
+html[data-theme='light'] [class*='bg-[rgba(155,92,255'] {
+  background-color: var(--tint-violet) !important;
+}
+
+html[data-theme='light'] [class*='border-[color:rgba(155,92,255'] {
+  border-color: rgba(106, 63, 208, 0.45) !important;
+}
+
+html[data-theme='light'] [class*='bg-[rgba(75,29,122'] {
+  background-color: var(--tint-purple) !important;
+}
+
+html[data-theme='light'] [class*='bg-[rgba(52,211,153'] {
+  background-color: var(--tint-emerald) !important;
+}
+
+html[data-theme='light'] [class*='border-[color:rgba(52,211,153'] {
+  border-color: rgba(11, 107, 79, 0.4) !important;
+}
+
+html[data-theme='light'] [class*='bg-[rgba(237,231,246'] {
+  background-color: rgba(127, 100, 17, 0.30) !important;
+}
+
+html[data-theme='light'] [class*='bg-[#0d0715]'],
+html[data-theme='light'] [class*='bg-[#0c0814]'],
+html[data-theme='light'] [class*='bg-[#0b0613]'] {
+  background-color: var(--panel) !important;
+}
+
+html[data-theme='light'] [role='menu'][aria-label='Message actions'] {
+  border-color: var(--hairline) !important;
+  box-shadow: 0 18px 40px -16px rgba(75, 29, 122, 0.28), 0 2px 8px rgba(75, 29, 122, 0.10) !important;
+}
+
+html[data-theme='light'] [role='menuitem']:hover,
+html[data-theme='light'] [role='menuitem']:focus {
+  background-color: var(--tint-hover) !important;
+}
+
+html[data-theme='light'] [class*='hover:bg-[rgba(255,107,61']:hover {
+  background-color: rgba(181, 55, 10, 0.08) !important;
+}
+
+html[data-theme='light'] [class~='bg-titan'] {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] [class*='bg-[linear-gradient(180deg,#241C34'] {
+  background: linear-gradient(180deg, #ffffff, #f5f0fb) !important;
+  color: var(--bone) !important;
+  box-shadow: 0 1px 2px rgba(75, 29, 122, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+html[data-theme='light'] [class*='bg-[linear-gradient(180deg,#3A1420'] {
+  background: #fef4f1 !important;
+  color: var(--ember) !important;
+  border-color: rgba(181, 55, 10, 0.35) !important;
+}
+
+html[data-theme='light'] [class~='text-bone/55'],
+html[data-theme='light'] [class~='text-bone/60'],
+html[data-theme='light'] [class~='text-bone/65'] {
+  color: var(--ash);
+}
+
+html[data-theme='light'] [class~='text-bone/70'],
+html[data-theme='light'] [class~='text-bone/75'] {
+  color: #453b5e;
+}
+
+html[data-theme='light'] [class~='text-bone/80'],
+html[data-theme='light'] [class~='text-bone/85'],
+html[data-theme='light'] [class~='text-bone/90'] {
+  color: #33284e;
+}
+
+html[data-theme='light'] [class*='text-[#0b0710]'] {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] header button[class*='h-11 w-11'] {
+  background-color: var(--panel-raised);
+  color: var(--ash);
+  box-shadow: 0 1px 2px rgba(75, 29, 122, 0.06);
+}
+
+html[data-theme='light'] header button[class*='h-11 w-11']:hover {
+  background-color: #ebe2f6;
+  color: var(--bone);
+}
+
+/* Chat bubbles */
+html[data-theme='light'] .bubble-shell-received {
+  background: linear-gradient(
+    160deg,
+    rgba(184, 146, 30, 0.62),
+    rgba(184, 146, 30, 0.26) 45%,
+    rgba(184, 146, 30, 0.46)
+  );
+  filter: drop-shadow(0 2px 4px rgba(75, 29, 122, 0.08));
+}
+
+html[data-theme='light'] .bubble-fill-received {
+  background: var(--panel);
+}
+
+html[data-theme='light'] .bubble-shell-sent {
+  filter: drop-shadow(0 6px 12px rgba(75, 29, 122, 0.24));
+}
+
+html[data-theme='light'] .bubble-fill-sent,
+html[data-theme='light'] .bubble-fill-sent * {
+  color: #ffffff;
+}
+
+html[data-theme='light'] .bubble-fill-sent [class*='text-[color:var(--titan-gold'] {
+  color: #f7e3a3 !important;
+}
+
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/55'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/60'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/65'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/70'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/75'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/80'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/85'],
+html[data-theme='light'] .bubble-fill-sent [class~='text-bone/90'] {
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+html[data-theme='light'] .bubble-fill-sent [class*='bg-black/'] {
+  background-color: rgba(42, 15, 69, 0.28) !important;
+}
+
+html[data-theme='light'] .bubble-fill-sent [class*='bg-[rgba(201,162,39'],
+html[data-theme='light'] .bubble-fill-sent [class*='bg-[color:rgba(201,162,39'] {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme='light'] .bubble-fill-sent [class*='bg-[rgba(237,231,246'] {
+  background-color: rgba(255, 255, 255, 0.42) !important;
+}
+
+/* Avatars, gems, dock */
+html[data-theme='light'] div.hex-frame[style*='linear-gradient(160deg'] {
+  background: linear-gradient(160deg, rgba(184, 146, 30, 0.7), rgba(123, 47, 190, 0.6) 60%, rgba(123, 79, 224, 0.45)) !important;
+  box-shadow: 0 0 14px -7px rgba(75, 29, 122, 0.35) !important;
+}
+
+html[data-theme='light'] div.hex-frame[style*='linear-gradient(150deg'] {
+  background: linear-gradient(150deg, rgba(184, 146, 30, 0.6), rgba(123, 79, 224, 0.45)) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme='light'] [style*='radial-gradient(120% 120% at 30% 20%'] {
+  background: linear-gradient(160deg, #ffffff 0%, #f3ecfa 62%, #e6daf4 100%) !important;
+  color: #33284e !important;
+}
+
+html[data-theme='light'] .gem-socket {
+  background: radial-gradient(circle at 32% 24%, #ffffff, var(--obsidian) 72%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 5px rgba(75, 29, 122, 0.12),
+    0 0 0 1px var(--hairline) !important;
+}
+
+html[data-theme='light'] svg stop[stop-color='#2f2742'] {
+  stop-color: #ffffff !important;
+}
+
+html[data-theme='light'] svg stop[stop-color='#0b0713'] {
+  stop-color: #ebe4f4 !important;
+}
+
+html[data-theme='light'] svg circle[stroke='rgba(237,231,246,0.07)'] {
+  stroke: rgba(75, 29, 122, 0.08) !important;
+}
+
+/* Composer, inputs, switches */
+html[data-theme='light'] [data-composer] {
+  background-color: rgba(255, 255, 255, 0.86) !important;
+}
+
+html[data-theme='light'] [class*='shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)]'] {
+  box-shadow: var(--shadow-sink) !important;
+}
+
+html[data-theme='light'] input.peer:checked {
+  background-color: var(--titan-purple-500) !important;
+  border-color: var(--titan-purple-500) !important;
+}
+
+html[data-theme='light'] input.peer + span {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(75, 29, 122, 0.3);
+}
+
+html[data-theme='light'] input[type='range'] {
+  accent-color: var(--titan-purple-500);
+}
+
+/* Calls: light chrome on a soft scrim; camera stages may stay dark. */
+html[data-theme='light'] [data-testid='call-overlay'],
+html[data-theme='light'] [data-testid='group-call'] {
+  background:
+    radial-gradient(55% 45% at 50% 34%, rgba(123, 47, 190, 0.10), transparent 72%),
+    radial-gradient(45% 40% at 85% 10%, rgba(226, 168, 120, 0.12), transparent 72%),
+    linear-gradient(180deg, #fcfafe, #f3eefb) !important;
+}
+
+html[data-theme='light'] [data-testid='call-controls'] {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 -12px 30px -24px rgba(75, 29, 122, 0.25);
+}
+
+html[data-theme='light'] [data-testid='call-stage'] > div[aria-hidden]:first-child {
+  background: radial-gradient(55% 50% at 50% 42%, rgba(123, 47, 190, 0.12), transparent 72%) !important;
+}
+
+html[data-theme='light'] [data-testid='call-stage'] div.animate-pulse {
+  background: radial-gradient(circle, rgba(123, 47, 190, 0.16), transparent 70%) !important;
+  opacity: 0.75;
+}
+
+html[data-theme='light'] [class*='border-[color:rgba(255,77,109,0.55)]'] {
+  background-color: var(--tint-ember) !important;
+  border-color: rgba(181, 55, 10, 0.5) !important;
+  color: var(--ember) !important;
+}
+
+html[data-theme='light'] [data-testid='group-tile'] {
+  background-color: var(--panel-raised) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme='light'] [data-testid='group-tile'] p[class*='bg-black/'] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 1px 3px rgba(75, 29, 122, 0.12);
+}
+
+/* Empty-chat and auth touches */
+html[data-theme='light'] [class*='bg-[color:var(--panel)]'] {
+  box-shadow: 0 1px 2px rgba(75, 29, 122, 0.06);
+}
+
+/* High contrast in the light theme: full-strength text and stronger rims. */
+html[data-theme='light'] .high-contrast [class~='text-bone/55'],
+html[data-theme='light'] .high-contrast [class~='text-bone/60'],
+html[data-theme='light'] .high-contrast [class~='text-bone/65'],
+html[data-theme='light'] .high-contrast [class~='text-bone/70'],
+html[data-theme='light'] .high-contrast [class~='text-bone/75'],
+html[data-theme='light'] .high-contrast [class~='text-bone/80'],
+html[data-theme='light'] .high-contrast [class~='text-bone/85'],
+html[data-theme='light'] .high-contrast [class~='text-bone/90'] {
+  color: var(--bone);
+}
+
+html[data-theme='light'] .high-contrast [class~='border-[color:var(--hairline)]'],
+html[data-theme='light'] .high-contrast [class~='border-[color:var(--hairline-strong)]'] {
+  border-color: var(--hairline-strong);
+}

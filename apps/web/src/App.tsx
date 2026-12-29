@@ -5,6 +5,7 @@ import { BackgroundScene } from './components/effects/BackgroundScene';
 import { LoadingVeil } from './components/layout/LoadingVeil';
 import { AuthScreen } from './screens/AuthScreen';
 import { useAuthStore } from './store/auth';
+import { applyTheme } from './lib/theme';
 import { useEffectiveReducedMotion, useUiStore } from './store/ui';
 
 // The signed-in shell and the invite page load on demand, so the sign-in page
@@ -35,6 +36,7 @@ export default function App() {
   const largerText = useUiStore((state) => state.largerText);
   const grainEnabled = useUiStore((state) => state.grainEnabled);
   const themeIntensity = useUiStore((state) => state.themeIntensity);
+  const theme = useUiStore((state) => state.theme);
   // The in-app motion switch stills Framer Motion too, not only CSS tokens.
   const reducedMotion = useEffectiveReducedMotion();
   const [joinCode, setJoinCode] = useState<string | null>(() =>
@@ -44,6 +46,17 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
+    const apply = () => {
+      applyTheme(theme, media ? media.matches : true);
+    };
+    apply();
+    if (theme !== 'system' || !media) return;
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [theme]);
 
   useEffect(() => {
     const root = document.documentElement;

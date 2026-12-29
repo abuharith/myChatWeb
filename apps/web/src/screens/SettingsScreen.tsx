@@ -12,6 +12,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { deviceLabel } from '../lib/deviceName';
 import { deviceTimeZone } from '../lib/deviceZone';
+import type { ThemeChoice } from '../lib/theme';
 import { playSound } from '../lib/sound';
 import { cn } from '../lib/cn';
 import { Input } from '../components/ui/Input';
@@ -481,9 +482,27 @@ function NotificationSection({ settings }: { settings: UserSettingsDTO }) {
   );
 }
 
+const THEME_OPTIONS: Array<{ value: ThemeChoice; label: string }> = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'Match my device' },
+];
+
 function AppearanceSection({ settings }: { settings: UserSettingsDTO }) {
+  const theme = useUiStore((state) => state.theme);
+  const setTheme = useUiStore((state) => state.setTheme);
   return (
     <Panel title="Appearance">
+      <Select
+        label="Theme"
+        hint="Light, Dark, or follow this device's setting."
+        value={theme}
+        options={THEME_OPTIONS}
+        onChange={(value) => {
+          setTheme(value);
+          notify('Appearance saved.');
+        }}
+      />
       <SliderSetting
         label="Theme intensity"
         hint="How strong the glow and colour are. Changes show at once."

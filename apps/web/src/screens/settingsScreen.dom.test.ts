@@ -118,7 +118,9 @@ describe('Settings screen (WP8)', () => {
       ...current,
       ...patch,
     }));
+    localStorage.removeItem('voidlink:theme');
     useUiStore.setState({
+      theme: 'dark',
       lowPower: false,
       forceReducedMotion: false,
       highContrast: false,
@@ -175,6 +177,20 @@ describe('Settings screen (WP8)', () => {
     expect(
       toastMessages().filter((message) => message === 'Appearance saved.').length,
     ).toBe(1);
+  });
+
+  it('saves the theme choice on this device and follows it at once', () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const select = screen.getByRole('combobox');
+    fireEvent.change(select, { target: { value: 'light' } });
+    expect(useUiStore.getState().theme).toBe('light');
+    expect(localStorage.getItem('voidlink:theme')).toBe('light');
+    expect(toastMessages()).toContain('Appearance saved.');
+    expect(apiPatch).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: 'system' } });
+    expect(useUiStore.getState().theme).toBe('system');
+    expect(localStorage.getItem('voidlink:theme')).toBe('system');
   });
 
   it('reverts an appearance switch and shows the error when the save fails', async () => {

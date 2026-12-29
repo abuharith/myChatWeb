@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { usePrefersReducedMotion } from '../hooks/useReducedMotion';
+import { readThemeChoice, writeThemeChoice, type ThemeChoice } from '../lib/theme';
 
 interface UiState {
+  theme: ThemeChoice;
+  setTheme: (theme: ThemeChoice) => void;
   lowPower: boolean;
   forceReducedMotion: boolean;
   highContrast: boolean;
@@ -25,6 +28,11 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set) => ({
+  theme: readThemeChoice(),
+  setTheme: (theme) => {
+    writeThemeChoice(theme);
+    set({ theme });
+  },
   lowPower: false,
   forceReducedMotion: false,
   highContrast: false,

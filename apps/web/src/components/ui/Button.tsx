@@ -23,7 +23,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger:
     'bg-[linear-gradient(180deg,#3A1420,#200A12)] text-[color:var(--ember)] border border-[color:rgba(255,90,31,0.4)] hover:border-[color:var(--ember)]',
   gold:
-    'bg-gold text-[#1A1305] font-semibold border border-[color:var(--titan-gold-300)] hover:brightness-110',
+    'bg-gold text-[color:var(--on-gold)] font-semibold border border-[color:var(--titan-gold-300)] hover:brightness-110',
 };
 
 // Every size keeps at least a 44 px touch target (WCAG 2.2 AA, 2.5.8).

@@ -28,6 +28,29 @@ this section with the dated automatic and checklist results.
 - `phone-small__message-sheet.jpg` was replaced by
   `phone-small__message-menu.jpg` from the same sheet.
 
+## Light theme (WP-L L1)
+
+- L1 adds the Dawn light tokens in `apps/web/src/styles/tokens.css`, the component
+  overrides in `src/styles/light.css`, and the Light / Dark / Match my device choice
+  in Settings → Appearance. The choice is stored per device in `voidlink:theme`;
+  there is no API or database change. `public/theme-init.js` applies it before first
+  paint without an inline script, so the production CSP is unchanged.
+- The contrast test now runs both themes on all four surfaces and checks the primary
+  and gold gradients. Two light colours were deepened from the L0 preview so every
+  token passes on every surface: `--ember` `#C73E0B → #B5370A` and `--gem-crimson`
+  `#C42E4A → #BD2944`. The dark gold gradient start moved `#8A6E14 → #A17F18` so dark
+  button text reaches 4.5:1 on it.
+- `text-bone/55…/90` utilities now compile in both themes (RGB channel token); the
+  light theme maps them to passing lavender greys, and High contrast still lifts them
+  to full text. This also makes the dark utility shades apply where they were silently
+  dropped before.
+- Not done in this package: L2 leftover dark spots (story viewer, lightbox, toasts,
+  install prompt, error pages, PDF previews), the L4 full re-capture in both themes at
+  all sizes, and the light-safe manifest/splash values. Only jsdom and unit checks
+  ran here; no browser screenshots or real phone check were done.
+- `docs/polish/light-preview/` is the L0 review set and stays untracked in this
+  workspace until the L2/L4 capture replaces it in the repo.
+
 ## Dependencies (1.3)
 
 `npm audit --omit=dev` now reports 0 vulnerabilities. The fixes are:

@@ -59,6 +59,7 @@
   --ember: #ff5a1f;
   --ash: #8c8599;
   --bone: #ede7f6;
+  --bone-rgb: 237 231 246;
   --bone-dim: rgba(237, 231, 246, 0.62);
 
   /* Six power gems */
@@ -92,7 +93,8 @@
 
   /* Gradients */
   --grad-titan: linear-gradient(135deg, var(--titan-purple-700), var(--titan-purple-500) 62%, #8d3fc8);
-  --grad-gold: linear-gradient(100deg, #8a6e14, var(--titan-gold-300) 46%, #c9a227 78%, #f7e6a8);
+  --grad-gold: linear-gradient(100deg, #a17f18, var(--titan-gold-300) 46%, #c9a227 78%, #f7e6a8);
+  --on-gold: #1a1305;
   --grad-gold-text: linear-gradient(92deg, #f7e6a8 0%, var(--titan-gold-300) 38%, #c9a227 68%, #f7e6a8 100%);
   --grad-obsidian: linear-gradient(180deg, rgba(20, 16, 32, 0.92), rgba(5, 3, 10, 0.96));
   --grad-ember: linear-gradient(135deg, #ff5a1f, #ff2d55);
@@ -154,6 +156,94 @@
   --stagger-gem: 110ms;
 }
 
+/* Dawn: the light theme (WP-L). Every colour is a token override; markup stays
+   the same. Text colours are tuned to pass 4.5:1 on all four light surfaces. */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Void scale: lavender white, never grey */
+  --void-black: #f6f2fb;
+  --abyss: #ffffff;
+  --obsidian: #f0eaf8;
+  --basalt: #ebe4f4;
+  --slag: #e1d8ee;
+
+  /* Titan purple: same gradient identity */
+  --titan-purple-900: #2a0f45;
+  --titan-purple-700: #4b1d7a;
+  --titan-purple-500: #7b2fbe;
+  --titan-purple-300: #6a3fd0;
+
+  /* Armour gold: lines use gold-500; text and pressed states use gold-300,
+     darkened from #8a6e14 so it passes on every light surface. */
+  --titan-gold-700: #7f6411;
+  --titan-gold-500: #b8921e;
+  --titan-gold-300: #7f6411;
+
+  /* Semantic */
+  --ember: #b5370a;
+  --ash: #5a5072;
+  --bone: #1b1230;
+  --bone-rgb: 27 18 48;
+  --bone-dim: #675e7c;
+
+  /* Power gems: deepened so gem-coloured labels pass 4.5:1 on every surface. */
+  --gem-violet: #6a3fd0;
+  --gem-azure: #1266a8;
+  --gem-emerald: #0b6b4f;
+  --gem-amber: #8f5a06;
+  --gem-crimson: #bd2944;
+  --gem-cyan: #0a7070;
+  --gem-violet-glow: color-mix(in oklab, var(--gem-violet) 26%, transparent);
+  --gem-azure-glow: color-mix(in oklab, var(--gem-azure) 26%, transparent);
+  --gem-emerald-glow: color-mix(in oklab, var(--gem-emerald) 26%, transparent);
+  --gem-amber-glow: color-mix(in oklab, var(--gem-amber) 26%, transparent);
+  --gem-crimson-glow: color-mix(in oklab, var(--gem-crimson) 26%, transparent);
+  --gem-cyan-glow: color-mix(in oklab, var(--gem-cyan) 26%, transparent);
+
+  /* Structure */
+  --hairline: rgba(184, 146, 30, 0.34);
+  --hairline-strong: rgba(138, 110, 20, 0.55);
+  --hairline-inner: rgba(75, 29, 122, 0.07);
+  --panel: #ffffff;
+  --panel-raised: #f0eaf8;
+  --radius-panel: 12px;
+  --glass: rgba(255, 255, 255, 0.82);
+  --glass-heavy: rgba(255, 255, 255, 0.92);
+  --blur-panel: 14px;
+  --noise-opacity: 0.02;
+  --inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  /* Gradients */
+  --grad-titan: linear-gradient(135deg, #4b1d7a, #7b2fbe 62%, #8d3fc8);
+  --grad-gold: linear-gradient(100deg, #e3c34a, #f7e6a8 46%, #d9b83c 78%, #fbecbc);
+  --grad-gold-text: linear-gradient(92deg, #8a6e14 0%, #7f6411 35%, #93761a 60%, #7f6411 85%, #8a6e14 100%);
+  --grad-obsidian: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(240, 234, 248, 0.96));
+  --grad-ember: linear-gradient(135deg, #b5370a, #a83408);
+
+  /* Elevation: violet-tinted, never black */
+  --shadow-sink: inset 0 1px 3px rgba(75, 29, 122, 0.08);
+  --shadow-plate: 0 18px 44px -24px rgba(75, 29, 122, 0.22), 0 2px 8px rgba(75, 29, 122, 0.08);
+  --shadow-gem: 0 0 0 1px var(--hairline), 0 12px 30px -14px rgba(123, 79, 224, 0.30);
+  --glow-violet: 0 0 calc(20px * var(--theme-intensity)) -8px rgba(123, 47, 190, 0.28),
+    0 0 calc(52px * var(--theme-intensity)) -22px rgba(155, 92, 255, 0.20);
+  --glow-gold: 0 0 calc(16px * var(--theme-intensity)) -8px rgba(184, 146, 30, 0.35);
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #5e1fa0, 0 0 0 6px rgba(184, 146, 30, 0.55);
+
+  /* Tint helpers */
+  --tint-well: rgba(240, 234, 248, 0.9);
+  --tint-hover: rgba(75, 29, 122, 0.06);
+  --tint-line: rgba(75, 29, 122, 0.12);
+  --tint-gold: rgba(127, 100, 17, 0.12);
+  --tint-ember: rgba(181, 55, 10, 0.06);
+  --tint-violet: rgba(106, 63, 208, 0.10);
+  --tint-emerald: rgba(11, 107, 79, 0.10);
+  --tint-purple: rgba(123, 47, 190, 0.10);
+  --scrim: rgba(75, 29, 122, 0.35);
+  --chat-wash: radial-gradient(60% 45% at 88% 0%, rgba(167, 104, 232, 0.14), transparent 70%),
+    radial-gradient(50% 40% at 8% 8%, rgba(226, 168, 120, 0.14), transparent 72%);
+}
+
 /* Low power: no blur, no grain, no bloom, calmer gradients. */
 .low-power {
   --noise-opacity: 0;
@@ -186,6 +276,23 @@
 /* Larger text: rem-based type sizes grow about one tenth. */
 .larger-text {
   font-size: 112.5%;
+}
+
+/* Light-theme versions of the two runtime appearance modes. */
+html[data-theme='light'] .low-power {
+  --glass: rgba(255, 255, 255, 0.92);
+}
+
+html[data-theme='light'] .high-contrast {
+  --hairline: rgba(127, 100, 17, 0.7);
+  --hairline-strong: rgba(127, 100, 17, 0.9);
+  --hairline-inner: rgba(75, 29, 122, 0.2);
+  --panel: #ffffff;
+  --panel-raised: #f0eaf8;
+  --glass: #ffffff;
+  --glass-heavy: #ffffff;
+  --bone-dim: #1b1230;
+  --blur-panel: 0px;
 }
 
 /* Explicit user override for motion sensitivity. */

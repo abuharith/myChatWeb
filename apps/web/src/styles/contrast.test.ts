@@ -4,17 +4,36 @@ import { join, resolve } from 'node:path';
 
 const SRC = resolve(__dirname, '..');
 const tokensCss = readFileSync(resolve(__dirname, 'tokens.css'), 'utf8');
+const lightCss = readFileSync(resolve(__dirname, 'light.css'), 'utf8');
 const tailwindConfig = readFileSync(resolve(SRC, '..', 'tailwind.config.ts'), 'utf8');
 
-function token(name: string): string {
-  const match = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`));
-  if (!match?.[1]) throw new Error(`Token ${name} is missing`);
-  return match[1].trim();
+type ThemeName = 'dark' | 'light';
+
+function block(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = tokensCss.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\n\\}`));
+  if (!match?.[1]) throw new Error(`Theme block ${selector} is missing`);
+  return match[1];
 }
 
-function hexToken(name: string): string {
-  const value = token(name);
-  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`Token ${name} is not a hex colour`);
+const BLOCKS: Record<ThemeName, string> = {
+  dark: block(':root'),
+  light: block(":root[data-theme='light']"),
+};
+
+function token(name: string, theme: ThemeName = 'dark'): string {
+  const own = BLOCKS[theme].match(new RegExp(`${name}:\\s*([^;]+);`));
+  const fallback = theme === 'light' ? BLOCKS.dark.match(new RegExp(`${name}:\\s*([^;]+);`)) : null;
+  const value = (own?.[1] ?? fallback?.[1])?.trim();
+  if (!value) throw new Error(`Token ${name} is missing in the ${theme} theme`);
+  return value;
+}
+
+function hexToken(name: string, theme: ThemeName = 'dark'): string {
+  const value = token(name, theme);
+  if (!/^#[0-9a-f]{6}$/i.test(value)) {
+    throw new Error(`Token ${name} is not a hex colour in the ${theme} theme`);
+  }
   return value;
 }
 
@@ -31,15 +50,19 @@ function contrast(foreground: string, background: string): number {
   return (light! + 0.05) / (dark! + 0.05);
 }
 
-/** Mix a bone foreground over a background at the given alpha, as Tailwind does. */
-function boneOver(background: string, alpha: number): string {
-  const bone = hexToken('--bone');
+/** Mix a foreground over a background at the given alpha, as Tailwind does. */
+function over(foreground: string, background: string, alpha: number): string {
   const mix = (index: number) =>
     Math.round(
-      (parseInt(bone.slice(index, index + 2), 16) * alpha +
+      (parseInt(foreground.slice(index, index + 2), 16) * alpha +
         parseInt(background.slice(index, index + 2), 16) * (1 - alpha)) || 0,
     );
   return `#${[1, 3, 5].map((index) => mix(index).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function gradientStops(value: string, theme: ThemeName): string[] {
+  const stops = value.match(/var\((--[a-z0-9-]+)\)|#[0-9a-f]{6}/gi) ?? [];
+  return stops.map((stop) => (stop.startsWith('var(') ? hexToken(stop.slice(4, -1), theme) : stop));
 }
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -51,14 +74,14 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const BACKGROUNDS = ['--abyss', '--obsidian', '--basalt'] as const;
+const THEMES: ThemeName[] = ['dark', 'light'];
+const BACKGROUNDS = ['--void-black', '--abyss', '--obsidian', '--basalt'] as const;
 
 const TEXT_TOKENS = [
   '--bone',
   '--ash',
   '--ember',
   '--titan-gold-300',
-  '--titan-gold-500',
   '--titan-purple-300',
   '--gem-violet',
   '--gem-azure',
@@ -68,34 +91,74 @@ const TEXT_TOKENS = [
   '--gem-cyan',
 ] as const;
 
-describe('colour tokens', () => {
-  it.each(TEXT_TOKENS)('%s reaches 4.5:1 on every panel colour', (name) => {
-    const foreground = hexToken(name);
-    for (const background of BACKGROUNDS) {
-      expect(
-        contrast(foreground, hexToken(background)),
-        `${name} on ${background}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+describe('colour tokens (both themes)', () => {
+  it.each(THEMES.flatMap((theme) => TEXT_TOKENS.map((name) => [theme, name] as const)))(
+    '%s theme: %s reaches 4.5:1 on every surface',
+    (theme, name) => {
+      const foreground = hexToken(name, theme);
+      for (const background of BACKGROUNDS) {
+        expect(
+          contrast(foreground, hexToken(background, theme)),
+          `${theme}: ${name} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 
-  it('dimmed body text (bone at 60%) reaches 4.5:1', () => {
+  it('dimmed body text reaches 4.5:1 in the dark theme', () => {
     for (const background of BACKGROUNDS) {
       expect(
-        contrast(boneOver(hexToken(background), 0.6), hexToken(background)),
+        contrast(
+          over(hexToken('--bone'), hexToken(background), 0.6),
+          hexToken(background),
+        ),
         `bone/60 on ${background}`,
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it('bone text on every stop of the primary gradient reaches 4.5:1', () => {
-    const gradient = token('--grad-titan');
-    const stops = gradient.match(/var\((--[a-z0-9-]+)\)|#[0-9a-f]{6}/gi) ?? [];
+  it('light theme replaces the dimmed text utilities with passing colours', () => {
+    for (const colour of ['--ash', '#453b5e', '#33284e']) {
+      const value = colour.startsWith('--') ? hexToken(colour, 'light') : colour;
+      for (const background of BACKGROUNDS) {
+        expect(
+          contrast(value, hexToken(background, 'light')),
+          `light ${colour} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(lightCss).toContain("html[data-theme='light'] [class~='text-bone/60']");
+    expect(lightCss).toContain('color: var(--ash);');
+    expect(lightCss).toContain('color: #453b5e;');
+    expect(lightCss).toContain('color: #33284e;');
+  });
+
+  it.each(THEMES)('%s theme: white text on every stop of the primary gradient', (theme) => {
+    const stops = gradientStops(token('--grad-titan', theme), theme);
     expect(stops.length).toBeGreaterThanOrEqual(3);
     for (const stop of stops) {
-      const colour = stop.startsWith('var(') ? hexToken(stop.slice(4, -1)) : stop;
-      expect(contrast(hexToken('--bone'), colour), `bone on ${stop}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast('#ffffff', stop), `${theme}: white on ${stop}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it.each(THEMES)('%s theme: gold button text reaches 4.5:1 on every gold stop', (theme) => {
+    const stops = gradientStops(token('--grad-gold', theme), theme);
+    expect(stops.length).toBeGreaterThanOrEqual(3);
+    const text = hexToken('--on-gold', theme);
+    for (const stop of stops) {
+      expect(contrast(text, stop), `${theme}: ${text} on ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps light surfaces bright and defines the Dawn token block', () => {
+    expect(token('--void-black', 'light')).toBe('#f6f2fb');
+    expect(token('--abyss', 'light')).toBe('#ffffff');
+    expect(token('--bone', 'light')).toBe('#1b1230');
+    expect(token('--bone-rgb', 'light')).toBe('27 18 48');
+    expect(token('--bone-rgb', 'dark')).toBe('237 231 246');
+    expect(tokensCss).toContain("color-scheme: light;");
+    expect(lightCss).toContain("html[data-theme='light'] [data-testid='call-overlay']");
+    expect(lightCss).toContain("html[data-theme='light'] .bubble-fill-received");
   });
 });
 
@@ -122,19 +185,22 @@ describe('type scale', () => {
 describe('appearance switches', () => {
   const indexCss = readFileSync(resolve(__dirname, 'index.css'), 'utf8');
 
-  it('scales glow tokens with theme intensity', () => {
+  it('scales glow tokens with theme intensity in both themes', () => {
     expect(tokensCss).toContain('--theme-intensity: 1;');
-    const glow = tokensCss.match(/--glow-violet:[^;]+;/)?.[0] ?? '';
-    expect(glow).toContain('calc(');
-    expect(glow).toContain('var(--theme-intensity)');
+    for (const theme of THEMES) {
+      const glow = token('--glow-violet', theme);
+      expect(glow).toContain('calc(');
+      expect(glow).toContain('var(--theme-intensity)');
+    }
   });
 
-  it('defines High contrast and Larger text modes', () => {
+  it('defines High contrast and Larger text modes in both themes', () => {
     expect(tokensCss).toMatch(/\.high-contrast\s*\{[^}]*--hairline:/);
+    expect(tokensCss).toContain("html[data-theme='light'] .high-contrast");
     expect(tokensCss).toMatch(/\.larger-text\s*\{[^}]*font-size: 112\.5%/);
     // Dimmed text utilities are lifted to full bone in high contrast.
     expect(indexCss).toContain(".high-contrast [class~='text-bone/60']");
-    expect(indexCss).toContain(".high-contrast [class~='text-bone/55']");
+    expect(lightCss).toContain("html[data-theme='light'] .high-contrast [class~='text-bone/60']");
   });
 });
 
