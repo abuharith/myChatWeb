@@ -190,6 +190,11 @@ and depth issues (D13, D19) apply on every size.
 | Installed (standalone) mode, notch, home bar | Needs a real device or device emulation | Real-phone test script (WP-P7) |
 | Lighthouse | Not run in Step 0 | Run in WP-P6 on the sign-in page only; see below |
 
+WP-P7 closed the Search and New chat gap: both were captured at all eight sizes
+after WP-P2 fixed D8. The story viewer, a real on-screen keyboard and the
+installed (standalone) mode are still not captured; the 10-step real-phone
+script at the end of this file covers them.
+
 ## Package status
 
 | Package | State | Items fixed | Notes |
@@ -200,7 +205,7 @@ and depth issues (D13, D19) apply on every size.
 | WP-P4 wide layout and consistency | Done (`feat/wp-p4-wide-layout`) | D3 (768 px tablet: the rail is a 72 px icon strip below `xl` and the list is 280 px at `md` / 320 px at `xl`, so the chat pane is 416 px instead of 214 px; header title and composer fit, textarea 208 px). D4 (chat header, thread and composer share one 840 px centred column; at 1920 the thread is 840 px, not 1090 px). D5 (the details panel docks only at 1536 px and up; at 1024–1535 the header details button opens the 360 px sheet, so the 1280 laptop chat keeps 736 px). D6 (`Panel` is `shrink-0`, so cards in a scrolling column keep their height and scroll instead of clipping to their headers; the docked panel is 320 px with 16 px padding). D26 (group info and shared media open by sheet on phone, tablet and laptop). Breakpoints (768, 1024, 1280 and 1536 all need height ≥ 500 px, so a short window keeps the phone layout; `sm` 640 is the only width-only step). Consistency: every `Button` is at least 44 px, Status has one gold action, Calls and Status use the same centred `max-w-3xl` column as Contacts, the group header says “N members”, the composer placeholder is “Message…” and never wraps, the voice/Enter hint shows from `lg`. | Headless Chromium only: no real tablet, no on-screen keyboard. The tablet rail is icon-only; its items keep tooltips and names. Layout only: no API, DB or call-logic change. |
 | WP-P5 visual system | Done (`feat/wp-p5-visual-system`) | D13 (two self-hosted latin fonts only: Space Grotesk for titles/UI and JetBrains Mono for data, 53,720 B together; Cinzel and every Google Fonts link removed; one `text-title` 1.5rem size for screen and panel headings; labels, buttons, tabs and timestamps are sentence case and no longer wide-tracked). D14 (sign-in tabs removed: each form has a plain heading and a 44 px switch link under the form; Forgot password and the password Show/Hide toggle are 44 px; the big marketing headline is hidden below `sm`, so the register button sits at 556–605 px in a 360×740 viewport without scrolling). D19 (`.glass`, `.glass-heavy` and the new `.surface` are opaque `--panel` #0d0817 / `--panel-raised` #120c1d with a 12 px radius, no blur, no inner glow and no chamfer; Panel and Modal lose the eyebrow, the highlight line and the chamfer; Settings tabs wrap instead of scrolling sideways; empty states on Calls, Status and Chats use opaque cards). D20 (Admin filters are a 2-column grid on phones and wrap on wide; stat-card day counts wrap instead of truncating; reaction chips are 44×44; “Forwarded” is sentence case; small text buttons gained 44 px targets). Wordmark component and `lib/brand.ts`; `docs/DESIGN-TOKENS.md` updated. | Headless Chromium at 360×740, 1280×800 and 1920×1080 only: no real phone, no screen reader. The latin subset only covers Latin text; other scripts fall back to system fonts. Chat bubbles keep their chamfered corner. No API, DB or call-logic change. |
 | WP-P6 states, motion and Lighthouse | Done (`feat/wp-p6-states-motion`) | D21: one shared `SkeletonRows` / `SkeletonBlock` replaces the plain loading text on Calls, Contacts, Status, Admin and the chat list; each of the four screens shows an alert and a 44 px "Try again" retry (also when rows are already on screen), and the empty-state cards no longer sit under a failed load. An in-app install card listens for `beforeinstallprompt` (captured at app start in `lib/install.ts`), offers Install / Not now (both 44 px), remembers Not now per device and hides itself in standalone mode; `sw.js` answers navigation fetches so Chrome can offer install. Optimistic send: the row still appears before the server answers, now rises in over 260 ms with a spinning sending glyph; the chat header says "You are offline" once. Motion: the in-app Reduced motion switch now also sets Framer Motion to `always` and stops every CSS animation/transition (`.reduce-motion *`); the OS setting stops the skeleton pulse and pane slide. Lighthouse groundwork: `AppShell` and `JoinGroupScreen` are lazy-loaded behind the existing `LoadingVeil`, the display font is preloaded, a robots.txt allows the sign-in page, and `vite preview` proxies `/v1` for local checks. | Headless Chromium only: the install prompt was triggered with a simulated event; the motion checks were measured, not watched frame by frame. Lighthouse ran once per preset on the sign-in page only. No API, DB or call-logic change. |
-| WP-P7 full re-capture | Not started | | |
+| WP-P7 full re-capture | Done (`feat/wp-p7-recapture`) | Full after set in `docs/polish/after/`: 33–34 screens at each of the 8 audit sizes (the phone layouts also have `more`) plus `laptop-wide`, including the new `attach-menu`, `chat-details` and `media-gallery`, the install card (simulated event) and the phone keyboard simulation; the WP-P6 loading, error and optimistic-send states were re-captured at `phone-small` and `laptop`. 320 shots in total; see "WP-P7 full re-capture" below. | Headless Chromium only. Call states are set in the stores, the install event is simulated, and no media bubble or story viewer is in the set (no S3 bucket or seeded story in this run). The 10-step real-phone script was added but has not been run. |
 
 After screenshots for WP-P1 are in `docs/polish/after/` with the same
 `<size>__<screen>.jpg` names as `before/`. `phone__chat-keyboard-sim.jpg` has no
@@ -374,13 +379,54 @@ once and Chromium logs the 401. The before run had no API behind the preview
 noise on this VM. Not run on the signed-in app, on a real phone, or with a
 real install prompt.
 
+## WP-P7 full re-capture
+
+Run on 2026-12-29 in headless Chromium (Playwright) against the local dev stack
+(Vite + API + seeded accounts). Every shot in `docs/polish/after/` now comes
+from this run, with the same `<size>__<screen>.jpg` names as `before/`.
+
+- **Sizes:** the 8 audit sizes (phone-small, phone, phone-large,
+  phone-landscape, tablet-portrait, tablet-landscape, laptop, desktop) plus
+  `laptop-wide` 1536×900 for the docked details panel.
+- **Screens at every audit size (33–34 each):** sign-in, register,
+  install-prompt, chat-list-full, search, new-chat, chat-short, chat-long,
+  composer-typing, attach-menu, message-menu, composer-recording, chat-details,
+  pre-call, call-ringing, call-active, call-weak, group-call-2, group-call-4,
+  group-call-8, group-chat, contacts, calls, status, media-gallery,
+  settings-profile, settings-privacy, settings-notifications,
+  settings-appearance, settings-devices, welcome, chat-list-empty and admin.
+  The four phone-layout sizes (360, 390, 430 and 844×390) also have `more`;
+  `laptop-wide` has the same 33 screens without `more`.
+- **Extra WP-P6 states at phone-small and laptop:** optimistic-send, plus
+  calls, contacts, status and admin `-loading` and `-error` (9 states each,
+  18 shots).
+- **Keyboard simulation:** `phone__chat-keyboard-sim` with the stub
+  `visualViewport` at 500 px.
+- **Counts:** 320 fresh shots (268 audit-size, 33 laptop-wide, 18 states, 1
+  keyboard). 0 capture errors. The DOM probe found 0 horizontal document
+  overflow and 0 controls outside the viewport in every shot, and 0 text under
+  12 px. It flagged text overflow on the Register submit button at
+  phone-landscape, tablet-landscape and laptop: that is the decorative
+  `.sweep` overlay's wide inner box, not a real clip (the button label fits,
+  and the Password label is one 18 px line). `phone-small__message-sheet.jpg`
+  from WP-P2 was removed because the same sheet is now
+  `phone-small__message-menu.jpg`.
+- **Method limits:** call states are set in the call stores (this VM gathers no
+  ICE candidates and has no LiveKit); the install card comes from a simulated
+  `beforeinstallprompt` event; the keyboard shot uses a stub `visualViewport`.
+  No media bubble, story viewer or shared-media item is in the set: this run
+  had no S3 bucket and no seeded story. The thread shots show "Queued offline
+  …" messages from the optimistic-send checks; that is test data. Nothing was
+  seen on a real phone.
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,
    breakpoints by width and height (D2), phone stack and transitions (D22), touch
    rules (D23). — **done** (see Package status).
 2. **WP-P2** chat: fix D8 first, then D7, D9, D17, D18, D15, D16, D26 entry on
-   phone, attachment menu, media bubbles with fixed aspect ratios.
+   phone, attachment menu, media bubbles with fixed aspect ratios. — **done**
+   (see Package status).
 3. **WP-P3** calls: D10, D11, D12 (layout only). — **done** (see Package status).
 4. **WP-P4** tablet/laptop/desktop: D3, D4, D5, D6, D26, breakpoints at
    639/640 and 1023/1024. — **done** (see Package status).
@@ -390,7 +436,8 @@ real install prompt.
 6. **WP-P6** D21, skeletons, optimistic send, motion, Lighthouse. — **done**
    (see Package status).
 7. **WP-P7** full re-capture into `docs/polish/after/`, update this table, add
-   the 10-step phone test script.
+   the 10-step phone test script. — **done** (see Package status and the
+   script below).
 
 ## Owner inputs (real phone)
 
@@ -408,3 +455,35 @@ They were used as the WP-P2 defect list:
 Still missing: **composer with the keyboard open, call screen, settings**. The
 call screen shot would help WP-P3. Until then, the keyboard path is checked in
 headless Chromium with a stub `visualViewport` only.
+
+## Real-phone test script (WP-P7, 10 steps)
+
+Use two phones on the same tailnet, both signed in to the deployed app
+(`https://<host>.tailnet.ts.net`). Phone A is the main test phone. Phone B is
+the second person. Record the phone model, OS and browser for each run.
+
+| # | Step | Check |
+| --- | --- | --- |
+| 1 | Open the URL on phone A and sign in. | The page scrolls, does not scroll sideways, and keeps the fields visible with the keyboard open. |
+| 2 | Open a chat, then use the system Back gesture. | The chat slides in and Back returns to the list. The dock is hidden in the chat, the composer sits at the bottom edge with no dark gap, and the content clears the notch and home bar. |
+| 3 | Open a chat and tap the message box so the keyboard opens. | The composer sits above the keyboard, the newest message stays visible, the dock is hidden, and typing and Send work. |
+| 4 | Open a long chat, scroll up and back down, and receive a photo so it loads late. | The thread stays pinned to the newest message and no large blank gap appears. |
+| 5 | Long-press a message, then open Search, New conversation and Chat details. | Each sheet is full width, docked to the bottom and above the keyboard. It closes on a backdrop tap and on Back. Long-press does not select text. |
+| 6 | Hold the mic, slide left to cancel, then hold and release to preview and send. Allow the microphone. | The hint shows, the slide cancels, the preview plays, and the sent note plays inline. |
+| 7 | Send a photo and a video from the attach (+) menu. | The preview shows, the bubbles keep their shape, the lightbox swipes and zooms, and the app returns to the chat with no sideways scroll. |
+| 8 | Call phone B (audio and video), then start a group call with a third phone. | The banner rings on B and answering works. Mute, camera, switch and hang up work. Controls are at least 44 px and clear the notch and home bar. The ended note clears after 4 seconds. |
+| 9 | Check Calls, Contacts, Status, Admin, all five Settings tabs and Media. Turn on High contrast, then Larger text, check two screens, and turn both off. | There is no sideways scroll, tabs wrap without clipping, text stays readable, and buttons stay reachable. |
+| 10 | Install to the home screen and open from the icon. Turn on airplane mode, send a message, turn it off. Close the app on phone B and send a message from phone A. | The icon, splash and status bar are correct and the safe areas hold. Offline shows "You are offline" and the Sending bubble, then delivers after reconnect. Record if a push arrives with the app closed. |
+
+| Step | Phone model / OS / browser | Pass / Fail / Not run | Notes |
+| --- | --- | --- | --- |
+| 1 | | Not run | |
+| 2 | | Not run | |
+| 3 | | Not run | |
+| 4 | | Not run | |
+| 5 | | Not run | |
+| 6 | | Not run | |
+| 7 | | Not run | |
+| 8 | | Not run | |
+| 9 | | Not run | |
+| 10 | | Not run | |
