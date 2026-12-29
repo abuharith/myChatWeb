@@ -48,7 +48,9 @@ const config: Config = {
         ember: 'var(--ember)',
         ash: 'var(--ash)',
         bone: {
-          DEFAULT: 'var(--bone)',
+          // RGB channels let opacity utilities such as text-bone/60 compile
+          // against the live theme token.
+          DEFAULT: 'rgb(var(--bone-rgb) / <alpha-value>)',
           dim: 'var(--bone-dim)',
         },
         gem: {

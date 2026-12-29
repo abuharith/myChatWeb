@@ -5,6 +5,7 @@ import { initInstallPrompt } from './lib/install';
 import { registerPushWorker } from './lib/push';
 import './styles/tokens.css';
 import './styles/index.css';
+import './styles/light.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root container #root is missing');

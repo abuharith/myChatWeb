@@ -69,6 +69,48 @@ call overlays use blur.
 --noise-opacity:   0.035;
 ```
 
+### Light theme ("Dawn", WP-L)
+The light theme is a set of token overrides under `:root[data-theme="light"]` in
+`apps/web/src/styles/tokens.css`; markup and layout do not change. Component rules
+for old dark-only utility colours live in `src/styles/light.css`. The choice is per
+device (`voidlink:theme`), saved by Settings → Appearance; `public/theme-init.js`
+sets `data-theme`, `color-scheme` and `theme-color` before first paint. Existing
+devices keep Dark; a new visitor matches the device setting.
+
+| Token | Dark | Light "Dawn" | Use |
+| --- | --- | --- | --- |
+| `--void-black` | `#05030A` | `#F6F2FB` | app backdrop |
+| `--abyss` | `#0D0715` | `#FFFFFF` | panels, list, header |
+| `--obsidian` | `#141020` | `#F0EAF8` | raised panels, chips |
+| `--basalt` | `#1C1729` | `#EBE4F4` | inputs, hover |
+| `--slag` | `#2A2338` | `#E1D8EE` | dividers |
+| `--bone` | `#EDE7F6` | `#1B1230` | primary text (`--bone-rgb` mirrors it) |
+| `--ash` | `#8C8599` | `#5A5072` | secondary text |
+| `--ember` | `#FF5A1F` | `#B5370A` | destructive, missed calls |
+| `--titan-gold-700` | `#8A6E14` | `#7F6411` | pressed gold states |
+| `--titan-gold-500` | `#C9A227` | `#B8921E` | gold hairlines and gem sockets (not text) |
+| `--titan-gold-300` | `#F2D472` | `#7F6411` | gold text and labels |
+| `--titan-purple-300` | `#A768E8` | `#6A3FD0` | purple accents and icons |
+| `--gem-violet` | `#A06BFF` | `#6A3FD0` | gem accents |
+| `--gem-azure` | `#3FA9FF` | `#1266A8` | gem accents |
+| `--gem-emerald` | `#2FD39B` | `#0B6B4F` | gem accents |
+| `--gem-amber` | `#FFB63D` | `#8F5A06` | gem accents |
+| `--gem-crimson` | `#FF4D6D` | `#BD2944` | gem accents |
+| `--gem-cyan` | `#3FE0E0` | `#0A7070` | gem accents |
+
+Light-only structural values: panels stay opaque (`--panel: #ffffff`), shadows are
+violet-tinted (`rgba(75,29,122,.08–.30)`), grain opacity is `0.02`, the focus ring
+is white + `#5E1FA0` + gold, the scrim is violet at 35%, and gem glows drop to 26%.
+The gold button gradient is all light stops with `--on-gold: #1A1305`; the dark
+gold gradient starts at `#A17F18` so its dark text also passes 4.5:1.
+
+**Adding or changing a colour.** Add a token to `:root` with a value for Dark and a
+matching override under `:root[data-theme="light"]`; use the token in markup, never
+a hard-coded hex. If the token is text or an icon, add it to `TEXT_TOKENS` in
+`src/styles/contrast.test.ts` so both themes are checked on all four surfaces.
+Current light-theme limits: the full L4 screen capture and the L2 leftover-dark-spot
+review are still open; see `docs/KNOWN-GAPS.md`.
+
 ### Gradients
 ```css
 --grad-titan:   linear-gradient(135deg, var(--titan-purple-700), var(--titan-purple-500) 62%, #9A47D6);

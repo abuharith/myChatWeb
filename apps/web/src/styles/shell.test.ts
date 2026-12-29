@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const SRC = resolve(__dirname, '..');
@@ -47,8 +47,11 @@ describe('phone shell guards (WP-P1)', () => {
     expect(gemDock).toContain('pb-[var(--safe-bottom)]');
   });
 
-  it('sets touch rules and a dark colour scheme', () => {
+  it('sets touch rules and a theme colour scheme applied before paint', () => {
     expect(indexHtml).toContain('<meta name="color-scheme" content="dark" />');
+    expect(indexHtml).toContain('<script src="/theme-init.js"></script>');
+    expect(existsSync(resolve(WEB, 'public/theme-init.js'))).toBe(true);
+    expect(read(WEB, 'public/theme-init.js')).toContain("setAttribute('data-theme', theme)");
     expect(indexCss).toContain('touch-action: manipulation;');
     expect(indexCss).toContain('-webkit-tap-highlight-color:');
     expect(indexCss).toContain('-webkit-user-select: none;');
