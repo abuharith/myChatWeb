@@ -5,8 +5,9 @@ A real-time chat and calling platform with a dark, mythic-cosmic visual identity
 > **Status:** Feature-complete: auth, messaging, media, calls, search, settings,
 > stories, contacts, push, admin and the Tailscale-hosted Docker stack. The stack
 > runs on one real machine; calls, phone voice notes and push are **not yet proven
-> on real devices**. A usability pass is in progress. Verified and unverified:
-> [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). Gaps:
+> on real devices**. The WP-P1 to WP-P7 usability pass is done. The remaining step
+> is the 10-step real-phone check in [docs/POLISH-AUDIT.md](docs/POLISH-AUDIT.md).
+> Verified and unverified: [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). Gaps:
 > [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md). Setup: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Quickstart

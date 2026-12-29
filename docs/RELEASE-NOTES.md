@@ -1,6 +1,21 @@
 # Release notes — first real-run build
 
-Date: 2026-12-22 (status update)
+Date: 2026-12-29 (status update)
+
+## Usability pass done; real-phone check remains
+
+The WP-P1 to WP-P7 usability pass is done. It covers the phone shell, chat,
+calls, wide layouts, visual system, states and motion, and a full re-capture of
+every screen at eight sizes. The 320 after screenshots are in
+`docs/polish/after/`. The package table, measurements and limits are in
+[POLISH-AUDIT.md](POLISH-AUDIT.md).
+
+The remaining step is the 10-step real-phone check in
+[POLISH-AUDIT.md](POLISH-AUDIT.md) ("Real-phone test script"). It has not been
+run; all 10 steps are recorded NOT RUN. The pass was measured in headless
+Chromium only. The on-screen keyboard, notch and home bar, installed mode,
+touch gestures, real microphone and camera, calls between two phones, offline
+send and push with the app closed still need the real-phone check.
 
 ## What the app does
 
