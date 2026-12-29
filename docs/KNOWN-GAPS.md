@@ -10,6 +10,24 @@ but not with a phone, a second person, calls, phone voice notes or push. Run
 `node scripts/real-device-test.mjs https://<host>` on the tailnet; it replaces
 this section with the dated automatic and checklist results.
 
+## WP-P7 full re-capture and real-phone script
+
+- All app screens were re-captured in headless Chromium on 2026-12-29 at the 8
+  audit sizes plus the 1536 px `laptop-wide` size: 320 shots with the same
+  `<size>__<screen>.jpg` names as `before/`. 0 capture errors, 0 horizontal
+  overflow and 0 text under 12 px in the DOM probe. Details are in
+  `docs/POLISH-AUDIT.md` ("WP-P7 full re-capture").
+- Still headless only: call states are set in the stores (no ICE candidates or
+  LiveKit here), the install card is a simulated event, the keyboard shot uses
+  a stub `visualViewport`, and the set has no media bubbles, story viewer or
+  shared-media items (no S3 bucket or seeded story in this run).
+- The 10-step real-phone test script is in `docs/POLISH-AUDIT.md`. All 10 steps
+  are recorded NOT RUN. It covers the on-screen keyboard, notch and home bar,
+  installed mode, touch long-press and slide gestures, a real microphone and
+  camera, calls between two phones, offline send and push with the app closed.
+- `phone-small__message-sheet.jpg` was replaced by
+  `phone-small__message-menu.jpg` from the same sheet.
+
 ## Dependencies (1.3)
 
 `npm audit --omit=dev` now reports 0 vulnerabilities. The fixes are:
@@ -734,8 +752,8 @@ profiles, and a new account for the ban check. Not two browser products.
 - Skeletons, error cards, the install card and the optimistic send bubble were
   viewed in headless Chromium at 360×740 and 1280×800 only, on the production
   build served by `vite preview` with the local API. Not checked on a real
-  phone, with a screen reader, or at the other phone/tablet sizes (WP-P7
-  re-captures all sizes).
+  phone or with a screen reader. All eight sizes were re-captured in WP-P7, but
+  only the loading, error and optimistic-send states at phone-small and laptop.
 - Install prompt: the card was shown by dispatching a simulated
   `beforeinstallprompt` event; no real install dialog was opened in this VM.
   Chrome only fires that event over HTTPS (or localhost) when the manifest and
@@ -823,9 +841,10 @@ profiles, and a new account for the ban check. Not two browser products.
 - Viewer notes: after shots exist for phone-small (360×740), laptop (1280×800)
   and desktop (1920×1080) only. The calls overlay, story viewer/composer, the
   welcome/recovery dialogs and the tablet sizes were changed in type but not
-  re-captured here; WP-P7 re-captures everything. Nothing was checked on a real
-  phone, with a screen reader, or by a pixel contrast scanner; contrast is still
-  covered by the token tests only.
+  re-captured here; WP-P7 later re-captured those screens at every size, still
+  in headless Chromium (the story viewer is still not captured). Nothing was
+  checked on a real phone, with a screen reader, or by a pixel contrast
+  scanner; contrast is still covered by the token tests only.
 - Reports, Admin and Settings pages outside the captured tabs, and any non-latin
   fallback look, were not reviewed.
 
@@ -861,9 +880,9 @@ profiles, and a new account for the ban check. Not two browser products.
   WP-P5/6.
 - Status: the duplicate gold button is fixed by making the empty-state action
   secondary; the screen was only captured at laptop and desktop, not at phone.
-- After shots cover phone-small, tablet-portrait, tablet-landscape, laptop and
-  desktop. Phone 390, phone-large, phone landscape and the remaining screens
-  are re-captured in WP-P7.
+- After shots covered phone-small, tablet-portrait, tablet-landscape, laptop
+  and desktop in this pass. WP-P7 later re-captured phone 390, phone-large,
+  phone landscape and the remaining screens.
 - The tablet-list screen (`tablet-portrait__chat-list-full` etc.) is not
   re-captured here; the list pane and rail are shown inside the chat shots.
 - `docs/polish/after/phone-small__chat-details.jpg` was re-captured because the
@@ -894,8 +913,8 @@ profiles, and a new account for the ban check. Not two browser products.
   `sm`/`lg`.
 - Calls list (D20 refresh button 32 px, D24 layout), pre-call dialog tweaks and
   the incoming call banner are unchanged; they stay for WP-P5/6.
-- After shots exist for phone-small, phone, phone-landscape, laptop and
-  desktop only; the other sizes are re-captured in WP-P7.
+- After shots existed for phone-small, phone, phone-landscape, laptop and
+  desktop in this pass; WP-P7 later re-captured the other sizes.
 
 ## Chat polish (WP-P2)
 
@@ -935,8 +954,8 @@ profiles, and a new account for the ban check. Not two browser products.
   still missing. The keyboard path remains simulated in headless Chromium.
 - Status screen: "New story" and "Post a story" are still two gold buttons for
   the same action (noticed on the owner's status screenshot); left for WP-P5/6.
-- After shots exist for phone-small, phone and laptop only; tablet, desktop and
-  the rest are re-captured in WP-P7.
+- After shots existed for phone-small, phone and laptop in this pass; WP-P7
+  later re-captured the tablet, desktop and other screens.
 
 ## Search
 
