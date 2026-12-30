@@ -12,6 +12,12 @@ export const THEME_COLORS: Record<ResolvedTheme, string> = {
   light: '#F6F2FB',
 };
 
+/** The installed splash uses the manifest colours, so each theme has one. */
+export const MANIFEST_HREFS: Record<ResolvedTheme, string> = {
+  dark: '/manifest.webmanifest',
+  light: '/manifest-light.webmanifest',
+};
+
 function storage(): Storage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -87,5 +93,11 @@ export function applyTheme(
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', THEME_COLORS[resolved]);
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', resolved);
+  document
+    .querySelector('link[rel="manifest"]')
+    ?.setAttribute('href', MANIFEST_HREFS[resolved]);
+  document
+    .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+    ?.setAttribute('content', resolved === 'light' ? 'default' : 'black');
   return resolved;
 }

@@ -27,6 +27,12 @@
     if (meta) meta.setAttribute('content', dark ? '#05030A' : '#F6F2FB');
     var scheme = document.querySelector('meta[name="color-scheme"]');
     if (scheme) scheme.setAttribute('content', theme);
+    var manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest) {
+      manifest.setAttribute('href', dark ? '/manifest.webmanifest' : '/manifest-light.webmanifest');
+    }
+    var statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (statusBar) statusBar.setAttribute('content', dark ? 'black' : 'default');
   } catch (error) {
     /* Keep the dark default from index.html. */
   }

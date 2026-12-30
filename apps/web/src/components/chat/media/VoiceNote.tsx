@@ -57,7 +57,7 @@ export function VoiceNote({ attachment }: { attachment: AttachmentDTO }) {
   if (!url) return null;
 
   return (
-    <div className="flex min-w-[210px] max-w-[300px] items-center gap-2 py-0.5">
+    <div className="flex w-[300px] max-w-full min-w-0 items-center gap-1.5 py-0.5">
       <button
         type="button"
         onClick={toggle}
@@ -83,7 +83,7 @@ export function VoiceNote({ attachment }: { attachment: AttachmentDTO }) {
         aria-valuemax={100}
         aria-valuenow={Math.round(progress * 100)}
         onClick={seek}
-        className="flex h-8 flex-1 cursor-pointer items-center gap-[2px] rounded-[2px] bg-black/20 px-1"
+        className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-[2px] overflow-hidden rounded-[2px] bg-black/20 px-1"
       >
         {bars.map((peak, index) => {
           const filled = index / bars.length <= progress;
@@ -91,7 +91,7 @@ export function VoiceNote({ attachment }: { attachment: AttachmentDTO }) {
             <span
               key={index}
               className={cn(
-                'min-w-[2px] flex-1 rounded-full transition-colors',
+                'min-w-px flex-1 rounded-full transition-colors',
                 filled
                   ? 'bg-[color:var(--titan-gold-300)]'
                   : 'bg-[rgba(237,231,246,0.38)]',

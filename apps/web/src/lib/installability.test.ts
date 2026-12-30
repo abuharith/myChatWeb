@@ -9,9 +9,7 @@ import { resolve } from 'node:path';
 const WEB = resolve(__dirname, '../..');
 const PUBLIC = resolve(WEB, 'public');
 const indexHtml = readFileSync(resolve(WEB, 'index.html'), 'utf8');
-const manifest = JSON.parse(
-  readFileSync(resolve(PUBLIC, 'manifest.webmanifest'), 'utf8'),
-) as {
+type Manifest = {
   name?: string;
   short_name?: string;
   start_url?: string;
@@ -20,6 +18,13 @@ const manifest = JSON.parse(
   background_color?: string;
   icons?: { src: string; sizes: string; type: string; purpose?: string }[];
 };
+
+const manifest = JSON.parse(
+  readFileSync(resolve(PUBLIC, 'manifest.webmanifest'), 'utf8'),
+) as Manifest;
+const lightManifest = JSON.parse(
+  readFileSync(resolve(PUBLIC, 'manifest-light.webmanifest'), 'utf8'),
+) as Manifest;
 
 type Icon = { src: string; sizes: string; type: string; purpose?: string };
 const icons: Icon[] = manifest.icons ?? [];
@@ -44,6 +49,16 @@ describe('web app manifest', () => {
     expect(manifest.display).toBe('standalone');
     expect(manifest.theme_color).toBe('#05030a');
     expect(manifest.background_color).toBe('#05030a');
+  });
+
+  it('has a light manifest with Dawn splash and theme colours', () => {
+    expect(lightManifest.theme_color).toBe('#f6f2fb');
+    expect(lightManifest.background_color).toBe('#f6f2fb');
+    expect(lightManifest.name).toBe(manifest.name);
+    expect(lightManifest.short_name).toBe(manifest.short_name);
+    expect(lightManifest.start_url).toBe(manifest.start_url);
+    expect(lightManifest.display).toBe(manifest.display);
+    expect(lightManifest.icons).toEqual(manifest.icons);
   });
 
   it('offers 192 and 512 px icons for install and for masked launchers', () => {
@@ -72,6 +87,20 @@ describe('phone home-screen links', () => {
     expect(indexHtml).toMatch(/<link[^>]+rel="apple-touch-icon"[^>]+href="\/apple-touch-icon\.png"/);
     expect(indexHtml).toMatch(/<meta[^>]+name="mobile-web-app-capable"[^>]+content="yes"/);
     expect(indexHtml).toMatch(/<meta[^>]+name="apple-mobile-web-app-title"[^>]+content="VoidLink"/);
+  });
+
+  it('ships the theme bridge after the manifest and status-bar tags', () => {
+    const initPath = resolve(PUBLIC, 'theme-init.js');
+    expect(existsSync(initPath)).toBe(true);
+    const init = readFileSync(initPath, 'utf8');
+    expect(init).toContain('/manifest-light.webmanifest');
+    expect(init).toContain("'default'");
+    // theme-init.js queries these tags, so they must come before the script.
+    const manifestAt = indexHtml.indexOf('rel="manifest"');
+    const statusAt = indexHtml.indexOf('apple-mobile-web-app-status-bar-style');
+    const scriptAt = indexHtml.indexOf('<script src="/theme-init.js"></script>');
+    expect(scriptAt).toBeGreaterThan(manifestAt);
+    expect(scriptAt).toBeGreaterThan(statusAt);
   });
 
   it('ships an opaque 180 px apple-touch-icon', () => {

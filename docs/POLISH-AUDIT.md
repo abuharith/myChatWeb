@@ -476,11 +476,14 @@ rail labels at 1920 px; the final set has no transition artefacts.
 - **Probe:** 0 horizontal document overflow and 0 text under 12 px in every
   shot. The Register submit button (decorative sweep overlay) and the desktop
   chat's Open photo button (6 px of decorative inner box) raise text-overflow
-  flags; no visible text label is clipped. One control is outside the viewport
-  at 1920 in the chat screens: the voice note's "Playback speed 1x" button in
-  the right-hand Shared media panel sits at x 1901–1925 (about 5 px past the
-  right edge). It happens in both themes and is a layout clip in that side
-  panel, not a theme colour problem; it is listed in `docs/KNOWN-GAPS.md`.
+  flags; no visible text label is clipped. The probe first found one control
+  outside the viewport at 1920 in the chat screens: the voice note's "Playback
+  speed 1x" button in the right-hand Shared media panel sat at x 1901–1925
+  (about 5 px past the right edge) in both themes. That layout clip was fixed
+  afterwards in `VoiceNote` (container-capped width and a shrinkable waveform);
+  see `docs/KNOWN-GAPS.md`. The 74 desktop screen JPEGs in this set (37 screens
+  in both themes) were then re-captured with 0 clipped controls, 0 overflow and
+  0 text under 12 px; the desktop state JPEGs were not re-captured.
 - **Method limits:** same as WP-P7: call states are set in the stores, the
   install card comes from a simulated event, and the keyboard uses a stub
   `visualViewport`. Media and story data are one own text story plus one seeded

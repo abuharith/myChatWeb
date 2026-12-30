@@ -62,18 +62,27 @@ this section with the dated automatic and checklist results.
 - L4: the full two-theme re-capture is in `docs/polish/light/` at 360, 390, 430, 768,
   1024, 1280 and 1920 px, including welcome, empty chat list, lightbox, story
   composer and story viewer. Counts and method are in `docs/POLISH-AUDIT.md`.
-- Remaining limits: `public/manifest.webmanifest` still has dark `background_color`
-  and `theme_color` (`#05030a`), so the installed splash stays dark even though
-  `theme-init.js` updates the page theme colour; light-safe manifest/splash values
-  are not done. All browser checks were headless Chromium, not a real phone; call
-  states were set in the stores, the install card came from a simulated event and
-  the keyboard shot used a stub `visualViewport`. Story data was one own text story
-  plus one seeded photo and voice note; no image/video story and no multi-user story
-  views.
-- Found by the L4 probe in both themes, not fixed here (layout, outside the light
-  theme): in the right-hand Shared media panel at 1920 px, the voice note's
-  "Playback speed 1x" button extends about 5 px past the right edge (x 1901–1925)
-  and is clipped. The voice note in the chat thread itself fits.
+- The manifest and the installed splash now follow the theme. `theme-init.js`
+  runs before first paint and `applyTheme` updates the page when the theme
+  changes: light uses `/manifest-light.webmanifest` with Dawn `background_color`
+  and `theme_color` (`#f6f2fb`) and the iOS status-bar style `default`; dark uses
+  `/manifest.webmanifest` with `#05030a` and `black`. The installed splash follows
+  the theme the page last loaded with (or the device setting for Match my
+  device), not a change made while the app is closed. iOS has no splash colour
+  control, and the splash was not seen on a real phone.
+- All browser checks were headless Chromium, not a real phone; call states were
+  set in the stores, the install card came from a simulated event and the keyboard
+  shot used a stub `visualViewport`. Story data was one own text story plus one
+  seeded photo and voice note; no image/video story and no multi-user story views.
+- Fixed after the L4 probe: the Shared media voice note's "Playback speed 1x"
+  button no longer clips at 1920 px. `VoiceNote` now has a 300 px base width
+  capped by its container (`max-w-full min-w-0`), and the waveform can shrink
+  (`min-w-0 overflow-hidden` with 1 px minimum bars), so the row fits the 232 px
+  inner width of the 320 px Shared media panel as well as the chat thread and the
+  Media gallery. The 74 desktop screen JPEGs in `docs/polish/light/` (37 screens
+  in both themes at 1920 px) were re-captured after the fix: 0 errors, 0 clipped
+  controls, 0 overflow and 0 text under 12 px. Covered by typecheck and the web
+  tests; not checked on a real phone.
 - `docs/polish/light-preview/` is the L0 review set and stays untracked; the L4
   set in `docs/polish/light/` is the committed record.
 

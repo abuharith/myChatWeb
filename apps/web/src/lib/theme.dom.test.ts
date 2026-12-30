@@ -14,7 +14,9 @@ beforeEach(() => {
   delete document.documentElement.dataset.theme;
   document.documentElement.style.colorScheme = '';
   document.head.innerHTML =
-    '<meta name="theme-color" content="#05030A" /><meta name="color-scheme" content="dark" />';
+    '<meta name="theme-color" content="#05030A" /><meta name="color-scheme" content="dark" />' +
+    '<link rel="manifest" href="/manifest.webmanifest" />' +
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black" />';
 });
 
 afterEach(() => {
@@ -55,6 +57,14 @@ describe('theme choice (WP-L)', () => {
     expect(document.querySelector('meta[name="color-scheme"]')?.getAttribute('content')).toBe(
       'light',
     );
+    expect(document.querySelector('link[rel="manifest"]')?.getAttribute('href')).toBe(
+      '/manifest-light.webmanifest',
+    );
+    expect(
+      document
+        .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+        ?.getAttribute('content'),
+    ).toBe('default');
 
     applyTheme('system', true);
     expect(document.documentElement.dataset.theme).toBe('dark');
@@ -62,5 +72,13 @@ describe('theme choice (WP-L)', () => {
     expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(
       '#05030A',
     );
+    expect(document.querySelector('link[rel="manifest"]')?.getAttribute('href')).toBe(
+      '/manifest.webmanifest',
+    );
+    expect(
+      document
+        .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+        ?.getAttribute('content'),
+    ).toBe('black');
   });
 });

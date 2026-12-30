@@ -6,7 +6,6 @@
     <meta name="theme-color" content="#05030A" />
     <meta name="color-scheme" content="dark" />
     <title>VoidLink</title>
-    <script src="/theme-init.js"></script>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -26,6 +25,8 @@
       name="description"
       content="VoidLink — private chat, calls and stories."
     />
+    <!-- After the manifest and status-bar tags so theme-init.js can update them before first paint. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

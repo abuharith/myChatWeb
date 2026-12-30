@@ -124,7 +124,10 @@ matching override under `:root[data-theme="light"]`; use the token in markup, ne
 a hard-coded hex. If the token is text or an icon, add it to `TEXT_TOKENS` in
 `src/styles/contrast.test.ts` so both themes are checked on all four surfaces.
 The L2 leftover-dark-spot review and the L4 two-theme capture at seven sizes are
-closed; the light-safe manifest/splash and the real-phone check remain open in
+closed. The manifest and installed splash follow the theme: `theme-init.js` and
+`applyTheme` switch between `/manifest.webmanifest` (dark `#05030a`) and
+`/manifest-light.webmanifest` (Dawn `#f6f2fb`) and set the iOS status-bar style
+to `black` or `default`. The real-phone check remains open in
 `docs/KNOWN-GAPS.md`.
 
 ### Gradients
