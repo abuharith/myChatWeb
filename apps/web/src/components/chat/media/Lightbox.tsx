@@ -89,7 +89,7 @@ export function Lightbox({
       aria-modal="true"
       aria-label="Media viewer"
       tabIndex={-1}
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(3,2,6,0.94)] outline-none"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-[color:var(--viewer-scrim)] outline-none"
     >
       {item && !burning ? (
         <>

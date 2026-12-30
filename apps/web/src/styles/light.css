@@ -130,6 +130,12 @@ html[data-theme='light'] [class*='bg-[color:rgba(201,162,39'] {
   background-color: var(--tint-purple) !important;
 }
 
+/* The active chip label needs a deeper gold than gold-300 to pass on all surfaces. */
+html[data-theme='light'] [class*='bg-[rgba(201,162,39'][class*='text-[color:var(--titan-gold-300)]'],
+html[data-theme='light'] [class*='bg-[color:rgba(201,162,39'][class*='text-[color:var(--titan-gold-300)]'] {
+  color: #6b520a;
+}
+
 html[data-theme='light'] [class*='border-[color:rgba(201,162,39'],
 html[data-theme='light'] [class*='border-[color:rgba(242,212,114'] {
   border-color: rgba(138, 110, 20, 0.55) !important;
@@ -172,7 +178,10 @@ html[data-theme='light'] [class*='bg-[rgba(237,231,246'] {
 
 html[data-theme='light'] [class*='bg-[#0d0715]'],
 html[data-theme='light'] [class*='bg-[#0c0814]'],
-html[data-theme='light'] [class*='bg-[#0b0613]'] {
+html[data-theme='light'] [class*='bg-[#0b0613]'],
+html[data-theme='light'] [class*='bg-[#0b0710]'],
+html[data-theme='light'] [class*='bg-[#090510]'],
+html[data-theme='light'] [class*='bg-[#05030a]'] {
   background-color: var(--panel) !important;
 }
 
@@ -393,6 +402,23 @@ html[data-theme='light'] [data-testid='group-tile'] p[class*='bg-black/'] {
 /* Empty-chat and auth touches */
 html[data-theme='light'] [class*='bg-[color:var(--panel)]'] {
   box-shadow: 0 1px 2px rgba(75, 29, 122, 0.06);
+}
+
+/* Story viewer and media viewer: light stage, dark text and light scrim. */
+html[data-theme='light'] .story-viewer .story-caption {
+  background: linear-gradient(transparent, rgba(246, 242, 251, 0.94));
+}
+
+html[data-theme='light'] .story-viewer [class~='bg-white/15'] {
+  background-color: var(--tint-line);
+}
+
+html[data-theme='light'] .story-viewer [class*='hover:bg-white']:hover {
+  background-color: var(--tint-hover);
+}
+
+html[data-theme='light'] [role='dialog'][aria-label='Media viewer'] [class*='text-bone/'] {
+  color: var(--bone);
 }
 
 /* High contrast in the light theme: full-strength text and stronger rims. */

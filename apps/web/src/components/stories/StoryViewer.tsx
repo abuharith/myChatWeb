@@ -15,19 +15,13 @@ import { useAuthStore } from '../../store/auth';
 import { useStoriesStore } from '../../store/stories';
 import { useEffectiveReducedMotion } from '../../store/ui';
 
-const BACKGROUNDS: Record<string, string> = {
-  emerald:
-    'radial-gradient(120% 120% at 25% 15%, rgba(28,120,96,0.9), rgba(7,14,12,0.98) 70%)',
-  violet:
-    'radial-gradient(120% 120% at 25% 15%, rgba(86,52,150,0.9), rgba(10,6,20,0.98) 70%)',
-  amber:
-    'radial-gradient(120% 120% at 25% 15%, rgba(150,100,30,0.9), rgba(18,12,5,0.98) 70%)',
-  crimson:
-    'radial-gradient(120% 120% at 25% 15%, rgba(140,40,60,0.9), rgba(18,6,10,0.98) 70%)',
-};
+const STORY_BACKGROUNDS = ['emerald', 'violet', 'amber', 'crimson'] as const;
 
 function storyBackground(token: string | null): string {
-  return BACKGROUNDS[token ?? 'emerald'] ?? BACKGROUNDS.emerald!;
+  const key = STORY_BACKGROUNDS.includes(token as (typeof STORY_BACKGROUNDS)[number])
+    ? (token as (typeof STORY_BACKGROUNDS)[number])
+    : 'emerald';
+  return `var(--story-${key})`;
 }
 
 export interface StoryViewerProps {
@@ -133,7 +127,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
       aria-modal="true"
       aria-label={`Story by ${group.author.displayName}`}
       tabIndex={-1}
-      className="fixed inset-0 z-[90] flex flex-col bg-[#05030a] outline-none"
+      className="story-viewer fixed inset-0 z-[90] flex flex-col bg-[var(--void-black)] outline-none"
     >
       <div className="mx-auto flex h-full w-full max-w-xl flex-col">
         {/* Progress: one bar per story in this group, the active one filling. */}
@@ -229,7 +223,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
           )}
 
           {story.caption && story.kind !== 'TEXT' ? (
-            <p className="absolute inset-x-0 bottom-0 bg-[linear-gradient(transparent,rgba(5,3,10,0.9))] px-5 pb-5 pt-12 text-center text-sm text-bone/90">
+            <p className="story-caption absolute inset-x-0 bottom-0 px-5 pb-5 pt-12 text-center text-sm text-bone/90">
               {story.caption}
             </p>
           ) : null}
@@ -249,7 +243,7 @@ export function StoryViewer({ groups, initialAuthorId, onClose }: StoryViewerPro
           />
 
           {viewsOpen ? (
-            <div className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-y-auto rounded-t-lg border-t border-[color:var(--hairline)] bg-[color:rgba(9,5,16,0.96)] px-4 py-4 backdrop-blur">
+            <div className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-y-auto rounded-t-lg border-t border-[color:var(--hairline)] bg-[color:var(--panel-raised)] px-4 py-4 shadow-[var(--shadow-plate)]">
               <p className="text-inscribed mb-3">Seen by</p>
               {views === null ? (
                 <p className="py-4 text-center text-xs text-bone/60">Reading the list…</p>

@@ -28,7 +28,7 @@ this section with the dated automatic and checklist results.
 - `phone-small__message-sheet.jpg` was replaced by
   `phone-small__message-menu.jpg` from the same sheet.
 
-## Light theme (WP-L L1)
+## Light theme (WP-L L1–L4)
 
 - L1 adds the Dawn light tokens in `apps/web/src/styles/tokens.css`, the component
   overrides in `src/styles/light.css`, and the Light / Dark / Match my device choice
@@ -44,12 +44,38 @@ this section with the dated automatic and checklist results.
   light theme maps them to passing lavender greys, and High contrast still lifts them
   to full text. This also makes the dark utility shades apply where they were silently
   dropped before.
-- Not done in this package: L2 leftover dark spots (story viewer, lightbox, toasts,
-  install prompt, error pages, PDF previews), the L4 full re-capture in both themes at
-  all sizes, and the light-safe manifest/splash values. Only jsdom and unit checks
-  ran here; no browser screenshots or real phone check were done.
-- `docs/polish/light-preview/` is the L0 review set and stays untracked in this
-  workspace until the L2/L4 capture replaces it in the repo.
+- L1–L2 browser audit at 360×740 and 1280×800 in both themes (130 captures,
+  headless Chromium): 0 page errors, 0 dark surfaces and 0 low-contrast text in
+  the light theme, 0 horizontal overflow, 0 clipped controls, 0 text under 12 px.
+  The audit is in `docs/POLISH-AUDIT.md`; its shots are in
+  `docs/polish/light/audit/`.
+- Fixed from the audit and L2: Media filter chip "All" was 4.37:1; light
+  `--tint-purple` is now 6% and the active-chip label is `#6B520A` (tested on all
+  four surfaces). StoryViewer now uses `--void-black`, `--story-*` stage gradients,
+  `.story-caption` and `--panel-raised` instead of dark-only fills; Lightbox uses
+  `--viewer-scrim`; StoryComposer's unselected swatch ring uses the hairline token.
+  The remaining dark utility fills (`#0B0710`, `#090510`, `#05030A`) also map to
+  light panels. Toasts, install card, call screens and the forms were already light
+  and are covered by the audit and L4 sets.
+- PDF files have no in-app preview: `FileRow` opens the signed file in a new tab and
+  uses token fills; it was reviewed by code, not with a seeded PDF in the browser.
+- L4: the full two-theme re-capture is in `docs/polish/light/` at 360, 390, 430, 768,
+  1024, 1280 and 1920 px, including welcome, empty chat list, lightbox, story
+  composer and story viewer. Counts and method are in `docs/POLISH-AUDIT.md`.
+- Remaining limits: `public/manifest.webmanifest` still has dark `background_color`
+  and `theme_color` (`#05030a`), so the installed splash stays dark even though
+  `theme-init.js` updates the page theme colour; light-safe manifest/splash values
+  are not done. All browser checks were headless Chromium, not a real phone; call
+  states were set in the stores, the install card came from a simulated event and
+  the keyboard shot used a stub `visualViewport`. Story data was one own text story
+  plus one seeded photo and voice note; no image/video story and no multi-user story
+  views.
+- Found by the L4 probe in both themes, not fixed here (layout, outside the light
+  theme): in the right-hand Shared media panel at 1920 px, the voice note's
+  "Playback speed 1x" button extends about 5 px past the right edge (x 1901–1925)
+  and is clipped. The voice note in the chat thread itself fits.
+- `docs/polish/light-preview/` is the L0 review set and stays untracked; the L4
+  set in `docs/polish/light/` is the committed record.
 
 ## Dependencies (1.3)
 

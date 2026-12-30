@@ -150,6 +150,23 @@ describe('colour tokens (both themes)', () => {
     }
   });
 
+  it('light theme: active chip label on the purple tint reaches 4.5:1 on every surface', () => {
+    const raw = token('--tint-purple', 'light');
+    const match = raw.match(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/);
+    if (!match) throw new Error(`--tint-purple is not an rgba colour in light: ${raw}`);
+    const tint = `#${[1, 2, 3]
+      .map((index) => Number(match[index]).toString(16).padStart(2, '0'))
+      .join('')}`;
+    const alpha = Number(match[4]);
+    // light.css deepens the label from gold-300 to #6b520a on active gold chips.
+    expect(lightCss).toContain("text-[color:var(--titan-gold-300)]']");
+    expect(lightCss).toContain('color: #6b520a;');
+    for (const background of BACKGROUNDS) {
+      const chip = over(tint, hexToken(background, 'light'), alpha);
+      expect(contrast('#6b520a', chip), `active chip label over ${background}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps light surfaces bright and defines the Dawn token block', () => {
     expect(token('--void-black', 'light')).toBe('#f6f2fb');
     expect(token('--abyss', 'light')).toBe('#ffffff');
@@ -159,6 +176,7 @@ describe('colour tokens (both themes)', () => {
     expect(tokensCss).toContain("color-scheme: light;");
     expect(lightCss).toContain("html[data-theme='light'] [data-testid='call-overlay']");
     expect(lightCss).toContain("html[data-theme='light'] .bubble-fill-received");
+    expect(lightCss).toContain(".story-viewer .story-caption");
   });
 });
 
@@ -228,5 +246,26 @@ describe('markup guards', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('story viewer and media viewer use theme tokens, not dark-only fills', () => {
+    const viewer = readFileSync(join(SRC, 'components/stories/StoryViewer.tsx'), 'utf8');
+    expect(viewer).not.toContain('bg-[#05030a]');
+    expect(viewer).toContain('bg-[var(--void-black)]');
+    expect(viewer).toContain('var(--story-');
+    expect(viewer).toContain('story-caption');
+    const lightbox = readFileSync(join(SRC, 'components/chat/media/Lightbox.tsx'), 'utf8');
+    expect(lightbox).not.toContain('bg-[rgba(3,2,6,0.94)]');
+    expect(lightbox).toContain('var(--viewer-scrim)');
+    for (const name of [
+      '--viewer-scrim',
+      '--story-emerald',
+      '--story-violet',
+      '--story-amber',
+      '--story-crimson',
+    ]) {
+      expect(token(name, 'dark'), name).toBeTruthy();
+      expect(token(name, 'light'), name).toBeTruthy();
+    }
   });
 });

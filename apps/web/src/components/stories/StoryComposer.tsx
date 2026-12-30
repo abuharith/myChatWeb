@@ -162,7 +162,7 @@ export function StoryComposer({ open, onClose }: StoryComposerProps) {
                   className={
                     background === token
                       ? 'h-7 w-7 rounded-full ring-2 ring-[color:var(--titan-gold-300)]'
-                      : 'h-7 w-7 rounded-full ring-1 ring-white/20'
+                      : 'h-7 w-7 rounded-full ring-1 ring-[color:var(--hairline-strong)]'
                   }
                   style={{ background: GEMS[token as GemKey].base }}
                 />

@@ -335,6 +335,11 @@
     transform: translateX(140%);
   }
 
+  /* Story caption sits on a gradient over the media. */
+  .story-caption {
+    background: linear-gradient(transparent, rgba(5, 3, 10, 0.9));
+  }
+
   /* Hairline rule that fades at both ends */
   .rule-fade {
     height: 1px;

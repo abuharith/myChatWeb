@@ -419,6 +419,75 @@ from this run, with the same `<size>__<screen>.jpg` names as `before/`.
   …" messages from the optimistic-send checks; that is test data. Nothing was
   seen on a real phone.
 
+## Light theme browser audit (WP-L L1–L2)
+
+Run on 2026-12-29 in headless Chromium (Playwright) against the local dev stack
+(Vite + API + embedded S3) with the seeded accounts, a seeded photo and voice
+note, and one extra seeded text story. The probe measured dark surfaces, WCAG
+AA text contrast (4.5:1, or 3:1 for large text), horizontal overflow, controls
+outside the viewport and text under 12 px.
+
+- **Coverage:** 33 screens on the phone layout (including More) and 32 on the
+  laptop layout, each in dark and light: 130 captures. The set includes admin,
+  photo lightbox, story composer, story viewer and story views. The theme was
+  switched before each capture in the same session.
+- **Result:** 0 page errors; 0 horizontal overflow, 0 clipped controls and 0
+  text under 12 px. Light theme: 0 dark surfaces and 0 low-contrast text in all
+  65 captures, including the lightbox and the story screens. Dark theme: 0
+  low-contrast text; dark surfaces there are expected.
+- **Fixed from this audit and the L2 review:**
+  - Media filter chip "All" was 4.37:1 (gold `#7F6411` on the 10% purple tint
+    over `#F6F2FB`). Light `--tint-purple` is now 6% and `light.css` deepens
+    the active-chip label to `#6B520A`; a regression test checks that label on
+    all four light surfaces.
+  - L2 dark leftovers: StoryViewer root `#05030A`, dark caption gradient, dark
+    text-story gradients and the dark views sheet; StoryComposer white swatch
+    ring; Lightbox `rgba(3,2,6,0.94)` scrim. They now use `--void-black`,
+    `--story-*`, `.story-caption`, `--panel-raised` and `--viewer-scrim` in
+    both themes. The remaining dark utility fills (`#0B0710`, `#090510`,
+    `#05030A`) also map to light panels in `light.css`.
+- **Evidence:** the audit pair set is in `docs/polish/light/audit/`. The L4
+  set below covers the same screens at all seven sizes.
+- **Limits:** only an own text story, one seeded photo and one seeded voice
+  note; no image or video story and no multi-user story views. PDF files have
+  no in-app preview (the file row opens a new tab). Nothing was seen on a real
+  phone.
+
+## Light theme L4 full re-capture (both themes)
+
+Run on 2026-12-30 in headless Chromium (Playwright) against the local dev stack
+with the embedded S3 store and the seeded accounts. Each screen was captured
+in dark and light at the same size. The theme is switched before each shot, and
+CSS transitions are disabled for the capture: headless Chromium does not paint
+frames while idle, so a colour transition could stay frozen at the previous
+theme's colours in a screenshot. The first run showed that in the composer and
+rail labels at 1920 px; the final set has no transition artefacts.
+
+- **Sizes:** 360×740, 390×844, 430×932, 768×1024, 1024×768, 1280×800 and
+  1920×1080.
+- **Screens:** 38 on the three phone layouts (the 37 common screens plus More)
+  and 37 on tablet, laptop and desktop, each in both themes. The set includes
+  admin, welcome, empty chat list, install prompt, call states, lightbox, story
+  composer, story viewer and story views. The WP-P6 states (optimistic send;
+  calls, contacts, status and admin loading and error) are included at 360 and
+  1280, and the keyboard simulation at 390.
+- **Counts:** 562 shots in 281 dark/light pairs: 524 from the seven sizes, 36
+  state shots and 2 keyboard shots. 0 capture errors.
+- **Probe:** 0 horizontal document overflow and 0 text under 12 px in every
+  shot. The Register submit button (decorative sweep overlay) and the desktop
+  chat's Open photo button (6 px of decorative inner box) raise text-overflow
+  flags; no visible text label is clipped. One control is outside the viewport
+  at 1920 in the chat screens: the voice note's "Playback speed 1x" button in
+  the right-hand Shared media panel sits at x 1901–1925 (about 5 px past the
+  right edge). It happens in both themes and is a layout clip in that side
+  panel, not a theme colour problem; it is listed in `docs/KNOWN-GAPS.md`.
+- **Method limits:** same as WP-P7: call states are set in the stores, the
+  install card comes from a simulated event, and the keyboard uses a stub
+  `visualViewport`. Media and story data are one own text story plus one seeded
+  photo and voice note. Nothing was checked on a real phone.
+- **Evidence:** `docs/polish/light/<size>__<screen>__<theme>.jpg`; the L1–L2
+  audit pair set is in `docs/polish/light/audit/`.
+
 ## Order of work from this audit
 
 1. **WP-P1** shell: safe areas, empty band (D1), keyboard/visualViewport,

@@ -104,12 +104,28 @@ is white + `#5E1FA0` + gold, the scrim is violet at 35%, and gem glows drop to 2
 The gold button gradient is all light stops with `--on-gold: #1A1305`; the dark
 gold gradient starts at `#A17F18` so its dark text also passes 4.5:1.
 
+The media and story stages have their own tokens in both themes:
+
+| Token | Dark | Light "Dawn" | Use |
+| --- | --- | --- | --- |
+| `--viewer-scrim` | `rgba(3,2,6,.94)` | `rgba(246,242,251,.95)` | lightbox backdrop |
+| `--story-emerald` | dark green gradient | pale mint gradient | text story stage |
+| `--story-violet` | dark violet gradient | pale lavender gradient | text story stage |
+| `--story-amber` | dark amber gradient | pale amber gradient | text story stage |
+| `--story-crimson` | dark crimson gradient | pale rose gradient | text story stage |
+
+`--tint-purple` is 6% in the light theme; active gold-tinted chips get a lavender
+tint and their label is deepened to `#6B520A` in `light.css` so it passes on all
+four surfaces. The story caption gradient is the `.story-caption` class in
+`index.css`, with a light override in `light.css`.
+
 **Adding or changing a colour.** Add a token to `:root` with a value for Dark and a
 matching override under `:root[data-theme="light"]`; use the token in markup, never
 a hard-coded hex. If the token is text or an icon, add it to `TEXT_TOKENS` in
 `src/styles/contrast.test.ts` so both themes are checked on all four surfaces.
-Current light-theme limits: the full L4 screen capture and the L2 leftover-dark-spot
-review are still open; see `docs/KNOWN-GAPS.md`.
+The L2 leftover-dark-spot review and the L4 two-theme capture at seven sizes are
+closed; the light-safe manifest/splash and the real-phone check remain open in
+`docs/KNOWN-GAPS.md`.
 
 ### Gradients
 ```css
