@@ -71,8 +71,9 @@ this section with the dated automatic and checklist results.
   `participants` row (`isPinned`, `isArchived`). No migration: both columns were
   already in the schema. Other members never see your pins or archive.
 - Pin: up to 5 per account, pinned chats sort first and show a small pin icon
-  in the list. The limit is enforced by one guarded SQL update, so two pins sent
-  at the same moment cannot both take the last slot. Archiving clears the pin
+  in the list. The limit is enforced by one guarded SQL update in a transaction
+  under a per-account database lock, so two pins sent at the same moment cannot
+  both take the last slot. Archiving clears the pin
   and frees its slot. Pinning an archived chat is refused until it is
   unarchived.
 - Archive: hidden from the main list and listed under an **Archived** row at
@@ -93,7 +94,7 @@ this section with the dated automatic and checklist results.
   as before. Pins and archives are not in the audit log. There is no "archive
   all" and no setting to show archived chats at the bottom of the main list.
 - Tests: server `tests/conversation-pin-archive.test.ts` covers the 5-pin cap
-  and slot freeing, per-account isolation, the archived list via
+  and slot freeing, six parallel pins keeping the cap, per-account isolation, the archived list via
   `?archived=1`, unarchive, pin-archived refusal, outsider `403`, malformed
   bodies, the `conversation:update` socket event, new-message unarchive for
   sender and recipient, a muted archived chat staying hidden, expiry of the

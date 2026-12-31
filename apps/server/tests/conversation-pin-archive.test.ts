@@ -183,6 +183,17 @@ describe('pinned and archived chats', () => {
     await pin(others[0]!.token, chats[0]!, false).expect(200);
   });
 
+  it('serializes simultaneous pins per account so six parallel pins keep the cap', async () => {
+    // All six chats start unpinned after the previous test.
+    const results = await Promise.all(chats.map((id) => pin(A.token, id, true)));
+    expect(results.map((response) => response.status).sort()).toEqual([200, 200, 200, 200, 200, 400]);
+    const pinned = await list(A.token);
+    expect(pinned.filter((row) => row.pinned)).toHaveLength(5);
+    for (const id of chats) {
+      await pin(A.token, id, false).expect(200);
+    }
+  });
+
   it('pins a chat for one account only, shows it first and emits conversation:update', async () => {
     await send(A.token, chats[0]!, 'older');
     await new Promise((resolve) => setTimeout(resolve, 25));

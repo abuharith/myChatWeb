@@ -15,9 +15,11 @@ export async function listForUser(userId: string, archived = false) {
 }
 
 /**
- * Pins or unpins one member's chat. The pin is one guarded UPDATE, so two pins
- * sent at the same moment cannot both take the last free slot. Returns false
- * when the limit refused the pin.
+ * Pins or unpins one member's chat. A pin runs in one transaction under a
+ * per-account advisory lock, so two pins sent at the same moment cannot both
+ * take the last free slot. Without the lock, the guarded UPDATE alone is not
+ * enough: each statement could count the rows before the other one commits.
+ * Returns false when the limit refused the pin.
  */
 export async function setPinned(
   conversationId: string,
@@ -25,29 +27,32 @@ export async function setPinned(
   pinned: boolean,
   limit: number,
 ): Promise<boolean> {
-  if (!pinned) {
-    await prisma.participant.updateMany({
-      where: { conversationId, userId },
-      data: { isPinned: false },
-    });
-    return true;
-  }
-  const changed = await prisma.$executeRaw`
-    UPDATE "participants"
-    SET "isPinned" = true
-    WHERE "conversationId" = ${conversationId}
-      AND "userId" = ${userId}
-      AND "leftAt" IS NULL
-      AND "isArchived" = false
-      AND (
-        SELECT COUNT(*) FROM "participants" p
-        WHERE p."userId" = ${userId}
-          AND p."leftAt" IS NULL
-          AND p."isArchived" = false
-          AND p."isPinned" = true
-      ) < ${limit}
-  `;
-  return changed > 0;
+  return prisma.$transaction(async (tx) => {
+    if (!pinned) {
+      await tx.participant.updateMany({
+        where: { conversationId, userId },
+        data: { isPinned: false },
+      });
+      return true;
+    }
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('voidlink_pins:' || ${userId}))::text`;
+    const changed = await tx.$executeRaw`
+      UPDATE "participants"
+      SET "isPinned" = true
+      WHERE "conversationId" = ${conversationId}
+        AND "userId" = ${userId}
+        AND "leftAt" IS NULL
+        AND "isArchived" = false
+        AND (
+          SELECT COUNT(*) FROM "participants" p
+          WHERE p."userId" = ${userId}
+            AND p."leftAt" IS NULL
+            AND p."isArchived" = false
+            AND p."isPinned" = true
+        ) < ${limit}
+    `;
+    return changed > 0;
+  });
 }
 
 /** Archiving clears this member's pin; unarchiving only clears the flag. */

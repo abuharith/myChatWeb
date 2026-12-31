@@ -540,8 +540,8 @@ now carries `pinned` and `archived` for the viewer.
 - `POST /v1/conversations/:id/pin` with `{ pinned: true | false }` answers
   `{ conversation }`. An account can pin at most 5 chats: the sixth pin is
   `400` with `You can pin up to 5 chats. Unpin one first.` The count is checked
-  and set in one guarded SQL update, so two pins sent together cannot pass the
-  limit. A pinned chat must not be archived; pinning an archived chat is `400`
+  and set in one transaction under a per-account database lock, so two pins
+  sent together cannot pass the limit. A pinned chat must not be archived; pinning an archived chat is `400`
   with `Unarchive this chat before you pin it`. Unpinning an unpinned chat is a
   no-op.
 - `POST /v1/conversations/:id/archive` with `{ archived: true | false }` answers
