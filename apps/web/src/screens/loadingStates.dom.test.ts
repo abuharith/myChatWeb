@@ -156,10 +156,12 @@ describe('loading skeletons and error retries (D21)', () => {
     const stats = deferred<never>();
     const reports = deferred<never>();
     const health = deferred<never>();
+    const invites = deferred<never>();
     apiGet
       .mockReturnValueOnce(stats.promise)
       .mockReturnValueOnce(reports.promise)
-      .mockReturnValueOnce(health.promise);
+      .mockReturnValueOnce(health.promise)
+      .mockReturnValueOnce(invites.promise);
     render(React.createElement(AdminScreen));
 
     expect(await screen.findByText('Loading reports')).toBeTruthy();
@@ -171,6 +173,7 @@ describe('loading skeletons and error retries (D21)', () => {
       stats.reject(new Error('down'));
       reports.reject(new Error('down'));
       health.reject(new Error('down'));
+      invites.reject(new Error('down'));
     });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Could not load the moderation queue');
@@ -217,6 +220,9 @@ describe('loading skeletons and error retries (D21)', () => {
             },
           },
         });
+      }
+      if (path === '/v1/admin/signup-invites') {
+        return Promise.resolve({ invites: [] });
       }
       return Promise.resolve({ reports: [] });
     });

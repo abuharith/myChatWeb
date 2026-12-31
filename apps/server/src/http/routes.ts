@@ -10,6 +10,7 @@ import { validateBody } from './middleware/validate';
 import {
   addContactSchema,
   blockUserSchema,
+  createSignupInviteSchema,
   createStorySchema,
   loginSchema,
   pushSubscribeSchema,
@@ -106,6 +107,20 @@ export function createLimiters(storeFactory: StoreFactory = createRateLimitStore
     message: { error: { code: 'RATE_LIMITED', message: 'Too many admin actions, wait a minute' } },
   });
 
+  // Guessing an invite code is limited per IP even when the rest of the auth
+  // limit is off (test server). Only a sign-up that carries a code counts.
+  const inviteAttempts = rateLimit({
+    windowMs: 60_000,
+    limit: RATE_LIMITS.inviteAttempts,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('invite-attempts'),
+    skip: (req) => req.app.locals.inviteOnly !== true || !req.body?.inviteCode,
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Too many invite code attempts, wait a minute' },
+    },
+  });
+
   const auth = rateLimit({
     windowMs: 60_000,
     limit: RATE_LIMITS.auth,
@@ -118,7 +133,7 @@ export function createLimiters(storeFactory: StoreFactory = createRateLimitStore
     message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
   });
 
-  return { uploads, calls, search, session, admin, auth };
+  return { uploads, calls, search, session, admin, auth, inviteAttempts };
 }
 
 const {
@@ -128,6 +143,7 @@ const {
   session: sessionLimiter,
   admin: adminLimiter,
   auth: authLimiter,
+  inviteAttempts: inviteAttemptLimiter,
 } = createLimiters();
 
 export function buildRouter(): Router {
@@ -140,6 +156,7 @@ export function buildRouter(): Router {
   router.post(
     '/auth/register',
     authLimiter,
+    inviteAttemptLimiter,
     validateBody(registerSchema),
     asyncHandler(authController.register),
   );
@@ -386,6 +403,27 @@ export function buildRouter(): Router {
     requireRole('ADMIN'),
     adminLimiter,
     asyncHandler(adminController.user),
+  );
+  router.get(
+    '/admin/signup-invites',
+    authGuard,
+    requireRole('ADMIN'),
+    asyncHandler(adminController.signupInvites),
+  );
+  router.post(
+    '/admin/signup-invites',
+    authGuard,
+    requireRole('ADMIN'),
+    adminLimiter,
+    validateBody(createSignupInviteSchema),
+    asyncHandler(adminController.createSignupInvite),
+  );
+  router.post(
+    '/admin/signup-invites/:id/revoke',
+    authGuard,
+    requireRole('ADMIN'),
+    adminLimiter,
+    asyncHandler(adminController.revokeSignupInvite),
   );
   router.get(
     '/admin/stats',

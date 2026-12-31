@@ -29,6 +29,10 @@ If the project is not in `/opt/voidlink`, change that path in the unit files.
    scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <username>
    ```
 
+   The first account is free while no admin exists. After that, sign-up is
+   invite-only: make codes in Admin -> Sign-up invites (see "Invite a
+   friend").
+
 4. Run the checks again later with `scripts/verify-boot.sh` and
    `scripts/status.sh`.
 
@@ -217,11 +221,31 @@ only the link.
    `...` menu and choose **Share**.
 2. Send the share link. Your friend accepts it while signed in to their own free
    Tailscale account and installs Tailscale on their phone or computer.
-3. Send them `docs/FRIENDS.md` and the address `https://<host>`. They create an
-   account, save the recovery code, add the app to their Home Screen and allow
-   microphone, camera and notifications.
-4. Ask them to send a photo and try a call. The free tailnet allows 6 users;
+3. Send them `docs/FRIENDS.md` and the address `https://<host>`, plus an invite
+   link. Open Admin -> Sign-up invites, set the uses (1 for one person) and the
+   days, choose **Create code**, then **Copy link**. The link looks like
+   `https://<host>/?invite=<code>` and opens the registration form with the code
+   filled in. Revoke a code at any time; accounts made with it stay.
+4. They create an account, save the recovery code, add the app to their Home
+   Screen and allow microphone, camera and notifications.
+5. Ask them to send a photo and try a call. The free tailnet allows 6 users;
    sharing the laptop does not use a user seat.
+
+## Invite a friend
+
+Sign-up is invite-only in production (`INVITE_ONLY` is on by default). If no
+admin exists yet, the first account can register without a code; run
+`admin:first` right after, then make codes for everyone else.
+
+1. Open **Admin -> Sign-up invites**.
+2. Set **Uses** (1 is a single-use code) and **Days** until it expires.
+3. Choose **Create code**, then **Copy link** (or **Copy code**).
+4. Send the link `https://<host>/?invite=<code>` to your friend.
+5. Choose **Revoke** to stop a code early. Accounts already made with it stay.
+
+Codes are shown only in the Admin screen and are never written to logs. To
+allow open sign-up again, set `INVITE_ONLY=false` in `.env.production` and
+restart the stack; not recommended while the host is shared with many people.
 
 ## Remove a friend
 

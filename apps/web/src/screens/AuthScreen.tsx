@@ -27,6 +27,7 @@ const REGISTER_ORDER: readonly FieldName[] = [
   'displayName',
   'email',
   'password',
+  'inviteCode',
 ];
 const RESET_ORDER: readonly FieldName[] = ['identifier', 'recoveryCode', 'newPassword'];
 
@@ -39,13 +40,24 @@ const DEMO = [
 
 const DEV = import.meta.env.DEV;
 
+/** A share link looks like `https://<host>/?invite=<code>`. */
+function inviteFromUrl(): string {
+  try {
+    return new URLSearchParams(window.location.search).get('invite')?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function AuthScreen() {
-  const [mode, setMode] = useState<Mode>('login');
+  const initialInvite = useRef(inviteFromUrl());
+  const [mode, setMode] = useState<Mode>(() => (initialInvite.current ? 'register' : 'login'));
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInvite.current);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -64,7 +76,7 @@ export function AuthScreen() {
     mode === 'login'
       ? validateLogin({ identifier, password })
       : mode === 'register'
-        ? validateRegister({ username, displayName, email, password })
+        ? validateRegister({ username, displayName, email, password, inviteCode })
         : validateReset({ identifier, recoveryCode, newPassword });
   const order =
     mode === 'login' ? LOGIN_ORDER : mode === 'register' ? REGISTER_ORDER : RESET_ORDER;
@@ -77,6 +89,13 @@ export function AuthScreen() {
   useEffect(() => {
     if (serverError) errorRef.current?.focus();
   }, [serverError]);
+
+  // Read the invite code from the share link once, then remove it from the
+  // address bar, history and any later copy so the code does not linger.
+  useEffect(() => {
+    if (!initialInvite.current) return;
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+  }, []);
 
   const touch = (field: FieldName) => setTouched((current) => ({ ...current, [field]: true }));
 
@@ -101,6 +120,7 @@ export function AuthScreen() {
       displayName: displayName.trim(),
       email: email.trim(),
       password,
+      inviteCode: inviteCode.trim(),
     });
   };
 
@@ -335,6 +355,25 @@ export function AuthScreen() {
                         error={shown('password')}
                         hint="10–128 characters"
                         trailing={passwordToggle}
+                        required
+                      />
+                      <Input
+                        id="register-inviteCode"
+                        name="inviteCode"
+                        label="Invite code"
+                        placeholder="Paste your invite code"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        enterKeyHint="go"
+                        value={inviteCode}
+                        onChange={(event) => {
+                          setInviteCode(event.target.value);
+                          clearError();
+                        }}
+                        onBlur={() => touch('inviteCode')}
+                        error={shown('inviteCode')}
+                        hint="Ask the owner for an invite code"
                         required
                       />
                     </>

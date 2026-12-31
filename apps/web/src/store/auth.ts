@@ -27,6 +27,7 @@ interface AuthState {
     displayName: string;
     email: string;
     password: string;
+    inviteCode?: string;
   }) => Promise<boolean>;
   resetPassword: (
     identifier: string,

@@ -5,6 +5,8 @@ import type {
   HostHealthDTO,
   HostHealthProbeDTO,
   ReportStatus,
+  SignupInviteDTO,
+  SignupInviteState,
 } from '@voidlink/shared';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -34,6 +36,80 @@ const REPORT_CATEGORY_LABELS: Record<string, string> = {
 };
 
 const STATUSES: ReportStatus[] = ['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'];
+
+const INVITE_STATE_LABEL: Record<SignupInviteState, string> = {
+  VALID: 'Active',
+  EXPIRED: 'Expired',
+  REVOKED: 'Revoked',
+  USED: 'Used',
+};
+
+function inviteShareLink(code: string): string {
+  return `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+}
+
+function InviteRow({
+  invite,
+  copied,
+  revoking,
+  onCopy,
+  onRevoke,
+}: {
+  invite: SignupInviteDTO;
+  copied: string | null;
+  revoking: boolean;
+  onCopy: (label: string, text: string) => void;
+  onRevoke: (invite: SignupInviteDTO) => void;
+}) {
+  const link = inviteShareLink(invite.code);
+  const stateTone =
+    invite.state === 'VALID'
+      ? 'text-[color:var(--gem-emerald)]'
+      : invite.state === 'EXPIRED'
+        ? 'text-[color:var(--titan-gold-300)]'
+        : 'text-bone/60';
+  return (
+    <li className="space-y-2 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <code className="font-mono text-sm text-bone">{invite.code}</code>
+        <span className={`text-xs font-medium ${stateTone}`}>
+          {INVITE_STATE_LABEL[invite.state]}
+        </span>
+        <span className="text-xs text-bone/60">
+          {invite.uses} of {invite.maxUses} used
+        </span>
+        {invite.expiresAt ? (
+          <span className="text-xs text-bone/60">
+            Expires {new Date(invite.expiresAt).toLocaleDateString()}
+          </span>
+        ) : null}
+      </div>
+      <p className="break-all font-mono text-xs text-bone/70">{link}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onCopy(`code-${invite.id}`, invite.code)}
+        >
+          {copied === `code-${invite.id}` ? 'Copied' : 'Copy code'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => onCopy(`link-${invite.id}`, link)}>
+          {copied === `link-${invite.id}` ? 'Copied' : 'Copy link'}
+        </Button>
+        {invite.active ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={revoking}
+            onClick={() => onRevoke(invite)}
+          >
+            Revoke
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
 
 const ACTION_COPY: Record<ModerationChoice, { title: string; blurb: string; confirm: string }> = {
   dismiss: {
@@ -367,11 +443,20 @@ export function AdminScreen() {
   const issuingRecovery = useAdminStore((state) => state.issuingRecovery);
   const issueRecovery = useAdminStore((state) => state.issueRecovery);
   const clearIssuedRecovery = useAdminStore((state) => state.clearIssuedRecovery);
+  const signupInvites = useAdminStore((state) => state.signupInvites);
+  const creatingInvite = useAdminStore((state) => state.creatingInvite);
+  const revokingInviteId = useAdminStore((state) => state.revokingInviteId);
+  const createSignupInvite = useAdminStore((state) => state.createSignupInvite);
+  const revokeSignupInvite = useAdminStore((state) => state.revokeSignupInvite);
 
   const [choice, setChoice] = useState<{ report: AdminReportDTO; action: ModerationChoice } | null>(
     null,
   );
   const [confirmRecovery, setConfirmRecovery] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState<SignupInviteDTO | null>(null);
+  const [inviteUses, setInviteUses] = useState('1');
+  const [inviteDays, setInviteDays] = useState('7');
+  const [copied, setCopied] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const scrollRef = useScrollMemory<HTMLDivElement>('admin');
 
@@ -461,6 +546,76 @@ export function AdminScreen() {
                 />
               ))}
             </ul>
+          </Panel>
+        </div>
+
+        <div className="mt-6">
+          <Panel title="Sign-up invites">
+            <p className="text-sm text-bone/65">
+              New accounts need a valid code. Codes are shown only here and are never written to
+              the logs.
+            </p>
+            <form
+              className="mt-3 flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const maxUses = Math.min(500, Math.max(1, Number(inviteUses) || 1));
+                const days = Math.min(90, Math.max(1, Number(inviteDays) || 7));
+                void createSignupInvite({ maxUses, expiresInHours: days * 24 });
+              }}
+            >
+              <div className="w-28">
+                <Input
+                  label="Uses"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={inviteUses}
+                  onChange={(event) => setInviteUses(event.target.value)}
+                />
+              </div>
+              <div className="w-28">
+                <Input
+                  label="Days"
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={inviteDays}
+                  onChange={(event) => setInviteDays(event.target.value)}
+                />
+              </div>
+              <Button type="submit" variant="gold" loading={creatingInvite}>
+                Create code
+              </Button>
+            </form>
+            {signupInvites.length === 0 ? (
+              <p className="mt-3 text-sm text-bone/60">No invite codes yet.</p>
+            ) : (
+              <ul
+                className="mt-4 divide-y divide-[color:var(--hairline)] border-t border-[color:var(--hairline)]"
+                aria-label="Sign-up invites"
+              >
+                {signupInvites.map((invite) => (
+                  <InviteRow
+                    key={invite.id}
+                    invite={invite}
+                    copied={copied}
+                    revoking={revokingInviteId === invite.id}
+                    onCopy={(label, text) => {
+                      void Promise.resolve(navigator.clipboard?.writeText(text))
+                        .then(() => {
+                          setCopied(label);
+                          window.setTimeout(() => {
+                            setCopied((current) => (current === label ? null : current));
+                          }, 2000);
+                        })
+                        .catch(() => {});
+                    }}
+                    onRevoke={(item) => setConfirmRevoke(item)}
+                  />
+                ))}
+              </ul>
+            )}
           </Panel>
         </div>
 
@@ -583,6 +738,22 @@ export function AdminScreen() {
           if (!confirmRecovery) return;
           void issueRecovery(confirmRecovery).then((ok) => {
             if (ok) setConfirmRecovery(null);
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmRevoke !== null}
+        title="Revoke this invite code?"
+        description={`The code ${confirmRevoke?.code ?? ''} stops working at once. Accounts made with it are not affected.`}
+        confirmLabel="Revoke code"
+        danger
+        loading={revokingInviteId !== null && revokingInviteId === confirmRevoke?.id}
+        onClose={() => setConfirmRevoke(null)}
+        onConfirm={() => {
+          if (!confirmRevoke) return;
+          void revokeSignupInvite(confirmRevoke.id).then((ok) => {
+            if (ok) setConfirmRevoke(null);
           });
         }}
       />

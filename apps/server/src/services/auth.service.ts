@@ -96,9 +96,19 @@ async function issueSession(user: User, meta: SessionMeta): Promise<IssuedSessio
   };
 }
 
+/**
+ * Invite-only sign-up (WP-F F1). A code is needed once an admin exists, so a
+ * fresh database can always make the first account (then `admin:first` promotes
+ * it). A server with no admin yet is intentionally open for that one step.
+ */
+export function inviteRequired(inviteOnly: boolean, adminExists: boolean): boolean {
+  return inviteOnly && adminExists;
+}
+
 export async function register(
   input: RegisterInput,
   meta: SessionMeta,
+  options: { inviteOnly?: boolean } = {},
 ): Promise<IssuedRecoverySession> {
   const email = input.email.toLowerCase();
   const existing = await prisma.user.findFirst({
@@ -111,16 +121,59 @@ export async function register(
     );
   }
 
+  let needsInvite = false;
+  if (options.inviteOnly) {
+    const admins = await prisma.user.count({ where: { role: 'ADMIN', deletedAt: null } });
+    needsInvite = inviteRequired(true, admins > 0);
+  }
+  const inviteCode = input.inviteCode?.trim();
+  if (needsInvite && !inviteCode) {
+    throw forbidden('Sign-up is invite-only. Ask the owner for an invite code.');
+  }
+
   const recoveryCode = generateRecoveryCode();
+  const [passwordHash, recoveryCodeHash] = await Promise.all([
+    hashPassword(input.password),
+    hashPassword(normalizeRecoveryCode(recoveryCode)),
+  ]);
+  const userData = {
+    username: input.username,
+    displayName: input.displayName,
+    email,
+    passwordHash,
+    recoveryCodeHash,
+  };
   let user: User;
   try {
-    user = await createUser({
-      username: input.username,
-      displayName: input.displayName,
-      email,
-      passwordHash: await hashPassword(input.password),
-      recoveryCodeHash: await hashPassword(normalizeRecoveryCode(recoveryCode)),
-    });
+    if (needsInvite && inviteCode) {
+      // The code is checked and spent in the same transaction as the account,
+      // so a duplicate account cannot burn a code and two sign-ups cannot share
+      // the last use. The code never appears in an error or a log line.
+      user = await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const consumed = await tx.$queryRaw<Array<{ id: string }>>`
+          UPDATE "signup_invites"
+          SET "uses" = "uses" + 1
+          WHERE "code" = ${inviteCode}
+            AND "revokedAt" IS NULL
+            AND ("expiresAt" IS NULL OR "expiresAt" > ${now})
+            AND "uses" < "maxUses"
+          RETURNING "id"
+        `;
+        if (consumed.length === 0) {
+          const invite = await tx.signupInvite.findUnique({ where: { code: inviteCode } });
+          if (!invite) throw forbidden('That invite code is not valid');
+          if (invite.revokedAt) throw forbidden('That invite code was revoked');
+          if (invite.expiresAt && invite.expiresAt <= now) {
+            throw forbidden('That invite code has expired');
+          }
+          throw forbidden('That invite code has reached its use limit');
+        }
+        return tx.user.create({ data: { ...userData, settings: { create: {} } } });
+      });
+    } else {
+      user = await createUser(userData);
+    }
   } catch (error) {
     if (
       error instanceof Error &&

@@ -203,6 +203,24 @@ enum ModerationActionType {
 // Identity
 // ─────────────────────────────────────────────────────────────
 
+/// An admin-made code that lets a new account register (WP-F F1). The code is
+/// only shown to admins; the server never logs it.
+model SignupInvite {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(32)
+  createdById String
+  createdBy   User     @relation("SignupInviteCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  maxUses     Int      @default(1)
+  uses        Int      @default(0)
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@map("signup_invites")
+}
+
 model User {
   id              String    @id @default(cuid())
   username        String    @unique @db.VarChar(32)
@@ -265,6 +283,7 @@ model User {
   reportsHandled  Report[]  @relation("ReportHandler")
 
   invitesCreated  ConversationInvite[]
+  signupInvites   SignupInvite[] @relation("SignupInviteCreator")
   pinning         Message[] @relation("MessagePinnedBy")
 
   pushSubscriptions PushSubscription[]

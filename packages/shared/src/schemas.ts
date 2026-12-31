@@ -23,6 +23,8 @@ export const registerSchema = z.object({
   displayName: z.string().trim().min(1).max(LIMITS.displayNameMax),
   email: z.string().trim().toLowerCase().email().max(254),
   password: passwordSchema,
+  /** Admin-made code; needed while the server is invite-only and has an admin. */
+  inviteCode: z.string().trim().min(1).max(64).optional(),
   pushEndpoint: pushEndpointSchema.optional(),
 });
 

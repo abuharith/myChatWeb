@@ -6,7 +6,7 @@ const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 
 
 /** Meta keys whose values must never reach the log. */
 const SENSITIVE_KEY =
-  /(password|passwd|secret|token|authorization|cookie|recovery|credential|apikey|api_key|privatekey|private_key|sessionid|session_id)/i;
+  /(password|passwd|secret|token|authorization|cookie|recovery|credential|apikey|api_key|privatekey|private_key|sessionid|session_id|invite)/i;
 
 const MAX_DEPTH = 6;
 
@@ -14,7 +14,7 @@ function scrubString(value: string): string {
   return value
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
     .replace(
-      /([?&](?:token|access_token|refresh_token|key|sig|signature|code|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&\s"']+/gi,
+      /([?&](?:token|access_token|refresh_token|key|sig|signature|code|invite|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&\s"']+/gi,
       '$1[redacted]',
     );
 }

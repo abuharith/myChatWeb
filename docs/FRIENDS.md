@@ -25,11 +25,14 @@ I share my laptop with your Tailscale account. You get a share link from me.
 
 ## 3. Open VoidLink and create your account
 
-1. Open the app link I send you (it starts with `https://`) in your phone
-   browser: Chrome on Android, Safari on iPhone.
-2. Tap **Create account**.
+1. Open the app link I send you (it starts with `https://` and ends with
+   `?invite=...`) in your phone browser: Chrome on Android, Safari on iPhone.
+2. The **Create your account** form opens with your invite code already filled
+   in. If you do not have an invite link, tap **Create account** and type the
+   code I sent you.
 3. Type a username, your display name, an email address and a password. Tap
-   **Create account**.
+   **Create account**. If the code is missing or expired, ask me for a new
+   invite link.
 4. **Save your recovery code.** The app shows it one time. Write it down or
    copy it to a safe place. It is the only way to reset your password without me.
 5. Finish the welcome steps: find people, open a chat and send a message.

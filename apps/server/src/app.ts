@@ -2,12 +2,18 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import { env, isProduction } from './config/env';
+import { env, inviteOnly, isProduction } from './config/env';
 import { buildRouter } from './http/routes';
 import { errorHandler, notFoundHandler } from './http/middleware/error';
 
-export function createApp() {
+export interface AppOptions {
+  /** Test seam: force the invite-only sign-up gate on or off. */
+  inviteOnly?: boolean;
+}
+
+export function createApp(options: AppOptions = {}) {
   const app = express();
+  app.locals.inviteOnly = options.inviteOnly ?? inviteOnly;
 
   app.set('trust proxy', 1);
   app.disable('x-powered-by');

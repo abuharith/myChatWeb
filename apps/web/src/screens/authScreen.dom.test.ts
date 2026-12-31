@@ -13,10 +13,12 @@ const realResetPassword = useAuthStore.getState().resetPassword;
 describe('auth screen', () => {
   beforeEach(() => {
     useAuthStore.setState({ pending: false, error: null, resetPassword: realResetPassword });
+    window.history.replaceState(null, '', '/');
   });
 
   afterEach(() => {
     cleanup();
+    window.history.replaceState(null, '', '/');
   });
 
   it('uses plain labels and shows field errors, moving focus to the first invalid field', async () => {
@@ -27,12 +29,43 @@ describe('auth screen', () => {
     expect(screen.getByLabelText('Username')).toBeTruthy();
     expect(screen.getByLabelText('Email')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(screen.getByLabelText('Invite code')).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!);
 
     expect(screen.getByText('Choose a username.')).toBeTruthy();
     expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    expect(screen.getByText('Enter your invite code.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText('Username'));
+  });
+
+  it('opens registration from an invite link, prefills the code and hides it from the URL', async () => {
+    window.history.replaceState(null, '', '/?invite=PREFILL123');
+    const register = vi.fn().mockResolvedValue(true);
+    useAuthStore.setState({ register });
+    render(React.createElement(AuthScreen));
+
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+    expect((screen.getByLabelText('Invite code') as HTMLInputElement).value).toBe('PREFILL123');
+    await waitFor(() => expect(window.location.search).toBe(''));
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'aria_vale' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Aria Vale' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'aria@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'a-long-enough-password' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!);
+
+    await waitFor(() =>
+      expect(register).toHaveBeenCalledWith({
+        username: 'aria_vale',
+        displayName: 'Aria Vale',
+        email: 'aria@example.com',
+        password: 'a-long-enough-password',
+        inviteCode: 'PREFILL123',
+      }),
+    );
   });
 
   it('validates a field on blur and toggles password visibility', () => {

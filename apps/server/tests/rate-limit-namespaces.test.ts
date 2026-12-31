@@ -13,10 +13,15 @@ const sharedStore = (fake: FakeRedis) => (namespace: string) =>
 /** One limiter set stands for one server process; a second set is a restart. */
 const appFor = (limiters: ReturnType<typeof createLimiters>) => {
   const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json());
   app.post('/calls', limiters.calls, (_req, res) => {
     res.json({ ok: true });
   });
   app.post('/uploads', limiters.uploads, (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.post('/invite', limiters.inviteAttempts, (_req, res) => {
     res.json({ ok: true });
   });
   app.post('/session', limiters.session, (_req, res) => {
@@ -107,5 +112,29 @@ describe('shared rate limit buckets', () => {
     // Admin and session buckets do not spend the upload or call budgets.
     await request(app).post('/calls').expect(200);
     await request(app).post('/uploads').expect(200);
+  });
+
+  it('limits invite attempts per client when the app requires invites', async () => {
+    const fake = new FakeRedis();
+    const app = appFor(createLimiters(sharedStore(fake)));
+    // The limiter is skipped unless the app sets the invite-only flag and the
+    // request carries a code, so a plain server keeps the old sign-up flow.
+    await request(app).post('/invite').send({ inviteCode: 'guess' }).expect(200);
+    expect(fake.counts.size).toBe(0);
+
+    app.locals.inviteOnly = true;
+    for (let attempt = 0; attempt < RATE_LIMITS.inviteAttempts; attempt += 1) {
+      await request(app)
+        .post('/invite')
+        .set('X-Forwarded-For', '203.0.113.7')
+        .send({ inviteCode: 'guess' })
+        .expect(200);
+    }
+    await request(app)
+      .post('/invite')
+      .set('X-Forwarded-For', '203.0.113.7')
+      .send({ inviteCode: 'guess' })
+      .expect(429);
+    expect(fake.counts.has('rl:invite-attempts:203.0.113.7')).toBe(true);
   });
 });

@@ -21,12 +21,13 @@ describe('auth validation', () => {
     expect(validateLogin({ identifier: 'ashka', password: 'a-long-password' })).toEqual({});
   });
 
-  it('checks username, name, email and password on registration', () => {
+  it('checks username, name, email, password and invite code on registration', () => {
     expect(validateRegister({ username: 'a', displayName: '', email: 'nope', password: 'short' })).toEqual({
       username: 'Use 3 to 32 letters, numbers or underscores.',
       displayName: 'Enter the name other people will see.',
       email: 'Enter a valid email address, such as name@example.com.',
       password: 'Use at least 10 characters.',
+      inviteCode: 'Enter your invite code.',
     });
     expect(
       validateRegister({
@@ -34,6 +35,7 @@ describe('auth validation', () => {
         displayName: 'Aria Vale',
         email: 'aria@example.com',
         password: 'a-long-enough-password',
+        inviteCode: 'ABCDEFGHIJKLMNOP',
       }),
     ).toEqual({});
   });

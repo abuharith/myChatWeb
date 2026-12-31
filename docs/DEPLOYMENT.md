@@ -141,7 +141,8 @@ Run after the stack is up. It checks:
   while Tailscale fetches the certificate),
 - the Socket.IO WebSocket upgrade works through nginx,
 - a presigned upload, completion and download round-trip works (it creates a
-  throwaway `smoke_*` account; remove it in Admin when done),
+  throwaway `smoke_*` account; remove it in Admin when done; on an invite-only
+  server set `VOIDLINK_INVITE_CODE` to a valid code first),
 - LiveKit answers on `http://<TAILSCALE_IP>:7880`, and LiveKit signaling works:
   it creates and deletes a throwaway `smoke-*` room over the Twirp HTTPS API at
   `https://<host>:7443` and upgrades the WebSocket over `wss://<host>:7443`. If
@@ -163,6 +164,15 @@ scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <use
 The command runs with plain Node (`scripts/first-admin.mjs`), so it needs no
 TypeScript tooling. Sign in again afterwards. The command clears that account's
 sessions so the new role reaches the next access token.
+
+The first account can register without a code while no admin exists. After
+promotion, sign-up is invite-only in production: the admin makes one-time or
+limited-use codes in **Admin -> Sign-up invites** and shares
+`https://<host>/?invite=<code>` (see `docs/OWNER-GUIDE.md`, "Invite a friend").
+The `signup_invites` migration only adds a table and keeps all data; run
+`scripts/backup.sh` before updating anyway. `scripts/real-device-test.mjs`
+creates two accounts, so set `VOIDLINK_INVITE_CODE` to a code with at least two
+uses before running it on an invite-only server.
 
 ## 7. Backup and restore
 

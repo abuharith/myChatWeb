@@ -92,6 +92,31 @@ export interface HostHealthProbeDTO {
   error?: string;
 }
 
+/** Sign-up invite state: `VALID` can still be used, the rest cannot. */
+export type SignupInviteState = 'VALID' | 'EXPIRED' | 'REVOKED' | 'USED';
+
+/** An admin-made sign-up code. Only admins ever see this list. */
+export interface SignupInviteDTO {
+  id: string;
+  code: string;
+  maxUses: number;
+  uses: number;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  active: boolean;
+  state: SignupInviteState;
+  createdAt: string;
+  createdBy: { id: string; username: string } | null;
+}
+
+/** `POST /v1/admin/signup-invites` — one-time by default, 7 days by default. */
+export const createSignupInviteSchema = z.object({
+  maxUses: z.number().int().min(1).max(500).default(1),
+  expiresInHours: z.number().int().min(1).max(2160).default(168),
+});
+
+export type CreateSignupInviteInput = z.infer<typeof createSignupInviteSchema>;
+
 export interface HostHealthDTO {
   status: HostHealthStatus;
   checkedAt: string;

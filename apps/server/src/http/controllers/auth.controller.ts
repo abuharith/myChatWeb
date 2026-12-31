@@ -36,7 +36,9 @@ function respondWithSession(
 
 export async function register(req: Request, res: Response) {
   const input = registerSchema.parse(req.body);
-  const session = await authService.register(input, meta(req));
+  const session = await authService.register(input, meta(req), {
+    inviteOnly: req.app.locals.inviteOnly === true,
+  });
   respondWithSession(res, session, 201, { recoveryCode: session.recoveryCode });
 }
 

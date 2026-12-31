@@ -10,6 +10,51 @@ but not with a phone, a second person, calls, phone voice notes or push. Run
 `node scripts/real-device-test.mjs https://<host>` on the tailnet; it replaces
 this section with the dated automatic and checklist results.
 
+## Invite-only sign-up (WP-F F1)
+
+- New accounts need an admin-made invite code in production (`INVITE_ONLY`
+  defaults on there; off in development and tests). The Admin screen has a
+  **Sign-up invites** panel to create codes (uses 1–500, default 1 one-time;
+  expiry 1–90 days, default 7), list them with state/uses/expiry, copy the code
+  or the share link `https://<host>/?invite=<code>`, and revoke them. The
+  registration form has an **Invite code** field, opens in register mode from a
+  share link, prefills the code and removes the query string from the address
+  bar.
+- The gate needs an active admin: while no admin account exists (fresh
+  database), registration is open so the owner can make the first account and
+  run `admin:first`. After that, every registration needs an unused, unrevoked,
+  unexpired code. The code is spent in the same transaction as the account row,
+  so a race cannot reuse the last use and a duplicate username does not burn a
+  code. Refusals are `403` with a plain message and never echo the code.
+- Never logged: the API logger redacts `invite` keys and `?invite=` values;
+  revoke uses the row id, not the code; nginx now uses a `log_format` that logs
+  `$uri` only, so invite codes and media signatures do not reach access logs.
+  The code is stored in plain text in `signup_invites` because admins must be
+  able to list and copy it; treat a database dump as secret.
+- Rate limit: invite code attempts on register are 10 per minute per client IP
+  (only when the gate is on and the request carries a code). It counts refused
+  guesses and successful sign-ups. It keeps working on a test server where the
+  general auth limit is off.
+- Database: one additive migration `20261231000000_signup_invites` creates the
+  `signup_invites` table; no existing row changes. Run `scripts/backup.sh`
+  before updating anyway. Owner steps are in `docs/OWNER-GUIDE.md` ("Invite a
+  friend"); the API is in `docs/API.md`. `scripts/smoke.sh` and
+  `scripts/real-device-test.mjs` create accounts, so set `VOIDLINK_INVITE_CODE`
+  on an invite-only server (it needs two uses for the real-device test).
+- Tests: server `tests/signup-invites.test.ts` covers the gate, missing/unknown
+  codes, one-time and limited-use codes, expiry, revoke (including twice and
+  unknown id), admin-only routes, per-IP brute-force limiting, no echo of the
+  code, and the no-admin bootstrap rule. Logger tests cover invite redaction.
+  Web tests cover the invite field validation, link prefill and URL cleanup,
+  and the admin create/copy/revoke panel.
+- Limits and not checked: no real phone or real clipboard was used (copy was
+  checked in jsdom with a mocked clipboard; headless Chromium was not run for
+  this package). There is no per-invite email binding and no audit-log entry
+  for create/revoke beyond `createdBy` and `revokedAt` in the table. The list
+  shows the newest 100 codes. Codes are not rate-limited per code, only per
+  client IP. Without `REDIS_URL`, the invite-attempt bucket is in memory per
+  API instance.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

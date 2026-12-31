@@ -132,6 +132,50 @@ export async function deletePushSubscriptions(userId: string) {
   return count;
 }
 
+const signupInviteSelect = {
+  id: true,
+  code: true,
+  maxUses: true,
+  uses: true,
+  expiresAt: true,
+  revokedAt: true,
+  createdAt: true,
+  createdBy: { select: { id: true, username: true } },
+} satisfies Prisma.SignupInviteSelect;
+
+export type SignupInviteRow = Prisma.SignupInviteGetPayload<{
+  select: typeof signupInviteSelect;
+}>;
+
+export async function listSignupInvites(limit = 100) {
+  return prisma.signupInvite.findMany({
+    select: signupInviteSelect,
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+}
+
+export async function findSignupInviteById(id: string) {
+  return prisma.signupInvite.findUnique({ where: { id }, select: signupInviteSelect });
+}
+
+export async function createSignupInvite(data: {
+  code: string;
+  createdById: string;
+  maxUses: number;
+  expiresAt: Date;
+}) {
+  return prisma.signupInvite.create({ data, select: signupInviteSelect });
+}
+
+export async function revokeSignupInvite(id: string, revokedAt: Date) {
+  return prisma.signupInvite.update({
+    where: { id },
+    data: { revokedAt },
+    select: signupInviteSelect,
+  });
+}
+
 export async function countUsers(): Promise<number> {
   return prisma.user.count({ where: { deletedAt: null } });
 }
