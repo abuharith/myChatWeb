@@ -62,6 +62,8 @@ function directConversation(): ConversationDTO {
     unreadCount: 0,
     myRole: 'MEMBER',
     mutedUntil: null,
+    pinned: false,
+    archived: false,
     participants: [me, peer],
     peer,
     lastMessage: null,

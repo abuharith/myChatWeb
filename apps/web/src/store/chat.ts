@@ -42,6 +42,8 @@ interface QueueItem {
 interface ChatState {
   userId: string | null;
   conversations: ConversationDTO[];
+  /** Chats this account archived; hidden from the main list. */
+  archivedConversations: ConversationDTO[];
   messages: Record<string, MessageDTO[]>;
   /** More older messages exist above the loaded range. */
   hasMore: Record<string, boolean>;
@@ -66,6 +68,8 @@ interface ChatState {
   pinErrors: Record<string, string>;
   /** A failed pinned-list load, keyed by conversation id; shown in the tray. */
   pinnedErrors: Record<string, string>;
+  /** A failed pin, unpin, archive or unarchive, keyed by chat id; shown in chat details. */
+  conversationErrors: Record<string, string>;
   /** Each chat's pinned messages, newest pin first; an entry exists once loaded. */
   pinned: Record<string, MessageDTO[]>;
   /** A forward page that failed; shown inline with a retry next to the thread. */
@@ -115,6 +119,10 @@ interface ChatState {
   loadPinned: (conversationId: string) => Promise<void>;
   /** Pins or unpins over REST; resolves false and records the error on failure. */
   pinMessage: (messageId: string, pinned: boolean) => Promise<boolean>;
+  /** Pins or unpins one chat for this account only; false records an error. */
+  pinConversation: (conversationId: string, pinned: boolean) => Promise<boolean>;
+  /** Archives or unarchives one chat for this account only; false records an error. */
+  archiveConversation: (conversationId: string, archived: boolean) => Promise<boolean>;
   /** Copies a message into other chats over REST; errors are returned, not stored. */
   forwardMessage: (
     messageId: string,
@@ -348,6 +356,17 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 }
 
+/** The list-row preview that a new message leaves on its chat. */
+function conversationPreview(message: MessageDTO, blocked: boolean): NonNullable<ConversationDTO['lastMessage']> {
+  return {
+    body: blocked ? null : message.body,
+    type: message.type,
+    senderId: message.sender?.id ?? null,
+    createdAt: message.createdAt,
+    ...(blocked ? { blockedSender: true } : {}),
+  };
+}
+
 /**
  * The window a jump should keep: the cap, centred on the row the reader asked
  * for. Every other paging path slices to MAX_WINDOW_MESSAGES, and this is the
@@ -417,6 +436,7 @@ function statusFromReceipts(receipts: MessageDTO['receipts']): MessageDTO['statu
 
 function sortConversations(conversations: ConversationDTO[]): ConversationDTO[] {
   return [...conversations].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     const aTime = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
     const bTime = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
     return bTime - aTime;
@@ -426,6 +446,7 @@ function sortConversations(conversations: ConversationDTO[]): ConversationDTO[] 
 export const useChatStore = create<ChatState>((set, get) => ({
   userId: null,
   conversations: [],
+  archivedConversations: [],
   messages: {},
   hasMore: {},
   hasMoreNewer: {},
@@ -443,6 +464,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   editErrors: {},
   pinErrors: {},
   pinnedErrors: {},
+  conversationErrors: {},
   pinned: {},
   newerErrors: {},
   queue: [],
@@ -462,6 +484,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       online: false,
       reconnecting: false,
       conversations: [],
+      archivedConversations: [],
       messages: {},
       hasMore: {},
       hasMoreNewer: {},
@@ -474,6 +497,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       editErrors: {},
       pinErrors: {},
       pinnedErrors: {},
+      conversationErrors: {},
       pinned: {},
       newerErrors: {},
       error: null,
@@ -546,6 +570,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({
       userId: null,
       conversations: [],
+      archivedConversations: [],
       messages: {},
       hasMore: {},
       hasMoreNewer: {},
@@ -561,6 +586,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       editErrors: {},
       pinErrors: {},
       pinnedErrors: {},
+      conversationErrors: {},
       pinned: {},
       newerErrors: {},
       focus: null,
@@ -576,7 +602,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ loadingConversations: true });
     const requestEpoch = unreadEpoch;
     try {
-      const data = await api.get<{ conversations: ConversationDTO[] }>('/v1/conversations');
+      // Archived chats are fetched too, so the Archived row and its count are
+      // right from the first paint. A failed archived read keeps the main list.
+      const archivedRequest = api
+        .get<{ conversations: ConversationDTO[] }>('/v1/conversations?archived=1')
+        .catch(() => ({ conversations: [] as ConversationDTO[] }));
+      const [data, archived] = await Promise.all([
+        api.get<{ conversations: ConversationDTO[] }>('/v1/conversations'),
+        archivedRequest,
+      ]);
 
       // The server owns the totals for everything that happened before this
       // request; replay anything that landed while it was in flight.
@@ -596,6 +630,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             unreadCount: counts[conversation.id] ?? conversation.unreadCount,
           })),
         ),
+        archivedConversations: sortConversations(archived.conversations),
         loadingConversations: false,
       });
     } catch {
@@ -876,6 +911,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
         pinErrors: {
           ...state.pinErrors,
           [messageId]: error instanceof Error ? error.message : 'Could not pin this message',
+        },
+      }));
+      return false;
+    }
+  },
+
+  pinConversation: async (conversationId, pinned) => {
+    try {
+      const result = await api.post<{ conversation: ConversationDTO }>(
+        `/v1/conversations/${conversationId}/pin`,
+        { pinned },
+      );
+      get().addConversation(result.conversation);
+      set((state) => ({ conversationErrors: withoutKey(state.conversationErrors, conversationId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        conversationErrors: {
+          ...state.conversationErrors,
+          [conversationId]: error instanceof Error ? error.message : 'Could not update this chat',
+        },
+      }));
+      return false;
+    }
+  },
+
+  archiveConversation: async (conversationId, archived) => {
+    try {
+      const result = await api.post<{ conversation: ConversationDTO }>(
+        `/v1/conversations/${conversationId}/archive`,
+        { archived },
+      );
+      get().addConversation(result.conversation);
+      set((state) => ({ conversationErrors: withoutKey(state.conversationErrors, conversationId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        conversationErrors: {
+          ...state.conversationErrors,
+          [conversationId]: error instanceof Error ? error.message : 'Could not update this chat',
         },
       }));
       return false;
@@ -1172,13 +1247,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // Logged even when the local badge is already zero: a list request that
     // started earlier may still return a stale non-zero count.
     logUnread(conversationId, 'read');
-    set((state) => ({
-      conversations: state.conversations.map((conversation) =>
-        conversation.id === conversationId
-          ? { ...conversation, unreadCount: 0 }
-          : conversation,
-      ),
-    }));
+    set((state) => {
+      const clear = (conversations: ConversationDTO[]) =>
+        conversations.map((conversation) =>
+          conversation.id === conversationId
+            ? { ...conversation, unreadCount: 0 }
+            : conversation,
+        );
+      return {
+        conversations: clear(state.conversations),
+        // Reading an archived chat also clears its badge in the archived list.
+        archivedConversations: clear(state.archivedConversations),
+      };
+    });
     getChatSocket()?.emit('message:read', { conversationId });
   },
 
@@ -1212,6 +1293,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // Live traffic fills the bottom of the window, so an overflow drops the
       // oldest row; that row is now only reachable through the older cursor.
       const trimmed = merged.length > MAX_WINDOW_MESSAGES;
+      const applyPreview = (conversations: ConversationDTO[]) =>
+        sortConversations(
+          conversations.map((conversation) =>
+            conversation.id === conversationId
+              ? {
+                  ...conversation,
+                  lastMessageAt: message.createdAt,
+                  lastMessage: conversationPreview(message, isBlocked),
+                  unreadCount: nextCount,
+                }
+              : conversation,
+          ),
+        );
       return {
         messages: {
           ...currentState.messages,
@@ -1220,24 +1314,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         hasMore: trimmed
           ? { ...currentState.hasMore, [conversationId]: true }
           : currentState.hasMore,
-        conversations: sortConversations(
-          currentState.conversations.map((conversation) =>
-            conversation.id === conversationId
-              ? {
-                  ...conversation,
-                  lastMessageAt: message.createdAt,
-                  lastMessage: {
-                    body: isBlocked ? null : message.body,
-                    type: message.type,
-                    senderId: message.sender?.id ?? null,
-                    createdAt: message.createdAt,
-                    ...(isBlocked ? { blockedSender: true } : {}),
-                  },
-                  unreadCount: nextCount,
-                }
-              : conversation,
-          ),
-        ),
+        // A muted archived chat stays archived; its row in the archived list
+        // still gets the new preview and count.
+        conversations: applyPreview(currentState.conversations),
+        archivedConversations: applyPreview(currentState.archivedConversations),
       };
     });
 
@@ -1456,16 +1536,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
   addConversation: (conversation) => {
     getChatSocket()?.emit('conversation:join', { conversationId: conversation.id });
     set((state) => {
-      if (state.conversations.some((item) => item.id === conversation.id)) {
+      const without = (list: ConversationDTO[]) =>
+        list.filter((item) => item.id !== conversation.id);
+      if (conversation.archived) {
+        // Archiving closes the chat if it is open in this tab as well.
+        const active = state.activeId === conversation.id;
         return {
-          conversations: sortConversations(
-            state.conversations.map((item) =>
-              item.id === conversation.id ? conversation : item,
-            ),
-          ),
+          conversations: without(state.conversations),
+          archivedConversations: sortConversations([
+            conversation,
+            ...without(state.archivedConversations),
+          ]),
+          ...(active
+            ? { activeId: null, focus: null, replyTarget: null, editTarget: null }
+            : {}),
         };
       }
-      return { conversations: sortConversations([conversation, ...state.conversations]) };
+      return {
+        conversations: sortConversations([conversation, ...without(state.conversations)]),
+        archivedConversations: without(state.archivedConversations),
+      };
     });
   },
 
@@ -1477,6 +1567,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const active = state.activeId === conversationId;
       return {
         conversations: state.conversations.filter((item) => item.id !== conversationId),
+        archivedConversations: state.archivedConversations.filter(
+          (item) => item.id !== conversationId,
+        ),
         messages,
         pinned,
         loaded,
@@ -1516,28 +1609,25 @@ function settleAck(set: Setter, clientId: string, ack: SendAck): void {
   set((state) => {
     const queue = state.queue.filter((entry) => entry.clientId !== clientId);
     persistQueue(state.userId, queue);
+    const applyPreview = (conversations: ConversationDTO[]) =>
+      sortConversations(
+        conversations.map((conversation) =>
+          conversation.id === message.conversationId
+            ? {
+                ...conversation,
+                lastMessageAt: message.createdAt,
+                lastMessage: conversationPreview(message, Boolean(message.senderBlocked)),
+              }
+            : conversation,
+        ),
+      );
     return {
       messages: {
         ...state.messages,
         [message.conversationId]: upsert(state.messages[message.conversationId], message),
       },
-      conversations: sortConversations(
-        state.conversations.map((conversation) =>
-          conversation.id === message.conversationId
-            ? {
-                ...conversation,
-                lastMessageAt: message.createdAt,
-                lastMessage: {
-                  body: message.senderBlocked ? null : message.body,
-                  type: message.type,
-                  senderId: message.sender?.id ?? null,
-                  createdAt: message.createdAt,
-                  ...(message.senderBlocked ? { blockedSender: true } : {}),
-                },
-              }
-            : conversation,
-        ),
-      ),
+      conversations: applyPreview(state.conversations),
+      archivedConversations: applyPreview(state.archivedConversations),
       sendErrors: Object.fromEntries(
         Object.entries(state.sendErrors).filter(([key]) => key !== clientId),
       ),

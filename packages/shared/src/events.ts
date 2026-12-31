@@ -208,6 +208,10 @@ export interface ConversationDTO {
   myRole: ParticipantRole;
   /** When the caller muted this chat, or null when not muted. */
   mutedUntil: string | null;
+  /** The caller pinned this chat; pinned chats sort first, up to 5 per account. */
+  pinned: boolean;
+  /** The caller archived this chat; it is hidden from the caller's main list. */
+  archived: boolean;
   participants: ConversationParticipantDTO[];
   /** The other participant in a DIRECT conversation. */
   peer: UserSummaryDTO | null;

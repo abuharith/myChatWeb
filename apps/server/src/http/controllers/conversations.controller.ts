@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express';
 import {
+  archiveConversationSchema,
   createConversationSchema,
   deleteMessageSchema,
   messageQuerySchema,
+  pinConversationSchema,
   receiptSchema,
   sendMessageSchema,
 } from '@voidlink/shared';
@@ -12,8 +14,31 @@ import * as messageService from '../../services/message.service';
 
 export async function list(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
-  const conversations = await conversationService.list(req.auth.userId);
+  const archived = req.query.archived === '1' || req.query.archived === 'true';
+  const conversations = await conversationService.list(req.auth.userId, archived);
   res.json({ data: { conversations } });
+}
+
+export async function setPinned(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = pinConversationSchema.parse(req.body ?? {});
+  const conversation = await conversationService.setPinned(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.pinned,
+  );
+  res.json({ data: { conversation } });
+}
+
+export async function setArchived(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = archiveConversationSchema.parse(req.body ?? {});
+  const conversation = await conversationService.setArchived(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.archived,
+  );
+  res.json({ data: { conversation } });
 }
 
 export async function create(req: Request, res: Response) {

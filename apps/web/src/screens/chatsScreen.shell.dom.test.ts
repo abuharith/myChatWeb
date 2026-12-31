@@ -54,6 +54,7 @@ function baseState(overrides: Record<string, unknown> = {}) {
   return {
     activeId: null,
     conversations: [conversation],
+    archivedConversations: [],
     presence: {},
     online: true,
     closeActive: vi.fn(),

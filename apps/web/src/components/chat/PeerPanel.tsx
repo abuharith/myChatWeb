@@ -5,6 +5,7 @@ import { useChatStore } from '../../store/chat';
 import { GroupAdminPanel } from './GroupAdminPanel';
 import { SharedMediaPanel } from './SharedMediaPanel';
 import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
 import { Panel } from '../ui/Panel';
 
@@ -27,6 +28,9 @@ export function PeerPanel({
   onClose?: () => void;
 }) {
   const live = useChatStore((state) => state.presence);
+  const conversationError = useChatStore((state) => state.conversationErrors[conversation.id]);
+  const pinConversation = useChatStore((state) => state.pinConversation);
+  const archiveConversation = useChatStore((state) => state.archiveConversation);
   const peer = conversation.peer;
   const peerPresence = peer ? (live[peer.id]?.presence ?? peer.presence) : undefined;
   const lastSeen = peer ? (live[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
@@ -104,6 +108,46 @@ export function PeerPanel({
             </dd>
           </div>
         </dl>
+      </Panel>
+
+      <Panel title="Chat">
+        <div className="flex flex-col gap-2">
+          {conversation.archived ? (
+            <Button
+              block
+              size="sm"
+              onClick={() => void archiveConversation(conversation.id, false)}
+            >
+              Unarchive chat
+            </Button>
+          ) : (
+            <>
+              <Button
+                block
+                size="sm"
+                onClick={() => void pinConversation(conversation.id, !conversation.pinned)}
+              >
+                {conversation.pinned ? 'Unpin chat' : 'Pin chat'}
+              </Button>
+              <Button
+                block
+                size="sm"
+                variant="ghost"
+                onClick={() => void archiveConversation(conversation.id, true)}
+              >
+                Archive chat
+              </Button>
+            </>
+          )}
+          <p className="text-xs leading-relaxed text-bone/60">
+            Pinned chats stay at the top, up to 5. Archived chats move to the Archived list.
+          </p>
+          {conversationError ? (
+            <p role="alert" className="text-xs leading-relaxed text-[color:var(--ember)]">
+              {conversationError}
+            </p>
+          ) : null}
+        </div>
       </Panel>
 
       {isGroup ? <GroupAdminPanel conversation={conversation} /> : null}

@@ -332,6 +332,8 @@ export function toConversation(
     unreadCount,
     myRole: mine?.role ?? 'MEMBER',
     mutedUntil: mine?.mutedUntil ? mine.mutedUntil.toISOString() : null,
+    pinned: mine?.isPinned ?? false,
+    archived: mine?.isArchived ?? false,
     participants,
     peer,
     lastMessage: lastMessage

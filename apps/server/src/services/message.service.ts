@@ -35,7 +35,11 @@ import {
 import { blockedIdsFor, findBlockBetween } from '../repositories/users.repo';
 import { isContact } from '../repositories/contacts.repo';
 import { messagePolicy } from '../repositories/settings.repo';
-import { isParticipant, getParticipantIds } from './conversation.service';
+import {
+  isParticipant,
+  getParticipantIds,
+  unarchiveOnNewMessage,
+} from './conversation.service';
 import { messageInclude, toMessage } from './dto';
 import { scheduleNewMessagePush } from './message-push.service';
 
@@ -169,6 +173,8 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
 
   const message = toMessage(row, userId);
   if (!duplicate) {
+    // A new message brings an archived chat back for every member who is not muted.
+    await unarchiveOnNewMessage(input.conversationId);
     emitMessage(input.conversationId, message, { group: conversation.type === 'GROUP' });
     // A retried client id is the same message, so it must not alert twice. Push
     // goes to a queue: the send answers now, and a push problem or a slow push
@@ -478,6 +484,7 @@ export async function forward(
   const messages = rows.map((row) => toMessage(row, userId));
   for (const message of messages) {
     const target = targetById.get(message.conversationId);
+    await unarchiveOnNewMessage(message.conversationId);
     emitMessage(message.conversationId, message, { group: target?.type === 'GROUP' });
   }
   return { messages };

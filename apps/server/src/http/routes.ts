@@ -290,6 +290,12 @@ export function buildRouter(): Router {
   );
   router.post('/conversations/:id/leave', authGuard, asyncHandler(groupsController.leave));
   router.patch('/conversations/:id/mute', authGuard, asyncHandler(groupsController.mute));
+  router.post('/conversations/:id/pin', authGuard, asyncHandler(conversationController.setPinned));
+  router.post(
+    '/conversations/:id/archive',
+    authGuard,
+    asyncHandler(conversationController.setArchived),
+  );
   router.get('/invites/:code', authGuard, asyncHandler(groupsController.previewInvite));
   router.post('/invites/:code/join', authGuard, asyncHandler(groupsController.joinInvite));
   router.get('/conversations/:id/messages', authGuard, asyncHandler(conversationController.messages));

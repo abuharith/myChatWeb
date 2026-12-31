@@ -65,6 +65,51 @@ this section with the dated automatic and checklist results.
   client IP. Without `REDIS_URL`, the invite-attempt bucket is in memory per
   API instance.
 
+## Pinned and archived chats (WP-F F2)
+
+- Each account has its own pinned and archived chats, stored on its
+  `participants` row (`isPinned`, `isArchived`). No migration: both columns were
+  already in the schema. Other members never see your pins or archive.
+- Pin: up to 5 per account, pinned chats sort first and show a small pin icon
+  in the list. The limit is enforced by one guarded SQL update in a transaction
+  under a per-account database lock, so two pins sent at the same moment cannot
+  both take the last slot. Archiving clears the pin
+  and frees its slot. Pinning an archived chat is refused until it is
+  unarchived.
+- Archive: hidden from the main list and listed under an **Archived** row at
+  the top of the chat list (shown only when at least one chat is archived). The
+  web client loads the main list and `GET /v1/conversations?archived=1`
+  together, so the row and its count are right from the start. Opening the row
+  shows the archived chats; tapping one opens it. **Chat details → Chat** has
+  **Pin chat / Unpin chat**, **Archive chat** and **Unarchive chat**. Archiving
+  the open chat closes it in that tab. Starting a direct chat again with that
+  person unarchives it.
+- New message: un-archives the chat for every member who is not muted right now,
+  including the sender, and pushes `conversation:update` to each changed
+  account. A muted archived chat stays archived; its archived row still updates
+  its preview and unread count. Group system messages (member added, left, role
+  change) do not unarchive. A forward counts as a new message. Muting a chat
+  does not archive it; the two are separate.
+- Lists hold at most 60 chats each (main and archived separately), the same cap
+  as before. Pins and archives are not in the audit log. There is no "archive
+  all" and no setting to show archived chats at the bottom of the main list.
+- Tests: server `tests/conversation-pin-archive.test.ts` covers the 5-pin cap
+  and slot freeing, six parallel pins keeping the cap, per-account isolation, the archived list via
+  `?archived=1`, unarchive, pin-archived refusal, outsider `403`, malformed
+  bodies, the `conversation:update` socket event, new-message unarchive for
+  sender and recipient, a muted archived chat staying hidden, expiry of the
+  mute, starting a direct chat again, and forward. Web tests cover the
+  **Archived** row at the top, the pin marker, archived list open/back and tap,
+  the store moving chats between lists and sorting pins first, the REST actions
+  and error alert, the details panel buttons and 44 px size, and the
+  archived-chat lookup in `ChatsScreen`.
+- Not checked: no real phone or real browser was used for this package; the
+  list, archived view and details panel were checked in jsdom only. Pin
+  ordering across two live browsers and the archived list refresh after a
+  reconnect were not tried. If only the `?archived=1` request fails during a
+  list load, the main list still loads and the Archived row is missing until
+  the next load.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

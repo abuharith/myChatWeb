@@ -1,6 +1,7 @@
 import type { CreateConversationInput, ConversationDTO, MessagePage } from '@voidlink/shared';
+import { MAX_PINNED_CONVERSATIONS } from '@voidlink/shared';
 import { badRequest, forbidden, notFound } from '../lib/errors';
-import { emitConversationToUser, emitReceipts } from '../lib/realtime';
+import { emitConversationToUser, emitConversationUpdate, emitReceipts } from '../lib/realtime';
 import {
   createDirect,
   createGroup,
@@ -10,6 +11,9 @@ import {
   listForUser,
   participantIds,
   preview,
+  setArchived as setArchivedRepo,
+  setPinned as setPinnedRepo,
+  unarchiveForNewMessage,
   unreadCount,
 } from '../repositories/conversations.repo';
 import {
@@ -27,8 +31,20 @@ import { toConversation, toMessage } from './dto';
 import { invalidateAudience } from './presence.service';
 import { readReceiptsEnabled } from '../repositories/settings.repo';
 
-export async function list(userId: string): Promise<ConversationDTO[]> {
-  const [rows, blocked] = await Promise.all([listForUser(userId), blockedIdsFor(userId)]);
+/** Pinned chats first; inside each group, the newest message first. */
+function compareConversations(a: ConversationDTO, b: ConversationDTO): number {
+  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  const aTime = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
+  const bTime = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
+  return bTime - aTime;
+}
+
+/** `archived` false gives the main list; true gives the chats this account hid. */
+export async function list(userId: string, archived = false): Promise<ConversationDTO[]> {
+  const [rows, blocked] = await Promise.all([
+    listForUser(userId, archived),
+    blockedIdsFor(userId),
+  ]);
   const excluded = [...blocked];
 
   const conversations = await Promise.all(
@@ -41,11 +57,15 @@ export async function list(userId: string): Promise<ConversationDTO[]> {
     }),
   );
 
-  return conversations.sort((a, b) => {
-    const aTime = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
-    const bTime = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
-    return bTime - aTime;
-  });
+  return conversations.sort(compareConversations);
+}
+
+/** The viewer's own active member row, or a refusal for a chat they left or never joined. */
+async function activeMember(conversationId: string, userId: string) {
+  const conversation = await ensureParticipant(conversationId, userId);
+  const mine = conversation.participants.find((item) => item.userId === userId);
+  if (!mine || mine.leftAt) throw forbidden('You are not part of this conversation');
+  return mine;
 }
 
 async function ensureParticipant(conversationId: string, userId: string) {
@@ -81,6 +101,14 @@ export async function create(
 
     const existing = await findDirectBetween(userId, input.participantId);
     if (existing) {
+      const mine = existing.participants.find((item) => item.userId === userId);
+      // Starting a chat again brings it back from this account's archive.
+      if (mine?.isArchived) {
+        await setArchivedRepo(existing.id, userId, false);
+        const conversation = await dtoFor(existing.id, userId);
+        emitConversationUpdate(userId, conversation);
+        return { conversation, created: false };
+      }
       return { conversation: await dtoFor(existing.id, userId), created: false };
     }
 
@@ -180,6 +208,48 @@ export async function delivered(
 export async function isParticipant(conversationId: string, userId: string): Promise<boolean> {
   const participant = await findParticipant(conversationId, userId);
   return Boolean(participant && !participant.leftAt);
+}
+
+/** Pins or unpins one chat for this account only; the chat is not shared. */
+export async function setPinned(
+  userId: string,
+  conversationId: string,
+  pinned: boolean,
+): Promise<ConversationDTO> {
+  const mine = await activeMember(conversationId, userId);
+  if (pinned && mine.isArchived) throw badRequest('Unarchive this chat before you pin it');
+  const saved = await setPinnedRepo(conversationId, userId, pinned, MAX_PINNED_CONVERSATIONS);
+  if (!saved) {
+    throw badRequest(`You can pin up to ${MAX_PINNED_CONVERSATIONS} chats. Unpin one first.`);
+  }
+  const dto = await dtoFor(conversationId, userId);
+  emitConversationUpdate(userId, dto);
+  return dto;
+}
+
+/** Hides a chat from this account's main list, or brings it back. */
+export async function setArchived(
+  userId: string,
+  conversationId: string,
+  archived: boolean,
+): Promise<ConversationDTO> {
+  await activeMember(conversationId, userId);
+  await setArchivedRepo(conversationId, userId, archived);
+  const dto = await dtoFor(conversationId, userId);
+  emitConversationUpdate(userId, dto);
+  return dto;
+}
+
+/**
+ * A new message un-archives the chat for each member who is not muted. Each
+ * changed account gets its own `conversation:update`, so an open tab moves the
+ * chat back into the main list without a reload.
+ */
+export async function unarchiveOnNewMessage(conversationId: string): Promise<void> {
+  const userIds = await unarchiveForNewMessage(conversationId);
+  for (const userId of userIds) {
+    emitConversationUpdate(userId, await dtoFor(conversationId, userId));
+  }
 }
 
 export async function getParticipantIds(conversationId: string): Promise<string[]> {

@@ -27,6 +27,9 @@ export const LIMITS = {
  * `ts_headline` marks matched terms with these control characters instead of
  * HTML tags, so a message body can never inject markup into a snippet.
  */
+/** Most chats one account can pin at once; pinned chats sort first in the list. */
+export const MAX_PINNED_CONVERSATIONS = 5;
+
 export const SEARCH_HIGHLIGHT = { open: '\u0001', close: '\u0002' } as const;
 
 export const SOCKET_NAMESPACES = {

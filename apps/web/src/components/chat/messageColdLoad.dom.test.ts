@@ -26,6 +26,8 @@ const conversation = {
   avatarUrl: null,
   myRole: 'OWNER' as const,
   mutedUntil: null,
+  pinned: false,
+  archived: false,
   lastMessageAt: null,
   unreadCount: 0,
   participants: [],
