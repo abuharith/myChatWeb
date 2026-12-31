@@ -20,10 +20,10 @@ this section with the dated automatic and checklist results.
   registration form has an **Invite code** field, opens in register mode from a
   share link, prefills the code and removes the query string from the address
   bar.
-- The gate needs an active admin: while no admin account exists (fresh
-  database), registration is open so the owner can make the first account and
-  run `admin:first`. After that, every registration needs an unused, unrevoked,
-  unexpired code. The code is spent in the same transaction as the account row,
+- The gate is on as soon as any account exists: only the very first account on
+  an empty database can register without a code, so the owner can make it and
+  run `admin:first`. From the second account on, every registration needs an
+  unused, unrevoked, unexpired code, even before an admin is promoted. The code is spent in the same transaction as the account row,
   so a race cannot reuse the last use and a duplicate username does not burn a
   code. Refusals are `403` with a plain message and never echo the code.
 - Never logged: the API logger redacts `invite` keys and `?invite=` values;
@@ -44,9 +44,11 @@ this section with the dated automatic and checklist results.
 - Tests: server `tests/signup-invites.test.ts` covers the gate, missing/unknown
   codes, one-time and limited-use codes, expiry, revoke (including twice and
   unknown id), admin-only routes, per-IP brute-force limiting, no echo of the
-  code, and the no-admin bootstrap rule. Logger tests cover invite redaction.
-  Web tests cover the invite field validation, link prefill and URL cleanup,
-  and the admin create/copy/revoke panel.
+  code, and the first-account-only bootstrap rule. Logger tests cover invite
+  redaction. Web tests cover the invite field validation, link prefill and URL
+  cleanup, and the admin create/copy/revoke panel. A failed copy (denied
+  clipboard or no clipboard support) shows an alert in the panel that says to
+  copy by hand; the next successful copy clears it.
 - Limits and not checked: no real phone or real clipboard was used (copy was
   checked in jsdom with a mocked clipboard; headless Chromium was not run for
   this package). There is no per-invite email binding and no audit-log entry

@@ -472,9 +472,10 @@ and a banned account is `400`. Anyone who is not an admin gets `403`.
 
 `POST /v1/auth/register` takes an optional `inviteCode`. The gate is on when
 `INVITE_ONLY` is true (the default in production; off in development and tests)
-**and** an active admin account exists. A fresh database with no admin is open
-so the owner can register the first account and promote it with `admin:first`;
-from then on every new account needs a code.
+**and** the database has at least one account. Only the very first account on
+an empty database is exempt, so the owner can register it and promote it with
+`admin:first`. From the second account on, every sign-up needs a code, even
+before an admin is promoted.
 
 Refusals are `403` and never echo the submitted code:
 

@@ -335,6 +335,48 @@ describe('admin screen', () => {
     );
   });
 
+  it('shows a message when copying an invite code fails and clears it on the next copy', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    routes({ invites: [inviteItem()] });
+
+    render(React.createElement(AdminScreen));
+    const list = await screen.findByLabelText('Sign-up invites');
+    const copyCode = within(list).getByRole('button', { name: 'Copy code' });
+    fireEvent.click(copyCode);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not copy. Select the code or link and copy it by hand.');
+    expect(copyCode.textContent).toBe('Copy code');
+
+    fireEvent.click(copyCode);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith('ABCDEFGHIJKLMNOP');
+    expect(within(list).getByRole('button', { name: 'Copied' })).toBeTruthy();
+  });
+
+  it('shows the copy message when the browser has no clipboard', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    routes({ invites: [inviteItem()] });
+
+    render(React.createElement(AdminScreen));
+    const list = await screen.findByLabelText('Sign-up invites');
+    fireEvent.click(within(list).getByRole('button', { name: 'Copy link' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not copy. Select the code or link and copy it by hand.');
+  });
+
   it('makes a new recovery code after a confirm and shows it once', async () => {
     routes({
       reports: [],

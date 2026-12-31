@@ -97,12 +97,12 @@ async function issueSession(user: User, meta: SessionMeta): Promise<IssuedSessio
 }
 
 /**
- * Invite-only sign-up (WP-F F1). A code is needed once an admin exists, so a
- * fresh database can always make the first account (then `admin:first` promotes
- * it). A server with no admin yet is intentionally open for that one step.
+ * Invite-only sign-up (WP-F F1). A code is needed as soon as any account exists;
+ * only the very first account on an empty database is exempt, so the owner can
+ * register it and then promote it with `admin:first`.
  */
-export function inviteRequired(inviteOnly: boolean, adminExists: boolean): boolean {
-  return inviteOnly && adminExists;
+export function inviteRequired(inviteOnly: boolean, accountExists: boolean): boolean {
+  return inviteOnly && accountExists;
 }
 
 export async function register(
@@ -123,8 +123,10 @@ export async function register(
 
   let needsInvite = false;
   if (options.inviteOnly) {
-    const admins = await prisma.user.count({ where: { role: 'ADMIN', deletedAt: null } });
-    needsInvite = inviteRequired(true, admins > 0);
+    // Count every account row, deleted ones included: only an empty database
+    // gets the first-account exemption.
+    const accounts = await prisma.user.count();
+    needsInvite = inviteRequired(true, accounts > 0);
   }
   const inviteCode = input.inviteCode?.trim();
   if (needsInvite && !inviteCode) {

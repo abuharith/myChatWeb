@@ -457,6 +457,7 @@ export function AdminScreen() {
   const [inviteUses, setInviteUses] = useState('1');
   const [inviteDays, setInviteDays] = useState('7');
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const scrollRef = useScrollMemory<HTMLDivElement>('admin');
 
@@ -588,6 +589,11 @@ export function AdminScreen() {
                 Create code
               </Button>
             </form>
+            {copyError ? (
+              <p role="alert" className="mt-3 text-sm text-[color:var(--ember)]">
+                {copyError}
+              </p>
+            ) : null}
             {signupInvites.length === 0 ? (
               <p className="mt-3 text-sm text-bone/60">No invite codes yet.</p>
             ) : (
@@ -602,14 +608,22 @@ export function AdminScreen() {
                     copied={copied}
                     revoking={revokingInviteId === invite.id}
                     onCopy={(label, text) => {
-                      void Promise.resolve(navigator.clipboard?.writeText(text))
+                      const clipboard = navigator.clipboard;
+                      if (!clipboard?.writeText) {
+                        setCopyError('Could not copy. Select the code or link and copy it by hand.');
+                        return;
+                      }
+                      void Promise.resolve(clipboard.writeText(text))
                         .then(() => {
+                          setCopyError(null);
                           setCopied(label);
                           window.setTimeout(() => {
                             setCopied((current) => (current === label ? null : current));
                           }, 2000);
                         })
-                        .catch(() => {});
+                        .catch(() => {
+                          setCopyError('Could not copy. Select the code or link and copy it by hand.');
+                        });
                     }}
                     onRevoke={(item) => setConfirmRevoke(item)}
                   />

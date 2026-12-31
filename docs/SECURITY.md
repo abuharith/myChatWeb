@@ -47,10 +47,11 @@ per API instance.
 
 ### Invite-only sign-up (WP-F F1)
 
-- `INVITE_ONLY` defaults to on in production and off in development/test. While
-  no admin account exists, registration is open so the owner can create the
-  first account and promote it with `admin:first`; after that every sign-up
-  needs an unused, unrevoked, unexpired code from `signup_invites`.
+- `INVITE_ONLY` defaults to on in production and off in development/test. Only
+  the very first account on an empty database can register without a code, so
+  the owner can create it and promote it with `admin:first`. From the second
+  account on, every sign-up needs an unused, unrevoked, unexpired code from
+  `signup_invites`, even before an admin is promoted.
 - Codes are 16 URL-safe characters from 96 random bits. The gate checks and
   spends a code in the same transaction that creates the account, so one code
   cannot be used twice under a race. Refusals do not echo the submitted code.

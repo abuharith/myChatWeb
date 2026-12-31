@@ -165,9 +165,9 @@ The command runs with plain Node (`scripts/first-admin.mjs`), so it needs no
 TypeScript tooling. Sign in again afterwards. The command clears that account's
 sessions so the new role reaches the next access token.
 
-The first account can register without a code while no admin exists. After
-promotion, sign-up is invite-only in production: the admin makes one-time or
-limited-use codes in **Admin -> Sign-up invites** and shares
+Only the very first account on an empty database can register without a code.
+After that, sign-up is invite-only in production (even before promotion): the
+admin makes one-time or limited-use codes in **Admin -> Sign-up invites** and shares
 `https://<host>/?invite=<code>` (see `docs/OWNER-GUIDE.md`, "Invite a friend").
 The `signup_invites` migration only adds a table and keeps all data; run
 `scripts/backup.sh` before updating anyway. `scripts/real-device-test.mjs`

@@ -79,9 +79,10 @@ describe('invite-only sign-up', () => {
     await prisma.$disconnect();
   });
 
-  it('requires an invite code once an admin exists, and keeps the bootstrap exemption', async () => {
-    // Pure rule: no admin yet means the fresh database can make its first
-    // account; once an admin exists, every sign-up needs a code.
+  it('requires an invite code once any account exists; only the first account is exempt', async () => {
+    // Pure rule: an empty database may make its very first account; from the
+    // second account on, every sign-up needs a code (even before an admin is
+    // promoted).
     expect(inviteRequired(true, false)).toBe(false);
     expect(inviteRequired(true, true)).toBe(true);
     expect(inviteRequired(false, true)).toBe(false);

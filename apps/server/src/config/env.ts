@@ -160,5 +160,5 @@ if (env.NODE_ENV === 'production') {
 
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
-/** Sign-up needs an invite code unless a fresh server has no admin yet. */
+/** Sign-up needs an invite code except for the very first account on an empty server. */
 export const inviteOnly = env.INVITE_ONLY ?? env.NODE_ENV === 'production';
