@@ -489,9 +489,12 @@ Refusals are `403` and never echo the submitted code:
 | Code past `expiresAt` | `That invite code has expired` |
 | Code at `maxUses` | `That invite code has reached its use limit` |
 
-The code is checked and spent in the same database transaction as the account
-row, so two sign-ups cannot share one use and a duplicate username does not burn
-a code. Codes are 16 URL-safe characters (96 random bits), stored in
+Invite-gated sign-ups run one at a time under a database lock: on an empty
+database two requests cannot both take the first-account exemption. The code is
+checked and spent in the same transaction as the account row, so two sign-ups
+cannot share one use and a duplicate username does not burn a code. A missing
+code is refused before the password is hashed. Codes are 16 URL-safe characters
+(96 random bits), stored in
 `signup_invites` so the Admin screen can show and copy them. They are never
 written to the API logs: the logger redacts `invite` keys and `?invite=` query
 values, and the nginx access log records `$uri` only (no query string).
@@ -503,7 +506,7 @@ POST /v1/admin/signup-invites/:id/revoke (admin only)
 ```
 
 - `GET` answers `{ invites: SignupInviteDTO[] }`, newest first, at most 100.
-  Each row has `{ id, code, maxUses, uses, expiresAt, revokedAt, active, state,
+  Each row has `{ id, code, maxUses, uses, expiresAt, revokedAt, state,
   createdAt, createdBy }`; `state` is `VALID`, `EXPIRED`, `REVOKED` or `USED`
   (the order is revoked, expired, used).
 - `POST` takes `{ maxUses?, expiresInHours? }` — `maxUses` 1–500 (default 1,

@@ -134,7 +134,6 @@ function inviteItem(overrides: Partial<SignupInviteDTO> = {}): SignupInviteDTO {
     uses: 0,
     expiresAt: '2027-01-07T12:00:00.000Z',
     revokedAt: null,
-    active: true,
     state: 'VALID',
     createdAt: '2026-12-31T12:00:00.000Z',
     createdBy: { id: 'u1', username: 'rune' },
@@ -292,7 +291,7 @@ describe('admin screen', () => {
       }
       if (path === '/v1/admin/signup-invites/i1/revoke') {
         return Promise.resolve({
-          invite: inviteItem({ state: 'REVOKED', active: false, revokedAt: '2026-12-31T13:00:00.000Z' }),
+          invite: inviteItem({ state: 'REVOKED', revokedAt: '2026-12-31T13:00:00.000Z' }),
         });
       }
       return Promise.reject(new Error(`unexpected ${path}`));

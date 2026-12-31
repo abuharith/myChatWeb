@@ -103,7 +103,6 @@ export interface SignupInviteDTO {
   uses: number;
   expiresAt: string | null;
   revokedAt: string | null;
-  active: boolean;
   state: SignupInviteState;
   createdAt: string;
   createdBy: { id: string; username: string } | null;

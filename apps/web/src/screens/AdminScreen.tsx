@@ -96,7 +96,7 @@ function InviteRow({
         <Button size="sm" variant="ghost" onClick={() => onCopy(`link-${invite.id}`, link)}>
           {copied === `link-${invite.id}` ? 'Copied' : 'Copy link'}
         </Button>
-        {invite.active ? (
+        {invite.state === 'VALID' ? (
           <Button
             size="sm"
             variant="ghost"

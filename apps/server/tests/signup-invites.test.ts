@@ -28,7 +28,6 @@ const memberAccount = {
 
 let adminToken = '';
 let memberToken = '';
-const createdUsernames: string[] = [adminAccount.username, memberAccount.username];
 
 function signup(label: string) {
   return {
@@ -136,7 +135,6 @@ describe('invite-only sign-up', () => {
       .set('X-Forwarded-For', '198.51.100.21')
       .send({ ...signup('one'), inviteCode: invite.code })
       .expect(201);
-    createdUsernames.push(`${prefix}one`);
     expect(used.body.data.recoveryCode).toBeTruthy();
     expect(JSON.stringify(used.body)).not.toContain(invite.code);
 
@@ -156,10 +154,33 @@ describe('invite-only sign-up', () => {
       code: invite.code,
       maxUses: 1,
       uses: 1,
-      active: false,
       state: 'USED',
       createdBy: { username: adminAccount.username },
     });
+  });
+
+  it('does not spend a code when the account already exists', async () => {
+    const invite = await createInvite({ maxUses: 1, expiresInHours: 24 });
+
+    // The same username as the admin: refused, and the one-use code is intact.
+    await request(inviteApp)
+      .post('/v1/auth/register')
+      .set('X-Forwarded-For', '198.51.100.23')
+      .send({ ...signup('dup'), username: adminAccount.username, inviteCode: invite.code })
+      .expect(409);
+
+    const list = await request(inviteApp)
+      .get('/v1/admin/signup-invites')
+      .set(auth(adminToken))
+      .expect(200);
+    const row = list.body.data.invites.find((item: { id: string }) => item.id === invite.id);
+    expect(row).toMatchObject({ uses: 0, state: 'VALID' });
+
+    await request(inviteApp)
+      .post('/v1/auth/register')
+      .set('X-Forwarded-For', '198.51.100.24')
+      .send({ ...signup('dup'), inviteCode: invite.code })
+      .expect(201);
   });
 
   it('allows a limited-use code to be used up to its limit', async () => {
@@ -171,7 +192,6 @@ describe('invite-only sign-up', () => {
         .set('X-Forwarded-For', `198.51.100.3${index}`)
         .send({ ...signup(label), inviteCode: invite.code })
         .expect(201);
-      createdUsernames.push(`${prefix}${label}`);
     }
     await request(inviteApp)
       .post('/v1/auth/register')
@@ -199,7 +219,7 @@ describe('invite-only sign-up', () => {
       .set(auth(adminToken))
       .expect(200);
     const row = list.body.data.invites.find((item: { id: string }) => item.id === invite.id);
-    expect(row).toMatchObject({ active: false, state: 'EXPIRED' });
+    expect(row).toMatchObject({ state: 'EXPIRED' });
   });
 
   it('revokes a code and refuses it at once', async () => {
@@ -210,7 +230,7 @@ describe('invite-only sign-up', () => {
       .set(auth(adminToken))
       .send({})
       .expect(200);
-    expect(revoked.body.data.invite).toMatchObject({ active: false, state: 'REVOKED' });
+    expect(revoked.body.data.invite).toMatchObject({ state: 'REVOKED' });
 
     // Revoking twice is safe and gives the same answer.
     await request(inviteApp)
@@ -256,7 +276,6 @@ describe('invite-only sign-up', () => {
       .set('X-Forwarded-For', '203.0.113.10')
       .send({ ...signup('brute'), inviteCode: invite.code })
       .expect(201);
-    createdUsernames.push(`${prefix}brute`);
   });
 
   it('never echoes a submitted code in an error', async () => {

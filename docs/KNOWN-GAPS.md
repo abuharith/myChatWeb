@@ -25,10 +25,13 @@ this section with the dated automatic and checklist results.
 - The gate is on as soon as any account exists: only the very first account on
   an empty database can register without a code, so the owner can make it and
   run `admin:first`. From the second account on, every registration needs an
-  unused, unrevoked, unexpired code, even before an admin is promoted. The code
-  is spent in the same transaction as the account row, so a race cannot reuse
-  the last use and a duplicate username does not burn a code. Refusals are
-  `403` with a plain message and never echo the code.
+  unused, unrevoked, unexpired code, even before an admin is promoted.
+  Invite-gated sign-ups run one at a time under a database lock, so two
+  requests on an empty database cannot both take the first-account exemption.
+  The code is spent in the same transaction as the account row, so a race
+  cannot reuse the last use and a duplicate username does not burn a code. A
+  missing code is refused before the password is hashed. Refusals are `403`
+  with a plain message and never echo the code.
 - Never logged: the API logger redacts `invite` keys and `?invite=` values;
   revoke uses the row id, not the code; nginx now uses a `log_format` that logs
   `$uri` only, so invite codes and media signatures do not reach access logs.
@@ -45,9 +48,10 @@ this section with the dated automatic and checklist results.
   `scripts/real-device-test.mjs` create accounts, so set `VOIDLINK_INVITE_CODE`
   on an invite-only server (it needs two uses for the real-device test).
 - Tests: server `tests/signup-invites.test.ts` covers the gate, missing/unknown
-  codes, one-time and limited-use codes, expiry, revoke (including twice and
-  unknown id), admin-only routes, per-IP brute-force limiting, no echo of the
-  code, and the first-account-only bootstrap rule. Logger tests cover invite
+  codes, one-time and limited-use codes, a duplicate account not spending a
+  code, expiry, revoke (including twice and unknown id), admin-only routes,
+  per-IP brute-force limiting, no echo of the code, and the first-account-only
+  bootstrap rule. Logger tests cover invite
   redaction. Web tests cover registration validation (the invite field is not
   required), submitting a blank code without an `inviteCode` key, link prefill
   and URL cleanup, and the admin create/copy/revoke panel. A failed copy (denied

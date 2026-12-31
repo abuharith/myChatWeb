@@ -74,7 +74,6 @@ function toSignupInviteDTO(row: repo.SignupInviteRow, now: Date): SignupInviteDT
     uses: row.uses,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
-    active: state === 'VALID',
     state,
     createdAt: row.createdAt.toISOString(),
     createdBy: row.createdBy ? { id: row.createdBy.id, username: row.createdBy.username } : null,
@@ -96,28 +95,15 @@ export async function createSignupInvite(
   input: CreateSignupInviteInput,
 ): Promise<SignupInviteDTO> {
   const expiresAt = new Date(Date.now() + input.expiresInHours * 60 * 60 * 1000);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const code = randomBytes(12).toString('base64url');
-    try {
-      const row = await repo.createSignupInvite({
-        code,
-        createdById: actorId,
-        maxUses: input.maxUses,
-        expiresAt,
-      });
-      return toSignupInviteDTO(row, new Date());
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        (error as { code?: string }).code === 'P2002'
-      ) {
-        continue;
-      }
-      throw error;
-    }
-  }
-  throw conflict('Could not make an invite code, try again');
+  // 96 random bits: a collision with an existing code is not a real case.
+  const code = randomBytes(12).toString('base64url');
+  const row = await repo.createSignupInvite({
+    code,
+    createdById: actorId,
+    maxUses: input.maxUses,
+    expiresAt,
+  });
+  return toSignupInviteDTO(row, new Date());
 }
 
 export async function revokeSignupInvite(id: string): Promise<SignupInviteDTO> {
