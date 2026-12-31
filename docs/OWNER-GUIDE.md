@@ -29,9 +29,9 @@ If the project is not in `/opt/voidlink`, change that path in the unit files.
    scripts/prod-compose.sh exec api npm run admin:first -w @voidlink/server -- <username>
    ```
 
-   The very first account is free on an empty server. After that, sign-up is
-   invite-only: make codes in Admin -> Sign-up invites (see "Invite a
-   friend").
+   The very first account is free on an empty server: leave **Invite code**
+   blank in the Create account form. After that, sign-up is invite-only: make
+   codes in Admin -> Sign-up invites (see "Invite a friend").
 
 4. Run the checks again later with `scripts/verify-boot.sh` and
    `scripts/status.sh`.
@@ -234,8 +234,9 @@ only the link.
 ## Invite a friend
 
 Sign-up is invite-only in production (`INVITE_ONLY` is on by default). Only the
-very first account on an empty server can register without a code; run
-`admin:first` right after, then make codes for everyone else.
+very first account on an empty server can register without a code: leave
+**Invite code** blank in the Create account form. Run `admin:first` right after,
+then make codes for everyone else.
 
 1. Open **Admin -> Sign-up invites**.
 2. Set **Uses** (1 is a single-use code) and **Days** until it expires.

@@ -27,7 +27,6 @@ const REGISTER_ORDER: readonly FieldName[] = [
   'displayName',
   'email',
   'password',
-  'inviteCode',
 ];
 const RESET_ORDER: readonly FieldName[] = ['identifier', 'recoveryCode', 'newPassword'];
 
@@ -76,7 +75,7 @@ export function AuthScreen() {
     mode === 'login'
       ? validateLogin({ identifier, password })
       : mode === 'register'
-        ? validateRegister({ username, displayName, email, password, inviteCode })
+        ? validateRegister({ username, displayName, email, password })
         : validateReset({ identifier, recoveryCode, newPassword });
   const order =
     mode === 'login' ? LOGIN_ORDER : mode === 'register' ? REGISTER_ORDER : RESET_ORDER;
@@ -115,12 +114,15 @@ export function AuthScreen() {
       await resetPassword(identifier.trim(), recoveryCode.trim(), newPassword);
       return;
     }
+    const code = inviteCode.trim();
     await register({
       username: username.trim(),
       displayName: displayName.trim(),
       email: email.trim(),
       password,
-      inviteCode: inviteCode.trim(),
+      // A blank code is left out so the server decides: the first account on
+      // an empty server needs none, every later sign-up gets a clear refusal.
+      ...(code ? { inviteCode: code } : {}),
     });
   };
 
@@ -371,10 +373,7 @@ export function AuthScreen() {
                           setInviteCode(event.target.value);
                           clearError();
                         }}
-                        onBlur={() => touch('inviteCode')}
-                        error={shown('inviteCode')}
-                        hint="Ask the owner for an invite code"
-                        required
+                        hint="Ask the owner for a code. Leave blank for the first account."
                       />
                     </>
                   ) : (

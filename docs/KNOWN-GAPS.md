@@ -19,13 +19,16 @@ this section with the dated automatic and checklist results.
   or the share link `https://<host>/?invite=<code>`, and revoke them. The
   registration form has an **Invite code** field, opens in register mode from a
   share link, prefills the code and removes the query string from the address
-  bar.
+  bar. The field is optional on the client: a blank code is left out of the
+  request and the server decides, so the first account on an empty server can
+  register through the app and later sign-ups show the server's refusal.
 - The gate is on as soon as any account exists: only the very first account on
   an empty database can register without a code, so the owner can make it and
   run `admin:first`. From the second account on, every registration needs an
-  unused, unrevoked, unexpired code, even before an admin is promoted. The code is spent in the same transaction as the account row,
-  so a race cannot reuse the last use and a duplicate username does not burn a
-  code. Refusals are `403` with a plain message and never echo the code.
+  unused, unrevoked, unexpired code, even before an admin is promoted. The code
+  is spent in the same transaction as the account row, so a race cannot reuse
+  the last use and a duplicate username does not burn a code. Refusals are
+  `403` with a plain message and never echo the code.
 - Never logged: the API logger redacts `invite` keys and `?invite=` values;
   revoke uses the row id, not the code; nginx now uses a `log_format` that logs
   `$uri` only, so invite codes and media signatures do not reach access logs.
@@ -45,8 +48,9 @@ this section with the dated automatic and checklist results.
   codes, one-time and limited-use codes, expiry, revoke (including twice and
   unknown id), admin-only routes, per-IP brute-force limiting, no echo of the
   code, and the first-account-only bootstrap rule. Logger tests cover invite
-  redaction. Web tests cover the invite field validation, link prefill and URL
-  cleanup, and the admin create/copy/revoke panel. A failed copy (denied
+  redaction. Web tests cover registration validation (the invite field is not
+  required), submitting a blank code without an `inviteCode` key, link prefill
+  and URL cleanup, and the admin create/copy/revoke panel. A failed copy (denied
   clipboard or no clipboard support) shows an alert in the panel that says to
   copy by hand; the next successful copy clears it.
 - Limits and not checked: no real phone or real clipboard was used (copy was

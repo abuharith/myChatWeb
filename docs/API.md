@@ -475,7 +475,9 @@ and a banned account is `400`. Anyone who is not an admin gets `403`.
 **and** the database has at least one account. Only the very first account on
 an empty database is exempt, so the owner can register it and promote it with
 `admin:first`. From the second account on, every sign-up needs a code, even
-before an admin is promoted.
+before an admin is promoted. The sign-in form does not require the code either:
+a blank field is sent without `inviteCode` and the form shows the server's
+answer, so the first account on an empty server can register in the app.
 
 Refusals are `403` and never echo the submitted code:
 

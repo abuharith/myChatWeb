@@ -35,8 +35,36 @@ describe('auth screen', () => {
 
     expect(screen.getByText('Choose a username.')).toBeTruthy();
     expect(screen.getByText('Enter your email address.')).toBeTruthy();
-    expect(screen.getByText('Enter your invite code.')).toBeTruthy();
+    expect(screen.queryByText('Enter your invite code.')).toBeNull();
     expect(document.activeElement).toBe(screen.getByLabelText('Username'));
+  });
+
+  it('submits registration without a blank invite code so the server can decide', async () => {
+    const register = vi.fn().mockResolvedValue(true);
+    useAuthStore.setState({ register });
+    render(React.createElement(AuthScreen));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(screen.getByLabelText('Display name')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'first_owner' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'First Owner' } });
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'owner@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'a-long-enough-password' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!);
+
+    await waitFor(() =>
+      expect(register).toHaveBeenCalledWith({
+        username: 'first_owner',
+        displayName: 'First Owner',
+        email: 'owner@example.com',
+        password: 'a-long-enough-password',
+      }),
+    );
+    expect(register.mock.calls[0]![0]).not.toHaveProperty('inviteCode');
   });
 
   it('opens registration from an invite link, prefills the code and hides it from the URL', async () => {
