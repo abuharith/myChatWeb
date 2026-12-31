@@ -21,6 +21,11 @@ const schema = z.object({
     .string()
     .default('false')
     .transform((value) => value === 'true'),
+  /** Invite-only sign-up (WP-F F1); unset means on in production, off otherwise. */
+  INVITE_ONLY: z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
   REDIS_URL: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
@@ -155,3 +160,5 @@ if (env.NODE_ENV === 'production') {
 
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+/** Sign-up needs an invite code except for the very first account on an empty server. */
+export const inviteOnly = env.INVITE_ONLY ?? env.NODE_ENV === 'production';

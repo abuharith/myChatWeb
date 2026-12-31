@@ -31,6 +31,7 @@ service. Read the limits before trusting it with sensitive material.
 | Route group | Budget | Key |
 | --- | --- | --- |
 | `POST /v1/auth/register`, `login`, `reset-password` | 10 per minute | client IP |
+| `POST /v1/auth/register` with an invite code (invite gate on) | 10 per minute | client IP |
 | `POST /v1/auth/refresh`, `logout`, `GET /v1/auth/me` | 60 per minute | client IP |
 | Every `/v1/admin/*` route (including admin recovery codes) | 60 per minute | signed-in admin account |
 | `POST /v1/uploads/presign` and `/v1/uploads/:id/complete` | 40 per minute | client IP |
@@ -38,10 +39,28 @@ service. Read the limits before trusting it with sensitive material.
 | `POST /v1/calls` | 6 per minute | signed-in account |
 | Socket sends, edits, pins, forwards, reactions and typing | sliding window in process | account |
 
-With `REDIS_URL`, the auth, session, admin, upload, search and call buckets are
-shared across API instances and survive a restart. The `auth` limiter is off
-only when the server runs as a test server. Socket limits are in memory per API
-instance.
+With `REDIS_URL`, the auth, session, admin, upload, search, invite-attempt and
+call buckets are shared across API instances and survive a restart. The `auth`
+limiter is off only when the server runs as a test server; the invite-attempt
+limiter stays on there for requests that carry code. Socket limits are in memory
+per API instance.
+
+### Invite-only sign-up (WP-F F1)
+
+- `INVITE_ONLY` defaults to on in production and off in development/test. Only
+  the very first account on an empty database can register without a code, so
+  the owner can create it and promote it with `admin:first`. From the second
+  account on, every sign-up needs an unused, unrevoked, unexpired code from
+  `signup_invites`, even before an admin is promoted.
+- Codes are 16 URL-safe characters from 96 random bits. The gate checks and
+  spends a code in the same transaction that creates the account, so one code
+  cannot be used twice under a race. Refusals do not echo the submitted code.
+- Invite codes never reach logs: the API logger redacts `invite` keys and
+  `?invite=` values, revoke takes the row id (not the code), and nginx logs the
+  path without the query string (`log_format voidlink`). The code is visible
+  only to admins in the Admin screen and API, and on the registration form.
+- The owner should run `scripts/backup.sh` before updating: the
+  `signup_invites` migration is additive and keeps all data.
 
 ### Conversations, media and admin access
 

@@ -9,6 +9,7 @@ describe('log scrubbing', () => {
       authorization: 'Bearer abc.def.ghi',
       cookie: 'voidlink_rt=secret',
       recoveryCode: 'ABCD-EFGH-JKLM-NPQR',
+      inviteCode: 'SIGNUP-INVITE-CODE',
       nested: { accessToken: 'tok', apiKey: 'key', ok: true },
       error: new Error('failed with Bearer top.secret.token'),
     }) as Record<string, unknown>;
@@ -17,6 +18,7 @@ describe('log scrubbing', () => {
     expect(cleaned.authorization).toBe('[redacted]');
     expect(cleaned.cookie).toBe('[redacted]');
     expect(cleaned.recoveryCode).toBe('[redacted]');
+    expect(cleaned.inviteCode).toBe('[redacted]');
     const nested = cleaned.nested as Record<string, unknown>;
     expect(nested.accessToken).toBe('[redacted]');
     expect(nested.apiKey).toBe('[redacted]');
@@ -37,6 +39,7 @@ describe('log scrubbing', () => {
       'https://host/x?X-Amz-Signature=[redacted]&token=[redacted]',
     );
     expect(scrub('url ?sig=secret&key=value')).toBe('url ?sig=[redacted]&key=[redacted]');
+    expect(scrub('https://host/?invite=SECRET123')).toBe('https://host/?invite=[redacted]');
   });
 
   it('stops on circular and very deep values', () => {

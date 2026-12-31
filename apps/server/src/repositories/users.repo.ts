@@ -15,14 +15,17 @@ export async function findById(id: string) {
   return prisma.user.findUnique({ where: { id } });
 }
 
-export async function createUser(data: {
-  username: string;
-  displayName: string;
-  email: string;
-  passwordHash: string;
-  recoveryCodeHash: string;
-}) {
-  return prisma.user.create({
+export async function createUser(
+  data: {
+    username: string;
+    displayName: string;
+    email: string;
+    passwordHash: string;
+    recoveryCodeHash: string;
+  },
+  client: Prisma.TransactionClient | typeof prisma = prisma,
+) {
+  return client.user.create({
     data: {
       ...data,
       settings: { create: {} },

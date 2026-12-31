@@ -21,7 +21,7 @@ describe('auth validation', () => {
     expect(validateLogin({ identifier: 'ashka', password: 'a-long-password' })).toEqual({});
   });
 
-  it('checks username, name, email and password on registration', () => {
+  it('checks username, name, email and password on registration, and leaves the invite code to the server', () => {
     expect(validateRegister({ username: 'a', displayName: '', email: 'nope', password: 'short' })).toEqual({
       username: 'Use 3 to 32 letters, numbers or underscores.',
       displayName: 'Enter the name other people will see.',

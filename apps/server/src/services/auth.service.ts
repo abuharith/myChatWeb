@@ -96,9 +96,21 @@ async function issueSession(user: User, meta: SessionMeta): Promise<IssuedSessio
   };
 }
 
+/**
+ * Invite-only sign-up (WP-F F1). A code is needed as soon as any account exists;
+ * only the very first account on an empty database is exempt, so the owner can
+ * register it and then promote it with `admin:first`.
+ */
+export function inviteRequired(inviteOnly: boolean, accountExists: boolean): boolean {
+  return inviteOnly && accountExists;
+}
+
+const INVITE_REQUIRED_MESSAGE = 'Sign-up is invite-only. Ask the owner for an invite code.';
+
 export async function register(
   input: RegisterInput,
   meta: SessionMeta,
+  options: { inviteOnly?: boolean } = {},
 ): Promise<IssuedRecoverySession> {
   const email = input.email.toLowerCase();
   const existing = await prisma.user.findFirst({
@@ -111,16 +123,67 @@ export async function register(
     );
   }
 
+  const inviteCode = input.inviteCode?.trim();
+  // Refuse an obvious missing code before the expensive password hashing. The
+  // transaction below repeats this check under a lock.
+  if (options.inviteOnly && !inviteCode) {
+    // Every account row counts, deleted ones included: only an empty database
+    // gets the first-account exemption.
+    const accounts = await prisma.user.count();
+    if (inviteRequired(true, accounts > 0)) throw forbidden(INVITE_REQUIRED_MESSAGE);
+  }
+
   const recoveryCode = generateRecoveryCode();
+  const [passwordHash, recoveryCodeHash] = await Promise.all([
+    hashPassword(input.password),
+    hashPassword(normalizeRecoveryCode(recoveryCode)),
+  ]);
+  const userData = {
+    username: input.username,
+    displayName: input.displayName,
+    email,
+    passwordHash,
+    recoveryCodeHash,
+  };
   let user: User;
   try {
-    user = await createUser({
-      username: input.username,
-      displayName: input.displayName,
-      email,
-      passwordHash: await hashPassword(input.password),
-      recoveryCodeHash: await hashPassword(normalizeRecoveryCode(recoveryCode)),
-    });
+    if (!options.inviteOnly) {
+      user = await createUser(userData);
+    } else {
+      // One transaction per sign-up, serialized by a lock: on an empty database
+      // two requests cannot both take the first-account exemption, and the code
+      // is checked and spent together with the account row, so a duplicate
+      // account cannot burn a code and two sign-ups cannot share the last use.
+      // The code never appears in an error or a log line.
+      user = await prisma.$transaction(async (tx) => {
+        // Cast the void result to text so Prisma can read the row.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('voidlink_signup_bootstrap'))::text`;
+        const accounts = await tx.user.count();
+        if (inviteRequired(true, accounts > 0)) {
+          if (!inviteCode) throw forbidden(INVITE_REQUIRED_MESSAGE);
+          const now = new Date();
+          const consumed = await tx.$queryRaw<Array<{ id: string }>>`
+            UPDATE "signup_invites"
+            SET "uses" = "uses" + 1
+            WHERE "code" = ${inviteCode}
+              AND "revokedAt" IS NULL
+              AND ("expiresAt" IS NULL OR "expiresAt" > ${now})
+              AND "uses" < "maxUses"
+            RETURNING "id"
+          `;
+          if (consumed.length === 0) {
+            const invite = await tx.signupInvite.findUnique({ where: { code: inviteCode } });
+            if (!invite) throw forbidden('That invite code is not valid');
+            if (invite.revokedAt) throw forbidden('That invite code was revoked');
+            if (invite.expiresAt && invite.expiresAt <= now) {
+              throw forbidden('That invite code has expired');
+            }
+            throw forbidden('That invite code has reached its use limit');
+          }
+        }
+        return createUser(userData, tx);
+      });
+    }
   } catch (error) {
     if (
       error instanceof Error &&

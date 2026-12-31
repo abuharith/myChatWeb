@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AdminReportDTO, AdminStatsDTO, AdminUserDTO, HostHealthDTO } from '@voidlink/shared';
+import type {
+  AdminReportDTO,
+  AdminStatsDTO,
+  AdminUserDTO,
+  HostHealthDTO,
+  SignupInviteDTO,
+} from '@voidlink/shared';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
@@ -120,14 +126,37 @@ function lookup(): AdminUserDTO {
   };
 }
 
+function inviteItem(overrides: Partial<SignupInviteDTO> = {}): SignupInviteDTO {
+  return {
+    id: 'i1',
+    code: 'ABCDEFGHIJKLMNOP',
+    maxUses: 1,
+    uses: 0,
+    expiresAt: '2027-01-07T12:00:00.000Z',
+    revokedAt: null,
+    state: 'VALID',
+    createdAt: '2026-12-31T12:00:00.000Z',
+    createdBy: { id: 'u1', username: 'rune' },
+    ...overrides,
+  };
+}
+
 function routes(
-  options: { reports?: AdminReportDTO[]; fail?: boolean; health?: HostHealthDTO } = {},
+  options: {
+    reports?: AdminReportDTO[];
+    fail?: boolean;
+    health?: HostHealthDTO;
+    invites?: SignupInviteDTO[];
+  } = {},
 ) {
   apiGet.mockImplementation((path: string) => {
     if (options.fail) return Promise.reject(new Error('down'));
     if (path === '/v1/admin/stats') return Promise.resolve({ stats: stats() });
     if (path === '/v1/admin/health') {
       return Promise.resolve({ health: options.health ?? health() });
+    }
+    if (path === '/v1/admin/signup-invites') {
+      return Promise.resolve({ invites: options.invites ?? [] });
     }
     if (path.startsWith('/v1/admin/reports')) {
       return Promise.resolve({ reports: options.reports ?? [] });
@@ -245,6 +274,106 @@ describe('admin screen', () => {
     expect(screen.getByText(/BAN/)).toBeTruthy();
     // A banned account gets no new recovery code.
     expect(screen.queryByRole('button', { name: 'New recovery code' })).toBeNull();
+  });
+
+  it('creates, copies and revokes sign-up invite codes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    routes({ invites: [inviteItem()] });
+    apiPost.mockImplementation((path: string) => {
+      if (path === '/v1/admin/signup-invites') {
+        return Promise.resolve({
+          invite: inviteItem({ id: 'i2', code: 'NEWCODE123456789', maxUses: 3 }),
+        });
+      }
+      if (path === '/v1/admin/signup-invites/i1/revoke') {
+        return Promise.resolve({
+          invite: inviteItem({ state: 'REVOKED', revokedAt: '2026-12-31T13:00:00.000Z' }),
+        });
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+
+    render(React.createElement(AdminScreen));
+    const list = await screen.findByLabelText('Sign-up invites');
+    expect(within(list).getByText('ABCDEFGHIJKLMNOP')).toBeTruthy();
+    expect(within(list).getByText('Active')).toBeTruthy();
+    expect(within(list).getByText(/0 of 1 used/)).toBeTruthy();
+    expect(
+      within(list).getByText(`${window.location.origin}/?invite=ABCDEFGHIJKLMNOP`),
+    ).toBeTruthy();
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Copy link' }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/?invite=ABCDEFGHIJKLMNOP`,
+      ),
+    );
+
+    fireEvent.change(screen.getByLabelText('Uses'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create code' }));
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/v1/admin/signup-invites', {
+        maxUses: 3,
+        expiresInHours: 168,
+      }),
+    );
+    expect(await screen.findByText('NEWCODE123456789')).toBeTruthy();
+
+    const row = within(list).getByText('ABCDEFGHIJKLMNOP').closest('li')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+    const confirm = screen.getByRole('dialog', { name: 'Revoke this invite code?' });
+    expect(confirm.textContent).toContain('ABCDEFGHIJKLMNOP');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Revoke code' }));
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/v1/admin/signup-invites/i1/revoke', {}),
+    );
+  });
+
+  it('shows a message when copying an invite code fails and clears it on the next copy', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    routes({ invites: [inviteItem()] });
+
+    render(React.createElement(AdminScreen));
+    const list = await screen.findByLabelText('Sign-up invites');
+    const copyCode = within(list).getByRole('button', { name: 'Copy code' });
+    fireEvent.click(copyCode);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not copy. Select the code or link and copy it by hand.');
+    expect(copyCode.textContent).toBe('Copy code');
+
+    fireEvent.click(copyCode);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith('ABCDEFGHIJKLMNOP');
+    expect(within(list).getByRole('button', { name: 'Copied' })).toBeTruthy();
+  });
+
+  it('shows the copy message when the browser has no clipboard', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    routes({ invites: [inviteItem()] });
+
+    render(React.createElement(AdminScreen));
+    const list = await screen.findByLabelText('Sign-up invites');
+    fireEvent.click(within(list).getByRole('button', { name: 'Copy link' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not copy. Select the code or link and copy it by hand.');
   });
 
   it('makes a new recovery code after a confirm and shows it once', async () => {

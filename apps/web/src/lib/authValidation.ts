@@ -57,6 +57,8 @@ export function validateRegister(input: {
   const password = passwordProblem(input.password, 'Choose a password.');
   if (password) errors.password = password;
 
+  // The invite code is not checked here: a blank field is sent without a code
+  // and the server decides (the first account on an empty server needs none).
   return errors;
 }
 

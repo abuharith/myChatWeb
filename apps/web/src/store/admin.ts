@@ -3,9 +3,11 @@ import type {
   AdminReportDTO,
   AdminStatsDTO,
   AdminUserDTO,
+  CreateSignupInviteInput,
   HostHealthDTO,
   ModerationActionInput,
   ReportStatus,
+  SignupInviteDTO,
 } from '@voidlink/shared';
 import { api, ApiError } from '../lib/api';
 
@@ -26,7 +28,12 @@ interface AdminState {
   /** A new recovery code just made for an account; shown once. */
   issuedRecovery: { username: string; code: string } | null;
   issuingRecovery: boolean;
+  signupInvites: SignupInviteDTO[];
+  creatingInvite: boolean;
+  revokingInviteId: string | null;
   load: (status?: ReportStatus) => Promise<void>;
+  createSignupInvite: (input: CreateSignupInviteInput) => Promise<SignupInviteDTO | null>;
+  revokeSignupInvite: (id: string) => Promise<boolean>;
   act: (reportId: string, action: ModerationChoice, note?: string) => Promise<boolean>;
   lookupUser: (username: string) => Promise<void>;
   clearLookup: () => void;
@@ -53,11 +60,14 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   looking: false,
   issuedRecovery: null,
   issuingRecovery: false,
+  signupInvites: [],
+  creatingInvite: false,
+  revokingInviteId: null,
 
   load: async (status = get().status) => {
     set({ loading: true, status, error: null });
     try {
-      const [stats, reports, health] = await Promise.all([
+      const [stats, reports, health, invites] = await Promise.all([
         api.get<{ stats: AdminStatsDTO }>('/v1/admin/stats'),
         api.get<{ reports: AdminReportDTO[] }>(
           `/v1/admin/reports?status=${encodeURIComponent(status)}`,
@@ -67,12 +77,18 @@ export const useAdminStore = create<AdminState>((set, get) => ({
         api
           .get<{ health: HostHealthDTO }>('/v1/admin/health')
           .catch(() => null as { health: HostHealthDTO } | null),
+        // The invite panel also has its own state; a failed read keeps the
+        // rest of the admin screen usable.
+        api
+          .get<{ invites: SignupInviteDTO[] }>('/v1/admin/signup-invites')
+          .catch(() => null as { invites: SignupInviteDTO[] } | null),
       ]);
       set({
         stats: stats.stats,
         reports: reports.reports,
         health: health?.health ?? null,
         healthError: health ? null : 'Could not load host health',
+        signupInvites: invites?.invites ?? [],
         loading: false,
       });
     } catch (error) {
@@ -153,6 +169,44 @@ export const useAdminStore = create<AdminState>((set, get) => ({
 
   clearIssuedRecovery: () => set({ issuedRecovery: null }),
 
+  createSignupInvite: async (input) => {
+    set({ creatingInvite: true, error: null });
+    try {
+      const data = await api.post<{ invite: SignupInviteDTO }>(
+        '/v1/admin/signup-invites',
+        input,
+      );
+      set((state) => ({
+        creatingInvite: false,
+        signupInvites: [data.invite, ...state.signupInvites],
+      }));
+      return data.invite;
+    } catch (error) {
+      set({ creatingInvite: false, error: messageOf(error, 'Could not make an invite code') });
+      return null;
+    }
+  },
+
+  revokeSignupInvite: async (id) => {
+    set({ revokingInviteId: id, error: null });
+    try {
+      const data = await api.post<{ invite: SignupInviteDTO }>(
+        `/v1/admin/signup-invites/${encodeURIComponent(id)}/revoke`,
+        {},
+      );
+      set((state) => ({
+        revokingInviteId: null,
+        signupInvites: state.signupInvites.map((invite) =>
+          invite.id === id ? data.invite : invite,
+        ),
+      }));
+      return true;
+    } catch (error) {
+      set({ revokingInviteId: null, error: messageOf(error, 'Could not revoke that invite code') });
+      return false;
+    }
+  },
+
   reset: () =>
     set({
       stats: null,
@@ -168,5 +222,8 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       looking: false,
       issuedRecovery: null,
       issuingRecovery: false,
+      signupInvites: [],
+      creatingInvite: false,
+      revokingInviteId: null,
     }),
 }));

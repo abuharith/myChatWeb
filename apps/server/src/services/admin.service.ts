@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { normalizeRecoveryCode } from '@voidlink/shared';
 import type {
   AdminDayCount,
@@ -6,8 +6,11 @@ import type {
   AdminReportQuery,
   AdminStatsDTO,
   AdminUserDTO,
+  CreateSignupInviteInput,
   ModerationActionDTO,
   ModerationActionInput,
+  SignupInviteDTO,
+  SignupInviteState,
   UserRole,
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
@@ -53,6 +56,63 @@ function toAction(row: repo.ModerationActionRow): ModerationActionDTO {
       ? { id: row.actor.id, username: row.actor.username, displayName: row.actor.displayName }
       : null,
   };
+}
+
+function signupInviteState(row: repo.SignupInviteRow, now: Date): SignupInviteState {
+  if (row.revokedAt) return 'REVOKED';
+  if (row.expiresAt && row.expiresAt <= now) return 'EXPIRED';
+  if (row.uses >= row.maxUses) return 'USED';
+  return 'VALID';
+}
+
+function toSignupInviteDTO(row: repo.SignupInviteRow, now: Date): SignupInviteDTO {
+  const state = signupInviteState(row, now);
+  return {
+    id: row.id,
+    code: row.code,
+    maxUses: row.maxUses,
+    uses: row.uses,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+    state,
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy ? { id: row.createdBy.id, username: row.createdBy.username } : null,
+  };
+}
+
+/** Sign-up codes for the admin screen, newest first. Only admins reach this. */
+export async function listSignupInvites(): Promise<SignupInviteDTO[]> {
+  const now = new Date();
+  return (await repo.listSignupInvites()).map((row) => toSignupInviteDTO(row, now));
+}
+
+/**
+ * Makes a random sign-up code (16 URL-safe characters, 96 random bits).
+ * The code is returned once here, shown in the admin list, and never logged.
+ */
+export async function createSignupInvite(
+  actorId: string,
+  input: CreateSignupInviteInput,
+): Promise<SignupInviteDTO> {
+  const expiresAt = new Date(Date.now() + input.expiresInHours * 60 * 60 * 1000);
+  // 96 random bits: a collision with an existing code is not a real case.
+  const code = randomBytes(12).toString('base64url');
+  const row = await repo.createSignupInvite({
+    code,
+    createdById: actorId,
+    maxUses: input.maxUses,
+    expiresAt,
+  });
+  return toSignupInviteDTO(row, new Date());
+}
+
+export async function revokeSignupInvite(id: string): Promise<SignupInviteDTO> {
+  const row = await repo.findSignupInviteById(id);
+  if (!row) throw notFound('Invite code not found');
+  const now = new Date();
+  if (row.revokedAt) return toSignupInviteDTO(row, now);
+  const updated = await repo.revokeSignupInvite(id, now);
+  return toSignupInviteDTO(updated, now);
 }
 
 async function requireOpenReport(reportId: string) {

@@ -39,13 +39,24 @@ const DEMO = [
 
 const DEV = import.meta.env.DEV;
 
+/** A share link looks like `https://<host>/?invite=<code>`. */
+function inviteFromUrl(): string {
+  try {
+    return new URLSearchParams(window.location.search).get('invite')?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function AuthScreen() {
-  const [mode, setMode] = useState<Mode>('login');
+  const initialInvite = useRef(inviteFromUrl());
+  const [mode, setMode] = useState<Mode>(() => (initialInvite.current ? 'register' : 'login'));
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInvite.current);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -78,6 +89,13 @@ export function AuthScreen() {
     if (serverError) errorRef.current?.focus();
   }, [serverError]);
 
+  // Read the invite code from the share link once, then remove it from the
+  // address bar, history and any later copy so the code does not linger.
+  useEffect(() => {
+    if (!initialInvite.current) return;
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+  }, []);
+
   const touch = (field: FieldName) => setTouched((current) => ({ ...current, [field]: true }));
 
   const onSubmit = async (event: FormEvent) => {
@@ -96,11 +114,15 @@ export function AuthScreen() {
       await resetPassword(identifier.trim(), recoveryCode.trim(), newPassword);
       return;
     }
+    const code = inviteCode.trim();
     await register({
       username: username.trim(),
       displayName: displayName.trim(),
       email: email.trim(),
       password,
+      // A blank code is left out so the server decides: the first account on
+      // an empty server needs none, every later sign-up gets a clear refusal.
+      ...(code ? { inviteCode: code } : {}),
     });
   };
 
@@ -336,6 +358,22 @@ export function AuthScreen() {
                         hint="10–128 characters"
                         trailing={passwordToggle}
                         required
+                      />
+                      <Input
+                        id="register-inviteCode"
+                        name="inviteCode"
+                        label="Invite code"
+                        placeholder="Paste your invite code"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        enterKeyHint="go"
+                        value={inviteCode}
+                        onChange={(event) => {
+                          setInviteCode(event.target.value);
+                          clearError();
+                        }}
+                        hint="Ask the owner for a code. Leave blank for the first account."
                       />
                     </>
                   ) : (

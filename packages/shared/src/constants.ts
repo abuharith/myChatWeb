@@ -37,6 +37,7 @@ export const SOCKET_NAMESPACES = {
 
 export const RATE_LIMITS = {
   auth: 10,
+  inviteAttempts: 10,
   session: 60,
   admin: 60,
   messages: 30,

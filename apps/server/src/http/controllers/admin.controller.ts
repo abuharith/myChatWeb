@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import {
   adminReportQuerySchema,
+  createSignupInviteSchema,
   moderationActionSchema,
   type ModerationActionInput,
 } from '@voidlink/shared';
@@ -44,6 +45,24 @@ export async function newRecoveryCode(req: Request, res: Response) {
 export async function user(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   res.json({ data: { lookup: await adminService.lookup(req.params.username ?? '') } });
+}
+
+export async function signupInvites(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  res.json({ data: { invites: await adminService.listSignupInvites() } });
+}
+
+export async function createSignupInvite(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = createSignupInviteSchema.parse(req.body ?? {});
+  const invite = await adminService.createSignupInvite(req.auth.userId, input);
+  res.status(201).json({ data: { invite } });
+}
+
+export async function revokeSignupInvite(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const invite = await adminService.revokeSignupInvite(req.params.id ?? '');
+  res.json({ data: { invite } });
 }
 
 export async function stats(req: Request, res: Response) {

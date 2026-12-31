@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Post-start smoke checks for the Tailscale-hosted stack. Run after
 # scripts/prod-compose.sh up -d --build and scripts/tailscale-serve.sh.
+# On an invite-only server, set VOIDLINK_INVITE_CODE to a valid code so the
+# upload check can create its throwaway smoke_* account.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -121,7 +123,7 @@ const json = { "content-type": "application/json" };
 const reg = await fetch(`${base}/v1/auth/register`, {
   method: "POST",
   headers: json,
-  body: JSON.stringify({ username, displayName: "Smoke Test", email: `${username}@voidlink.test`, password: "Smoke-Test-Pass-123" }),
+  body: JSON.stringify({ username, displayName: "Smoke Test", email: `${username}@voidlink.test`, password: "Smoke-Test-Pass-123", ...(process.env.VOIDLINK_INVITE_CODE ? { inviteCode: process.env.VOIDLINK_INVITE_CODE } : {}) }),
 });
 if (!reg.ok) throw new Error(`register failed (${reg.status}): ${(await reg.text()).slice(0, 160)}`);
 const auth = (await reg.json()).data;

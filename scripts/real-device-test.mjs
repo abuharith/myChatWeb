@@ -15,6 +15,10 @@
  *   --skip-web    skip the web shell check
  *   --no-write    do not edit docs/KNOWN-GAPS.md
  *   --dry-run     print the checklist only; no network calls and no file writes
+ *
+ * Environment:
+ *   VOIDLINK_INVITE_CODE  invite code used to create the two test accounts on an
+ *                         invite-only server (it needs at least two uses)
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -227,6 +231,9 @@ async function runAutomatic() {
           displayName: `Device Test ${key.toUpperCase()}`,
           email: `${username}@voidlink.test`,
           password,
+          ...(process.env.VOIDLINK_INVITE_CODE
+            ? { inviteCode: process.env.VOIDLINK_INVITE_CODE }
+            : {}),
         }),
       });
       const ok = response.status === 201 && Boolean(body?.data?.accessToken);

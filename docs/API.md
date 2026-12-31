@@ -468,6 +468,64 @@ and a banned account is `400`. Anyone who is not an admin gets `403`.
 
 ---
 
+## Invite-only sign-up (WP-F F1)
+
+`POST /v1/auth/register` takes an optional `inviteCode`. The gate is on when
+`INVITE_ONLY` is true (the default in production; off in development and tests)
+**and** the database has at least one account. Only the very first account on
+an empty database is exempt, so the owner can register it and promote it with
+`admin:first`. From the second account on, every sign-up needs a code, even
+before an admin is promoted. The sign-in form does not require the code either:
+a blank field is sent without `inviteCode` and the form shows the server's
+answer, so the first account on an empty server can register in the app.
+
+Refusals are `403` and never echo the submitted code:
+
+| Case | Message |
+| --- | --- |
+| No code while the gate is on | `Sign-up is invite-only. Ask the owner for an invite code.` |
+| Unknown code | `That invite code is not valid` |
+| Code revoked | `That invite code was revoked` |
+| Code past `expiresAt` | `That invite code has expired` |
+| Code at `maxUses` | `That invite code has reached its use limit` |
+
+Invite-gated sign-ups run one at a time under a database lock: on an empty
+database two requests cannot both take the first-account exemption. The code is
+checked and spent in the same transaction as the account row, so two sign-ups
+cannot share one use and a duplicate username does not burn a code. A missing
+code is refused before the password is hashed. Codes are 16 URL-safe characters
+(96 random bits), stored in
+`signup_invites` so the Admin screen can show and copy them. They are never
+written to the API logs: the logger redacts `invite` keys and `?invite=` query
+values, and the nginx access log records `$uri` only (no query string).
+
+```
+GET  /v1/admin/signup-invites            (admin only)
+POST /v1/admin/signup-invites            (admin only)
+POST /v1/admin/signup-invites/:id/revoke (admin only)
+```
+
+- `GET` answers `{ invites: SignupInviteDTO[] }`, newest first, at most 100.
+  Each row has `{ id, code, maxUses, uses, expiresAt, revokedAt, state,
+  createdAt, createdBy }`; `state` is `VALID`, `EXPIRED`, `REVOKED` or `USED`
+  (the order is revoked, expired, used).
+- `POST` takes `{ maxUses?, expiresInHours? }` — `maxUses` 1–500 (default 1,
+  one-time), `expiresInHours` 1–2160 (default 168, seven days) — and answers
+  `201 { invite }` with the new code. The Admin screen builds the share link
+  `https://<host>/?invite=<code>`; the sign-in page opens registration with the
+  code filled in and removes the query string from the address bar.
+- `POST .../revoke` answers `{ invite }`; revoking twice gives the same answer,
+  an unknown id is `404`. Revoke uses the row id, never the code, so codes do
+  not appear in request paths or access logs.
+- Guests get `401` and a signed-in non-admin gets `403` on all three routes.
+  The two writes count against the admin limit (60 per minute per admin).
+- Invite code attempts on `POST /v1/auth/register` have their own limit: 10 per
+  minute per client IP, applied only when the gate is on and the body carries a
+  code, so guessing is slowed even while the general auth limit is off on test
+  servers. A refused guess and a successful sign-up both count.
+
+---
+
 ## Sessions and immediate revocation (H4)
 
 Every access token carries the account's `tokenVersion` in its `tv` claim.

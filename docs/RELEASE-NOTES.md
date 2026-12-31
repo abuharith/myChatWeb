@@ -24,6 +24,8 @@ machine as a Docker Compose stack and is reachable only inside your Tailscale
 tailnet over HTTPS.
 
 - Accounts, sessions, presence, read receipts, search and jump to message.
+- Invite-only sign-up: admins make one-time or limited-use codes with an expiry
+  and share a `/?invite=<code>` link (on by default in production).
 - Direct and group chats: replies, reactions, edit, forward, pins, mute,
   delete for me / everyone, group roles, members and invite links.
 - Media: photo, video, voice-note and file uploads with compression,
