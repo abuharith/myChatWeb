@@ -75,3 +75,17 @@ export const muteConversationSchema = z.object({
 });
 
 export type MuteConversationInput = z.infer<typeof muteConversationSchema>;
+
+/** `POST /v1/conversations/:id/pin` — true pins for this account, false unpins. */
+export const pinConversationSchema = z.object({
+  pinned: z.boolean(),
+});
+
+export type PinConversationInput = z.infer<typeof pinConversationSchema>;
+
+/** `POST /v1/conversations/:id/archive` — true hides it from this account's list. */
+export const archiveConversationSchema = z.object({
+  archived: z.boolean(),
+});
+
+export type ArchiveConversationInput = z.infer<typeof archiveConversationSchema>;

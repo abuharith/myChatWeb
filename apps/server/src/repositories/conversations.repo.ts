@@ -2,16 +2,84 @@ import type { MessageType, Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { conversationInclude, messageInclude } from '../services/dto';
 
-export async function listForUser(userId: string) {
+export async function listForUser(userId: string, archived = false) {
   return prisma.conversation.findMany({
     where: {
       deletedAt: null,
-      participants: { some: { userId, leftAt: null, isArchived: false } },
+      participants: { some: { userId, leftAt: null, isArchived: archived } },
     },
     include: conversationInclude,
     orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     take: 60,
   });
+}
+
+/**
+ * Pins or unpins one member's chat. The pin is one guarded UPDATE, so two pins
+ * sent at the same moment cannot both take the last free slot. Returns false
+ * when the limit refused the pin.
+ */
+export async function setPinned(
+  conversationId: string,
+  userId: string,
+  pinned: boolean,
+  limit: number,
+): Promise<boolean> {
+  if (!pinned) {
+    await prisma.participant.updateMany({
+      where: { conversationId, userId },
+      data: { isPinned: false },
+    });
+    return true;
+  }
+  const changed = await prisma.$executeRaw`
+    UPDATE "participants"
+    SET "isPinned" = true
+    WHERE "conversationId" = ${conversationId}
+      AND "userId" = ${userId}
+      AND "leftAt" IS NULL
+      AND "isArchived" = false
+      AND (
+        SELECT COUNT(*) FROM "participants" p
+        WHERE p."userId" = ${userId}
+          AND p."leftAt" IS NULL
+          AND p."isArchived" = false
+          AND p."isPinned" = true
+      ) < ${limit}
+  `;
+  return changed > 0;
+}
+
+/** Archiving clears this member's pin; unarchiving only clears the flag. */
+export async function setArchived(
+  conversationId: string,
+  userId: string,
+  archived: boolean,
+): Promise<void> {
+  await prisma.participant.update({
+    where: { conversationId_userId: { conversationId, userId } },
+    data: archived ? { isArchived: true, isPinned: false } : { isArchived: false },
+  });
+}
+
+/**
+ * A new message brings an archived chat back for every member who is not muted
+ * right now. Returns the members whose flag changed, in one atomic statement.
+ */
+export async function unarchiveForNewMessage(
+  conversationId: string,
+  now = new Date(),
+): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ userId: string }>>`
+    UPDATE "participants"
+    SET "isArchived" = false
+    WHERE "conversationId" = ${conversationId}
+      AND "leftAt" IS NULL
+      AND "isArchived" = true
+      AND ("mutedUntil" IS NULL OR "mutedUntil" <= ${now})
+    RETURNING "userId"
+  `;
+  return rows.map((row) => row.userId);
 }
 
 export async function findParticipant(conversationId: string, userId: string) {

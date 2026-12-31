@@ -25,8 +25,10 @@ import { SearchPanel } from '../components/chat/SearchPanel';
  * live on the list header, so the title has room and nothing is cut.
  */
 function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void }) {
-  const conversation = useChat((state) =>
-    state.conversations.find((item) => item.id === state.activeId),
+  const conversation = useChat(
+    (state) =>
+      state.conversations.find((item) => item.id === state.activeId) ??
+      state.archivedConversations.find((item) => item.id === state.activeId),
   );
   const presence = useChat((state) => state.presence);
   const online = useChat((state) => state.online);
@@ -296,8 +298,10 @@ function ChatDetailsSheet({
 
 export function ChatsScreen() {
   const activeId = useChatStore((state) => state.activeId);
-  const conversation = useChatStore((state) =>
-    state.conversations.find((item) => item.id === state.activeId),
+  const conversation = useChatStore(
+    (state) =>
+      state.conversations.find((item) => item.id === state.activeId) ??
+      state.archivedConversations.find((item) => item.id === state.activeId),
   );
   const closeActive = useChatStore((state) => state.closeActive);
   const select = useChatStore((state) => state.select);

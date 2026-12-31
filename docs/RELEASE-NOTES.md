@@ -28,6 +28,9 @@ tailnet over HTTPS.
   and share a `/?invite=<code>` link (on by default in production).
 - Direct and group chats: replies, reactions, edit, forward, pins, mute,
   delete for me / everyone, group roles, members and invite links.
+- Per-account pinned chats (up to 5, shown first) and archived chats, with an
+  **Archived** row at the top of the chat list; a new message in a non-muted
+  archived chat brings it back.
 - Media: photo, video, voice-note and file uploads with compression,
   thumbnails, blurhash, view-once burn, lightbox and a Shared media panel in
   each chat.

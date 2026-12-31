@@ -54,6 +54,8 @@ const group = {
   unreadCount: 0,
   myRole: 'MEMBER',
   mutedUntil: null,
+  pinned: false,
+  archived: false,
   participants: [me],
   peer: null,
   lastMessage: {

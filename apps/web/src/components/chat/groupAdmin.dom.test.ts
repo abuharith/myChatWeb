@@ -74,6 +74,8 @@ function groupConversation(overrides: Partial<ConversationDTO> = {}): Conversati
     unreadCount: 0,
     myRole: 'OWNER',
     mutedUntil: null,
+    pinned: false,
+    archived: false,
     participants: [owner, admin, member],
     peer: null,
     lastMessage: null,

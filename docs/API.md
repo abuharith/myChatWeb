@@ -526,6 +526,44 @@ POST /v1/admin/signup-invites/:id/revoke (admin only)
 
 ---
 
+## Pinned and archived chats (WP-F F2)
+
+Each account keeps its own pinned and archived chats on its `participants` row
+(`isPinned`, `isArchived`; no migration, both columns already exist). Other
+members never see another account's pins or archive. Every `ConversationDTO`
+now carries `pinned` and `archived` for the viewer.
+
+- `GET /v1/conversations` lists the chats this account has not archived.
+  `GET /v1/conversations?archived=1` lists the archived ones instead. In both
+  lists pinned chats come first; inside each group the newest message comes
+  first. Each list holds at most 60 chats.
+- `POST /v1/conversations/:id/pin` with `{ pinned: true | false }` answers
+  `{ conversation }`. An account can pin at most 5 chats: the sixth pin is
+  `400` with `You can pin up to 5 chats. Unpin one first.` The count is checked
+  and set in one guarded SQL update, so two pins sent together cannot pass the
+  limit. A pinned chat must not be archived; pinning an archived chat is `400`
+  with `Unarchive this chat before you pin it`. Unpinning an unpinned chat is a
+  no-op.
+- `POST /v1/conversations/:id/archive` with `{ archived: true | false }` answers
+  `{ conversation }`. Archiving also clears the pin, which frees its pin slot.
+  Archiving hides the chat from this account's main list and puts it in the
+  archived list; the other members still see it in their main list.
+- A new message (`send`, socket `message:send`, or a forward) un-archives the
+  chat for every member whose archive flag is set and who is not muted at that
+  moment (`mutedUntil` null or in the past). A muted member keeps the chat in
+  the archived list; the archived row still shows the new preview and count.
+  Each changed member gets `conversation:update` with `archived: false`, so an
+  open tab moves the chat back to the main list. The sender is included. A
+  group system message (member added, left, role change) does not un-archive.
+- Starting a direct chat again with a person whose chat this account archived
+  (`POST /v1/conversations { type: 'DIRECT' }`) returns the same chat with
+  `archived: false` and emits `conversation:update`; the other member's copy is
+  unchanged.
+- A non-member gets `403` (`You are not part of this conversation`); a missing
+  conversation is `404`; a malformed body is `400`.
+
+---
+
 ## Sessions and immediate revocation (H4)
 
 Every access token carries the account's `tokenVersion` in its `tv` claim.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ConversationDTO } from '@voidlink/shared';
 import { ConversationList } from './ConversationList';
 import { useAuthStore } from '../../store/auth';
@@ -57,6 +57,8 @@ describe('conversation list empty state', () => {
       avatarUrl: null,
       myRole: 'OWNER' as const,
       mutedUntil: future,
+      pinned: false,
+      archived: false,
       lastMessageAt: null,
       unreadCount: 0,
       participants: [],
@@ -95,5 +97,61 @@ describe('conversation list empty state', () => {
     const stamps = document.querySelectorAll('span.tabular-nums');
     expect(stamps.length).toBe(2);
     for (const stamp of stamps) expect(stamp.className).not.toContain('font-mono');
+  });
+
+  it('puts the Archived row first, opens the archived list and marks pinned chats (WP-F F2)', () => {
+    const base = {
+      type: 'DIRECT' as const,
+      title: null,
+      description: null,
+      avatarUrl: null,
+      myRole: 'OWNER' as const,
+      mutedUntil: null,
+      pinned: false,
+      archived: false,
+      lastMessageAt: null,
+      unreadCount: 0,
+      participants: [],
+      peer: null,
+      lastMessage: null,
+    };
+    const select = vi.fn();
+    useChatStore.setState({
+      conversations: [
+        { ...base, id: 'c1', title: 'Main', pinned: true },
+        { ...base, id: 'c2', title: 'Other' },
+      ],
+      archivedConversations: [
+        { ...base, id: 'c3', title: 'Hidden', archived: true },
+      ],
+      loadingConversations: false,
+      select,
+    });
+
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onNew: vi.fn() }));
+
+    const scroller = screen.getByTestId('conversation-scroller');
+    const controls = within(scroller).getAllByRole('button');
+    // The Archived row is the first control in the list, above every chat.
+    expect(controls[0]?.getAttribute('aria-label')).toBe('Archived chats');
+    expect(within(scroller).getByText('Main')).toBeTruthy();
+    expect(within(scroller).queryByText('Hidden')).toBeNull();
+    expect(screen.getAllByRole('img', { name: 'Pinned' })).toHaveLength(1);
+    expect(within(scroller).getByRole('button', { name: 'Archived chats' }).textContent).toContain(
+      '1',
+    );
+
+    fireEvent.click(within(scroller).getByRole('button', { name: 'Archived chats' }));
+    expect(screen.getByRole('heading', { name: 'Archived' })).toBeTruthy();
+    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(screen.queryByText('Main')).toBeNull();
+
+    // Tapping an archived chat opens it.
+    fireEvent.click(screen.getByText('Hidden'));
+    expect(select).toHaveBeenCalledWith('c3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chats' }));
+    expect(screen.getByText('Main')).toBeTruthy();
+    expect(screen.queryByText('Hidden')).toBeNull();
   });
 });

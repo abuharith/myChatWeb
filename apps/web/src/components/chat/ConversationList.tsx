@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ConversationDTO } from '@voidlink/shared';
 import { cn } from '../../lib/cn';
 import { formatTime, previewOf } from '../../lib/format';
@@ -29,6 +30,8 @@ export function ConversationList({
 }) {
   const scrollRef = useScrollMemory<HTMLDivElement>('chats');
   const conversations = useChatStore((state) => state.conversations);
+  const archivedConversations = useChatStore((state) => state.archivedConversations);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const presence = useChatStore((state) => state.presence);
   const activeId = useChatStore((state) => state.activeId);
   const select = useChatStore((state) => state.select);
@@ -140,11 +143,67 @@ export function ConversationList({
           data-testid="conversation-scroller"
           className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2 pb-4 md:pb-3"
         >
-          {loading && conversations.length === 0 ? (
+          {archivedOpen ? (
+            <div className="flex items-center gap-2 px-2 pb-1 pt-1">
+              <button
+                type="button"
+                onClick={() => setArchivedOpen(false)}
+                aria-label="Back to chats"
+                title="Back to chats"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-bone/60 transition-colors hover:bg-white/[0.03] hover:text-[color:var(--titan-gold-300)]"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    d="M14 5l-7 7 7 7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+              <h3 className="font-display text-base font-semibold tracking-[-0.01em] text-bone">
+                Archived
+              </h3>
+              <span className="font-mono text-xs text-bone/60">{archivedConversations.length}</span>
+            </div>
+          ) : archivedConversations.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setArchivedOpen(true)}
+              aria-label="Archived chats"
+              className="mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-bone/75 transition-colors hover:bg-white/[0.03] hover:text-bone"
+            >
+              <span
+                aria-hidden
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    d="M4 7h16v3H4zM6 10v9h12v-9M10 14h4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <span className="flex-1 text-sm font-medium">Archived</span>
+              <span className="font-mono text-xs text-bone/60">{archivedConversations.length}</span>
+            </button>
+          ) : null}
+
+          {loading && !archivedOpen && conversations.length === 0 ? (
             <SkeletonRows label="Loading chats" rows={4} />
           ) : null}
 
-          {!loading && conversations.length === 0 ? (
+          {archivedOpen && archivedConversations.length === 0 ? (
+            <p className="px-3 py-6 text-center text-xs text-bone/60">No archived chats</p>
+          ) : null}
+
+          {!archivedOpen && !loading && conversations.length === 0 ? (
             <div className="surface mx-2 mt-4 px-4 py-8 text-center">
               <GemIcon gem="azure" size={30} socket className="mx-auto" />
               <p className="mt-3 font-display text-base font-semibold tracking-[-0.01em] text-bone/85">
@@ -159,7 +218,7 @@ export function ConversationList({
             </div>
           ) : null}
 
-          {conversations.map((conversation) => {
+          {(archivedOpen ? archivedConversations : conversations).map((conversation) => {
             const title = conversation.title ?? conversation.peer?.displayName ?? 'Unknown';
             const last = conversation.lastMessage;
             const isActive = activeId === conversation.id;
@@ -205,7 +264,28 @@ export function ConversationList({
 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-bone/85">{title}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {conversation.pinned ? (
+                        <span
+                          role="img"
+                          aria-label="Pinned"
+                          title="Pinned"
+                          className="shrink-0 text-[color:var(--titan-gold-300)]"
+                        >
+                          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden>
+                            <path
+                              d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </span>
+                      ) : null}
+                      <span className="truncate text-sm font-medium text-bone/85">{title}</span>
+                    </span>
                     <span className="shrink-0 text-xs tabular-nums text-bone/60">
                       {last ? formatTime(last.createdAt) : ''}
                     </span>
