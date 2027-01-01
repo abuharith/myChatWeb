@@ -6,6 +6,9 @@ import type {
   MessageSearchPage,
   MessageSearchQuery,
   SendMessageInput,
+  StarredMessageDTO,
+  StarredMessagesPage,
+  StarredQuery,
 } from '@voidlink/shared';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import {
@@ -13,6 +16,7 @@ import {
   emitMessageDeleted,
   emitMessageDeletedToUser,
   emitMessageRestored,
+  emitMessageStarredToUser,
   emitMessageUpdate,
 } from '../lib/realtime';
 import { logger } from '../lib/logger';
@@ -40,7 +44,7 @@ import {
   getParticipantIds,
   unarchiveOnNewMessage,
 } from './conversation.service';
-import { messageInclude, toMessage } from './dto';
+import { messageInclude, toMessage, userSummarySelect } from './dto';
 import { scheduleNewMessagePush } from './message-push.service';
 
 export interface SendResult {
@@ -579,6 +583,163 @@ export async function pin(
 
 export interface PinnedResult {
   messages: MessageDTO[];
+}
+
+/**
+ * Stars or unstars a message for the caller only. The star is private: no
+ * other member sees it, and only the caller's own tabs get `message:starred`.
+ */
+export async function star(
+  userId: string,
+  messageId: string,
+  starred: boolean,
+): Promise<MessageDTO> {
+  const message = await prisma.message.findUnique({
+    where: { id: messageId },
+    select: {
+      id: true,
+      conversationId: true,
+      type: true,
+      encrypted: true,
+      viewOnce: true,
+      deletedForEveryone: true,
+      deletedAt: true,
+      hides: { where: { userId }, select: { userId: true } },
+      conversation: {
+        select: {
+          participants: {
+            where: { leftAt: null },
+            select: { userId: true },
+          },
+        },
+      },
+    },
+  });
+  const member = message?.conversation.participants.some((row) => row.userId === userId);
+  // A hidden, missing or foreign message looks the same to an outsider.
+  if (!message || !member || message.hides.length > 0) {
+    throw notFound('Message not found');
+  }
+
+  if (starred) {
+    if (message.deletedForEveryone || message.deletedAt) {
+      throw badRequest('Deleted messages cannot be starred');
+    }
+    if (message.encrypted) {
+      throw badRequest('Encrypted messages cannot be starred');
+    }
+    if (message.viewOnce) {
+      throw badRequest('View-once messages cannot be starred');
+    }
+    if (!FORWARDABLE.has(message.type)) {
+      throw badRequest('This message cannot be starred');
+    }
+    await prisma.messageStar.upsert({
+      where: { messageId_userId: { messageId, userId } },
+      create: { messageId, userId },
+      update: {},
+    });
+  } else {
+    await prisma.messageStar.deleteMany({ where: { messageId, userId } });
+  }
+
+  const row = await findMessage(messageId);
+  if (!row) throw notFound('Message not found');
+  const blocked = await blockedIdsFor(userId);
+  const updated = toMessage(row, userId, blocked);
+  emitMessageStarredToUser(userId, {
+    messageId,
+    conversationId: message.conversationId,
+    starred: Boolean(updated.starred),
+  });
+  return updated;
+}
+
+/** Names the chat a starred message came from, as that viewer sees it. */
+function starredConversationName(
+  conversation: {
+    type: 'DIRECT' | 'GROUP';
+    title: string | null;
+    participants: Array<{ userId: string; user: { displayName: string } }>;
+  },
+  viewerId: string,
+): string {
+  const title = conversation.title?.trim();
+  if (title) return title;
+  if (conversation.type === 'GROUP') return 'Group chat';
+  const other = conversation.participants.find((row) => row.userId !== viewerId);
+  return other?.user.displayName ?? 'Direct chat';
+}
+
+/**
+ * Lists the caller's starred messages, newest star first, with the chat name
+ * and the ids the client needs for jump-to-message. Tombstones, view-once,
+ * encrypted, unstarrable types, hidden messages and blocked senders are left
+ * out, the same rules as the pinned list.
+ */
+export async function listStarred(
+  userId: string,
+  query: StarredQuery,
+): Promise<StarredMessagesPage> {
+  const blocked = await blockedIdsFor(userId);
+  const rows = await prisma.messageStar.findMany({
+    where: {
+      userId,
+      message: {
+        deletedForEveryone: false,
+        deletedAt: null,
+        viewOnce: false,
+        encrypted: false,
+        type: { in: [...FORWARDABLE_TYPES] },
+        hides: { none: { userId } },
+        ...(blocked.size > 0 ? { senderId: { notIn: [...blocked] } } : {}),
+        conversation: {
+          deletedAt: null,
+          participants: { some: { userId, leftAt: null } },
+        },
+      },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: query.limit + 1,
+    ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+    include: {
+      message: {
+        include: {
+          ...messageInclude,
+          conversation: {
+            select: {
+              type: true,
+              title: true,
+              participants: {
+                where: { leftAt: null },
+                include: { user: { select: userSummarySelect } },
+                orderBy: { joinedAt: 'asc' as const },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const hasMore = rows.length > query.limit;
+  const page = rows.slice(0, query.limit);
+  const items: StarredMessageDTO[] = page.map((row) => {
+    const id = row.message.conversationId;
+    return {
+      message: toMessage(row.message, userId, blocked),
+      conversationId: id,
+      conversationName: starredConversationName(row.message.conversation, userId),
+      conversationType: row.message.conversation.type,
+      starredAt: row.createdAt.toISOString(),
+    };
+  });
+  const last = page.at(-1);
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last ? last.id : null,
+  };
 }
 
 /** Lists a chat's pins, newest pin first, for a member of that chat. */

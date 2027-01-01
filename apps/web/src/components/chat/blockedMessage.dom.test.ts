@@ -54,8 +54,9 @@ const group = {
   unreadCount: 0,
   myRole: 'MEMBER',
   mutedUntil: null,
-  pinned: false,
+pinned: false,
   archived: false,
+  saved: false,
   participants: [me],
   peer: null,
   lastMessage: {
@@ -82,6 +83,7 @@ function blockedMessage(): MessageDTO {
     reactions: [],
     forwarded: false,
     pinned: false,
+    starred: false,
     createdAt: '2026-12-04T10:00:00.000Z',
     editedAt: null,
     deletedForEveryone: false,

@@ -110,6 +110,58 @@ this section with the dated automatic and checklist results.
   list load, the main list still loads and the Archived row is missing until
   the next load.
 
+## Starred messages and Saved messages (WP-F F3)
+
+- Stars are private and per account, stored in a new `message_stars` table
+  (`(messageId, userId)` unique). One additive migration
+  `20261231010000_message_stars` adds only that table; no existing row changes.
+  Run `scripts/backup.sh` before updating anyway. `MessageDTO.starred` is for
+  the viewer; room `message:new` and `message:update` events always carry
+  `starred: false`, and the caller's own tabs get `message:starred` instead.
+- Star action: the message actions menu has **Star / Unstar** for text, media,
+  voice, audio and file messages that are not deleted, encrypted or view-once.
+  Success shows a toast with **Undo**; a refused star shows the server message
+  under the bubble. A starred bubble shows a small gold star marker. There is
+  no star cap and no bulk clear, and the **Starred messages** panel does not
+  have an Unstar button: unstar from the message's actions menu.
+- Starred view: a **Starred** row at the top of the chat list opens a dialog
+  with up to 20 starred messages at a time (Load more pages with `nextCursor`),
+  newest star first, each with chat name, sender, time and preview. Tapping one
+  closes the dialog and jumps to the message in its chat (even an old page or
+  an archived chat). The list hides deleted, view-once, encrypted, hidden,
+  blocked-sender and left-chat messages; a deleted-for-everyone message keeps
+  its star row in the table but is never listed again. If another tab of the
+  same account stars a message while this dialog is already open, it shows on
+  the next open or reload.
+- Saved messages: **Saved messages** is a fixed row at the top of the chat
+  list, above **Archived**. Tapping it opens the caller's private chat with
+  themselves and creates it on first use (`POST /v1/conversations/saved`, one
+  chat per account under a database lock). It uses the existing `DIRECT`
+  conversation type with one participant and the stored title `Saved messages`;
+  no schema change beyond `message_stars`. Notes, files, replies, forwards,
+  edits and reactions work through the same routes with the same limits and
+  storage as any other chat. Search finds saved notes. The saved chat is hidden
+  from the normal and archived list renders (one fixed row replaces it), its
+  header says **Only you**, its call buttons are hidden (the server refuses a
+  call anyway), and its details panel shows a private note and no pin or
+  archive buttons. The server still accepts pin/archive API calls for it.
+- Tests: server `tests/starred-saved.test.ts` covers one saved chat per
+  account (also on a parallel double open), notes, search and refused call in
+  the saved chat, private stars, the starred list with chat names, order and
+  paging, unstar, outsider `404`, malformed body, tombstones, delete-for-me and
+  restore, no `message:starred` leak to another account, and `starred: false`
+  on room updates. Web tests cover the actions menu Star/Unstar with Undo and
+  errors, the star marker, the store star and saved actions, `applyMessageUpdate`
+  keeping the reader's star, the **Starred messages** panel (list, jump, empty,
+  error and retry), the **Starred** and **Saved messages** rows, the saved chat
+  hidden from the normal list, and the saved chat details panel. Fixtures were
+  updated for the new `starred` and `saved` DTO fields.
+- Not checked: no real phone or real browser run was done for this package;
+  the web UI was checked in jsdom only. A real file upload into Saved messages
+  was not tried (it uses the same upload and send path as any chat). Star
+  sync across two live browser tabs was not tried; only the socket event to
+  the account's own room is in the server test.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

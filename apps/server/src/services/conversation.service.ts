@@ -7,6 +7,7 @@ import {
   createGroup,
   findByIdWithParticipants,
   findDirectBetween,
+  findOrCreateSaved,
   findParticipant,
   listForUser,
   participantIds,
@@ -140,6 +141,14 @@ export async function create(
   const created = await createGroup(userId, input.title, members);
   invalidateAudience(userId, ...members);
   return { conversation: await dtoFor(created.id, userId), created: true };
+}
+
+/** Opens the caller's private "Saved messages" chat, creating it on first use. */
+export async function openSaved(
+  userId: string,
+): Promise<{ conversation: ConversationDTO; created: boolean }> {
+  const { row, created } = await findOrCreateSaved(userId);
+  return { conversation: await dtoFor(row.id, userId), created };
 }
 
 /** Broadcast a freshly created conversation to every participant's private room. */

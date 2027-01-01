@@ -41,6 +41,13 @@ export async function setArchived(req: Request, res: Response) {
   res.json({ data: { conversation } });
 }
 
+export async function openSaved(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const { conversation, created } = await conversationService.openSaved(req.auth.userId);
+  if (created) await conversationService.announce(conversation);
+  res.status(created ? 201 : 200).json({ data: { conversation } });
+}
+
 export async function create(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const input = createConversationSchema.parse(req.body);

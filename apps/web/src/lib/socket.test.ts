@@ -66,6 +66,7 @@ function handlers() {
     onMessageUpdate: vi.fn(),
     onMessageDeleted: vi.fn(),
     onMessageRestored: vi.fn(),
+    onMessageStarred: vi.fn(),
     onReactionUpdated: vi.fn(),
     onReceipt: vi.fn(),
     onTyping: vi.fn(),

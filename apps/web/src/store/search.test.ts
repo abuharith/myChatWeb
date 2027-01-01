@@ -40,6 +40,7 @@ function message(id: string, conversationId = 'c1'): MessageDTO {
     editedAt: null,
     forwarded: false,
     pinned: false,
+    starred: false,
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

@@ -5,6 +5,7 @@ import type {
   MessageDTO,
   MessageDeletedUpdate,
   MessagePage,
+  MessageStarUpdate,
   PresenceUpdate,
   ReactionSummaryDTO,
   ReactionToggleAck,
@@ -68,6 +69,8 @@ interface ChatState {
   pinErrors: Record<string, string>;
   /** A failed pinned-list load, keyed by conversation id; shown in the tray. */
   pinnedErrors: Record<string, string>;
+  /** A failed star or unstar, keyed by message id; shown under that bubble. */
+  starErrors: Record<string, string>;
   /** A failed pin, unpin, archive or unarchive, keyed by chat id; shown in chat details. */
   conversationErrors: Record<string, string>;
   /** Each chat's pinned messages, newest pin first; an entry exists once loaded. */
@@ -119,6 +122,12 @@ interface ChatState {
   loadPinned: (conversationId: string) => Promise<void>;
   /** Pins or unpins over REST; resolves false and records the error on failure. */
   pinMessage: (messageId: string, pinned: boolean) => Promise<boolean>;
+  /** Stars or unstars a message for this account only; false records an error. */
+  starMessage: (messageId: string, starred: boolean) => Promise<boolean>;
+  /** Applies a private star change to the open thread and the pinned tray. */
+  applyStarred: (update: MessageStarUpdate) => void;
+  /** Opens the private Saved messages chat, creating it on first use. */
+  openSaved: () => Promise<boolean>;
   /** Pins or unpins one chat for this account only; false records an error. */
   pinConversation: (conversationId: string, pinned: boolean) => Promise<boolean>;
   /** Archives or unarchives one chat for this account only; false records an error. */
@@ -464,6 +473,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   editErrors: {},
   pinErrors: {},
   pinnedErrors: {},
+  starErrors: {},
   conversationErrors: {},
   pinned: {},
   newerErrors: {},
@@ -497,6 +507,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       editErrors: {},
       pinErrors: {},
       pinnedErrors: {},
+      starErrors: {},
       conversationErrors: {},
       pinned: {},
       newerErrors: {},
@@ -513,6 +524,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       onMessageUpdate: (message) => get().applyMessageUpdate(message),
       onMessageDeleted: (update) => get().applyMessageDeleted(update),
       onMessageRestored: (message) => get().applyMessageRestored(message),
+      onMessageStarred: (update) => get().applyStarred(update),
       onReactionUpdated: (update) => get().applyReactionUpdated(update),
       onReceipt: (update) => get().applyReceipt(update),
       onTyping: (update) => get().applyTyping(update),
@@ -586,6 +598,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       editErrors: {},
       pinErrors: {},
       pinnedErrors: {},
+      starErrors: {},
       conversationErrors: {},
       pinned: {},
       newerErrors: {},
@@ -917,6 +930,72 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  starMessage: async (messageId, starred) => {
+    try {
+      const result = await api.post<{ message: MessageDTO }>(`/v1/messages/${messageId}/star`, {
+        starred,
+      });
+      get().applyStarred({
+        messageId,
+        conversationId: result.message.conversationId,
+        starred: result.message.starred,
+      });
+      set((state) => ({ starErrors: withoutKey(state.starErrors, messageId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        starErrors: {
+          ...state.starErrors,
+          [messageId]: error instanceof Error ? error.message : 'Could not star this message',
+        },
+      }));
+      return false;
+    }
+  },
+
+  applyStarred: (update) => {
+    set((state) => {
+      const list = state.messages[update.conversationId];
+      const messages =
+        list?.some((item) => item.id === update.messageId)
+          ? {
+              ...state.messages,
+              [update.conversationId]: list.map((item) =>
+                item.id === update.messageId ? { ...item, starred: update.starred } : item,
+              ),
+            }
+          : state.messages;
+      const pinnedList = state.pinned[update.conversationId];
+      const pinned = pinnedList
+        ? {
+            ...state.pinned,
+            [update.conversationId]: pinnedList.map((item) =>
+              item.id === update.messageId ? { ...item, starred: update.starred } : item,
+            ),
+          }
+        : state.pinned;
+      return {
+        messages,
+        pinned,
+        starErrors: withoutKey(state.starErrors, update.messageId),
+      };
+    });
+  },
+
+  openSaved: async () => {
+    try {
+      const result = await api.post<{ conversation: ConversationDTO }>('/v1/conversations/saved');
+      get().addConversation(result.conversation);
+      get().select(result.conversation.id);
+      return true;
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : 'Could not open Saved messages',
+      });
+      return false;
+    }
+  },
+
   pinConversation: async (conversationId, pinned) => {
     try {
       const result = await api.post<{ conversation: ConversationDTO }>(
@@ -1044,6 +1123,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       editedAt: null,
       forwarded: false,
       pinned: false,
+      starred: false,
       deletedForEveryone: false,
       receipts: [],
       status: 'SENT',
@@ -1351,7 +1431,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ...state.pinned,
           [message.conversationId]: keep
             ? exists
-              ? pinnedList.map((item) => (item.id === message.id ? message : item))
+              ? pinnedList.map((item) =>
+                  item.id === message.id ? { ...message, starred: item.starred } : item,
+                )
               : [message, ...pinnedList]
             : pinnedList.filter((item) => item.id !== message.id),
         };
@@ -1361,7 +1443,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         messages: {
           ...state.messages,
           [message.conversationId]: list.map((item) =>
-            item.id === message.id ? message : item,
+            // Room updates never carry star state; the reader's own star stays.
+            item.id === message.id ? { ...message, starred: item.starred } : item,
           ),
         },
         pinned,

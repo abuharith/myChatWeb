@@ -40,7 +40,7 @@ describe('conversation list empty state', () => {
 
   it('offers one clear action to start the first chat', () => {
     const onNew = vi.fn();
-    render(React.createElement(ConversationList, { onSearch: vi.fn(), onNew }));
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onStarred: vi.fn(), onNew }));
 
     expect(screen.getByText('No conversations yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start a chat' }));
@@ -57,8 +57,9 @@ describe('conversation list empty state', () => {
       avatarUrl: null,
       myRole: 'OWNER' as const,
       mutedUntil: future,
-      pinned: false,
+pinned: false,
       archived: false,
+      saved: false,
       lastMessageAt: null,
       unreadCount: 0,
       participants: [],
@@ -83,7 +84,7 @@ describe('conversation list empty state', () => {
     ];
     useChatStore.setState({ conversations, loadingConversations: false });
 
-    render(React.createElement(ConversationList, { onSearch: vi.fn(), onNew: vi.fn() }));
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onStarred: vi.fn(), onNew: vi.fn() }));
 
     for (const name of ['Sign out', 'Search messages', 'New conversation']) {
       const button = screen.getByRole('button', { name });
@@ -99,7 +100,7 @@ describe('conversation list empty state', () => {
     for (const stamp of stamps) expect(stamp.className).not.toContain('font-mono');
   });
 
-  it('puts the Archived row first, opens the archived list and marks pinned chats (WP-F F2)', () => {
+  it('shows the Starred, Saved and Archived rows, opens the archived list and marks pinned chats (WP-F F2)', () => {
     const base = {
       type: 'DIRECT' as const,
       title: null,
@@ -107,8 +108,9 @@ describe('conversation list empty state', () => {
       avatarUrl: null,
       myRole: 'OWNER' as const,
       mutedUntil: null,
-      pinned: false,
+pinned: false,
       archived: false,
+      saved: false,
       lastMessageAt: null,
       unreadCount: 0,
       participants: [],
@@ -128,12 +130,14 @@ describe('conversation list empty state', () => {
       select,
     });
 
-    render(React.createElement(ConversationList, { onSearch: vi.fn(), onNew: vi.fn() }));
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onStarred: vi.fn(), onNew: vi.fn() }));
 
     const scroller = screen.getByTestId('conversation-scroller');
     const controls = within(scroller).getAllByRole('button');
-    // The Archived row is the first control in the list, above every chat.
-    expect(controls[0]?.getAttribute('aria-label')).toBe('Archived chats');
+    // The fixed rows sit above every chat: Starred, Saved, then Archived.
+    expect(controls[0]?.getAttribute('aria-label')).toBe('Starred messages');
+    expect(controls[1]?.getAttribute('aria-label')).toBe('Saved messages');
+    expect(controls[2]?.getAttribute('aria-label')).toBe('Archived chats');
     expect(within(scroller).getByText('Main')).toBeTruthy();
     expect(within(scroller).queryByText('Hidden')).toBeNull();
     expect(screen.getAllByRole('img', { name: 'Pinned' })).toHaveLength(1);
@@ -153,5 +157,77 @@ describe('conversation list empty state', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(screen.getByText('Main')).toBeTruthy();
     expect(screen.queryByText('Hidden')).toBeNull();
+  });
+
+  it('shows one Saved messages row, hides the saved chat from the normal list and opens it (WP-F F3)', () => {
+    const base = {
+      type: 'DIRECT' as const,
+      title: null,
+      description: null,
+      avatarUrl: null,
+      myRole: 'OWNER' as const,
+      mutedUntil: null,
+      pinned: false,
+      archived: false,
+      saved: false,
+      lastMessageAt: null,
+      unreadCount: 0,
+      participants: [],
+      peer: null,
+      lastMessage: null,
+    };
+    const select = vi.fn();
+    const openSaved = vi.fn().mockResolvedValue(true);
+    useChatStore.setState({
+      conversations: [
+        { ...base, id: 'c1', title: 'Main' },
+        {
+          ...base,
+          id: 'saved',
+          title: 'Saved messages',
+          saved: true,
+          lastMessage: {
+            body: 'a note',
+            type: 'TEXT' as const,
+            senderId: 'me',
+            createdAt: new Date().toISOString(),
+          },
+          lastMessageAt: new Date().toISOString(),
+        },
+      ],
+      archivedConversations: [],
+      loadingConversations: false,
+      select,
+      openSaved,
+    });
+
+    const onStarred = vi.fn();
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onStarred, onNew: vi.fn() }));
+
+    const scroller = screen.getByTestId('conversation-scroller');
+    // The saved chat has its own row and is not listed a second time.
+    expect(within(scroller).getAllByText('Saved messages')).toHaveLength(1);
+    expect(within(scroller).getByText('a note')).toBeTruthy();
+    fireEvent.click(within(scroller).getByRole('button', { name: 'Saved messages' }));
+    expect(select).toHaveBeenCalledWith('saved');
+    expect(openSaved).not.toHaveBeenCalled();
+
+    // The Starred row opens the starred view.
+    fireEvent.click(within(scroller).getByRole('button', { name: 'Starred messages' }));
+    expect(onStarred).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the saved chat through the server when no saved chat exists yet (WP-F F3)', () => {
+    const openSaved = vi.fn().mockResolvedValue(true);
+    useChatStore.setState({
+      conversations: [],
+      archivedConversations: [],
+      loadingConversations: false,
+      openSaved,
+    });
+    render(React.createElement(ConversationList, { onSearch: vi.fn(), onStarred: vi.fn(), onNew: vi.fn() }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Saved messages' }));
+    expect(openSaved).toHaveBeenCalledTimes(1);
   });
 });

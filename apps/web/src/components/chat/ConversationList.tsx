@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/auth';
 import { useCallStore } from '../../store/call';
 import { useChatStore } from '../../store/chat';
 import { useScrollMemory } from '../../hooks/useScrollMemory';
+import { notify } from '../../store/toast';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { GemIcon } from '../ui/GemIcon';
@@ -23,15 +24,33 @@ function presenceOf(conversation: ConversationDTO, map: ReturnType<typeof useCha
 
 export function ConversationList({
   onSearch,
+  onStarred,
   onNew,
 }: {
   onSearch: () => void;
+  onStarred: () => void;
   onNew: () => void;
 }) {
   const scrollRef = useScrollMemory<HTMLDivElement>('chats');
   const conversations = useChatStore((state) => state.conversations);
   const archivedConversations = useChatStore((state) => state.archivedConversations);
+  const openSaved = useChatStore((state) => state.openSaved);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  // The saved chat has its own fixed row at the top; it is not listed twice.
+  const mainConversations = conversations.filter((conversation) => !conversation.saved);
+  const archivedChats = archivedConversations.filter((conversation) => !conversation.saved);
+  const savedConversation =
+    conversations.find((conversation) => conversation.saved) ??
+    archivedConversations.find((conversation) => conversation.saved);
+  const openSavedRow = () => {
+    if (savedConversation) {
+      select(savedConversation.id);
+      return;
+    }
+    void openSaved().then((ok) => {
+      if (!ok) notify('Could not open Saved messages.', { tone: 'error' });
+    });
+  };
   const presence = useChatStore((state) => state.presence);
   const activeId = useChatStore((state) => state.activeId);
   const select = useChatStore((state) => state.select);
@@ -143,6 +162,72 @@ export function ConversationList({
           data-testid="conversation-scroller"
           className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2 pb-4 md:pb-3"
         >
+          {!archivedOpen ? (
+            <>
+              <button
+                type="button"
+                onClick={onStarred}
+                aria-label="Starred messages"
+                className="mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-bone/75 transition-colors hover:bg-white/[0.03] hover:text-bone"
+              >
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-[color:var(--titan-gold-300)]"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                    <path
+                      d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span className="flex-1 text-sm font-medium">Starred</span>
+              </button>
+              <button
+                type="button"
+                onClick={openSavedRow}
+                aria-label="Saved messages"
+                className="mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-bone/75 transition-colors hover:bg-white/[0.03] hover:text-bone"
+              >
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--hairline)] text-bone/60"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                    <path
+                      d="M7 4h10v16l-5-3.5L7 20z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">Saved messages</span>
+                  <span className="block truncate text-xs text-bone/60">
+                    {savedConversation?.lastMessage
+                      ? previewOf(
+                          savedConversation.lastMessage.body,
+                          savedConversation.lastMessage.type,
+                          false,
+                          savedConversation.lastMessage.call,
+                        )
+                      : 'Notes and files to yourself'}
+                  </span>
+                </span>
+                {savedConversation?.lastMessage ? (
+                  <span className="shrink-0 text-xs tabular-nums text-bone/60">
+                    {formatTime(savedConversation.lastMessage.createdAt)}
+                  </span>
+                ) : null}
+              </button>
+            </>
+          ) : null}
+
           {archivedOpen ? (
             <div className="flex items-center gap-2 px-2 pb-1 pt-1">
               <button
@@ -166,9 +251,9 @@ export function ConversationList({
               <h3 className="font-display text-base font-semibold tracking-[-0.01em] text-bone">
                 Archived
               </h3>
-              <span className="font-mono text-xs text-bone/60">{archivedConversations.length}</span>
+              <span className="font-mono text-xs text-bone/60">{archivedChats.length}</span>
             </div>
-          ) : archivedConversations.length > 0 ? (
+          ) : archivedChats.length > 0 ? (
             <button
               type="button"
               onClick={() => setArchivedOpen(true)}
@@ -191,19 +276,19 @@ export function ConversationList({
                 </svg>
               </span>
               <span className="flex-1 text-sm font-medium">Archived</span>
-              <span className="font-mono text-xs text-bone/60">{archivedConversations.length}</span>
+              <span className="font-mono text-xs text-bone/60">{archivedChats.length}</span>
             </button>
           ) : null}
 
-          {loading && !archivedOpen && conversations.length === 0 ? (
+          {loading && !archivedOpen && mainConversations.length === 0 ? (
             <SkeletonRows label="Loading chats" rows={4} />
           ) : null}
 
-          {archivedOpen && archivedConversations.length === 0 ? (
+          {archivedOpen && archivedChats.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-bone/60">No archived chats</p>
           ) : null}
 
-          {!archivedOpen && !loading && conversations.length === 0 ? (
+          {!archivedOpen && !loading && mainConversations.length === 0 ? (
             <div className="surface mx-2 mt-4 px-4 py-8 text-center">
               <GemIcon gem="azure" size={30} socket className="mx-auto" />
               <p className="mt-3 font-display text-base font-semibold tracking-[-0.01em] text-bone/85">
@@ -218,7 +303,7 @@ export function ConversationList({
             </div>
           ) : null}
 
-          {(archivedOpen ? archivedConversations : conversations).map((conversation) => {
+          {(archivedOpen ? archivedChats : mainConversations).map((conversation) => {
             const title = conversation.title ?? conversation.peer?.displayName ?? 'Unknown';
             const last = conversation.lastMessage;
             const isActive = activeId === conversation.id;

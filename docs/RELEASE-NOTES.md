@@ -31,6 +31,9 @@ tailnet over HTTPS.
 - Per-account pinned chats (up to 5, shown first) and archived chats, with an
   **Archived** row at the top of the chat list; a new message in a non-muted
   archived chat brings it back.
+- Private starred messages (Star / Unstar in the message actions menu) with a
+  **Starred** view that lists them by chat and jumps to the message, plus a
+  private **Saved messages** chat with yourself for notes and files.
 - Media: photo, video, voice-note and file uploads with compression,
   thumbnails, blurhash, view-once burn, lightbox and a Shared media panel in
   each chat.

@@ -36,6 +36,7 @@ export function PeerPanel({
   const lastSeen = peer ? (live[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
   const title = conversation.title ?? peer?.displayName ?? 'Unknown';
   const isGroup = conversation.type === 'GROUP';
+  const saved = conversation.saved;
 
   return (
     <aside
@@ -72,30 +73,34 @@ export function PeerPanel({
         />
         <h2 className="mt-3 font-display text-lg font-semibold tracking-[-0.01em] text-bone">{title}</h2>
         {peer ? <p className="font-mono text-xs text-bone/60">@{peer.username}</p> : null}
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-bone/60">
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{
-              background:
-                peerPresence === 'ONLINE'
-                  ? 'var(--gem-emerald)'
-                  : peerPresence === 'AWAY'
-                    ? 'var(--gem-amber)'
-                    : peerPresence === 'DND'
-                      ? 'var(--gem-crimson)'
-                      : 'var(--ash)',
-            }}
-          />
-          {presenceLabel(peerPresence)}
-          {peerPresence !== 'ONLINE' && lastSeen ? ` · seen ${formatLastSeen(lastSeen)}` : ''}
-        </p>
+        {saved ? (
+          <p className="mt-1.5 text-xs text-bone/60">Only you · private notes</p>
+        ) : (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-bone/60">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{
+                background:
+                  peerPresence === 'ONLINE'
+                    ? 'var(--gem-emerald)'
+                    : peerPresence === 'AWAY'
+                      ? 'var(--gem-amber)'
+                      : peerPresence === 'DND'
+                        ? 'var(--gem-crimson)'
+                        : 'var(--ash)',
+              }}
+            />
+            {presenceLabel(peerPresence)}
+            {peerPresence !== 'ONLINE' && lastSeen ? ` · seen ${formatLastSeen(lastSeen)}` : ''}
+          </p>
+        )}
       </div>
 
       <Panel title="Details" className="mt-2">
         <dl className="space-y-2 text-xs">
           <div className="flex items-center justify-between">
             <dt className="text-bone/60">Type</dt>
-            <dd className="text-bone/75">{isGroup ? 'Group' : 'Direct'}</dd>
+            <dd className="text-bone/75">{saved ? 'Saved' : isGroup ? 'Group' : 'Direct'}</dd>
           </div>
           <div className="flex items-center justify-between">
             <dt className="text-bone/60">Members</dt>
@@ -110,6 +115,14 @@ export function PeerPanel({
         </dl>
       </Panel>
 
+      {saved ? (
+        <Panel title="Chat">
+          <p className="text-xs leading-relaxed text-bone/60">
+            Saved messages is your private chat with yourself. Notes and files here stay in
+            your account only.
+          </p>
+        </Panel>
+      ) : (
       <Panel title="Chat">
         <div className="flex flex-col gap-2">
           {conversation.archived ? (
@@ -149,6 +162,7 @@ export function PeerPanel({
           ) : null}
         </div>
       </Panel>
+      )}
 
       {isGroup ? <GroupAdminPanel conversation={conversation} /> : null}
 

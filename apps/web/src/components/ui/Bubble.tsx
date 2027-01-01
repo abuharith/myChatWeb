@@ -94,6 +94,8 @@ export interface BubbleProps {
   forwarded?: boolean;
   /** Pinned in this chat; shows a small amber pin marker next to the time. */
   pinned?: boolean;
+  /** Starred by the reader; shows a small gold star marker next to the time. */
+  starred?: boolean;
   status?: DeliveryState;
   replyTo?: {
     author: string;
@@ -177,6 +179,7 @@ export function Bubble({
   edited = false,
   forwarded = false,
   pinned = false,
+  starred = false,
   status = 'sent',
   replyTo,
   reactions,
@@ -278,6 +281,24 @@ export function Bubble({
                   <path
                     d="M9 3h6l-1 6 3 2v2H7v-2l3-2-1-6ZM12 13v8"
                     strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            ) : null}
+            {starred ? (
+              <span
+                role="img"
+                aria-label="Starred"
+                title="Starred"
+                className="text-[color:var(--titan-gold-300)]"
+              >
+                <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
                     strokeLinejoin="round"
                   />
                 </svg>

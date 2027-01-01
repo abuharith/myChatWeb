@@ -6,6 +6,8 @@ import {
   pinMessageSchema,
   reactionEmojiSchema,
   reactionToggleSchema,
+  starMessageSchema,
+  starredQuerySchema,
 } from '@voidlink/shared';
 import { unauthorized } from '../../lib/errors';
 import * as messageService from '../../services/message.service';
@@ -57,6 +59,24 @@ export async function listPinned(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const result = await messageService.listPinned(req.auth.userId, req.params.id ?? '');
   res.json({ data: result });
+}
+
+export async function starMessage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = starMessageSchema.parse(req.body ?? {});
+  const message = await messageService.star(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.starred,
+  );
+  res.json({ data: { message } });
+}
+
+export async function listStarred(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const query = starredQuerySchema.parse(req.query);
+  const page = await messageService.listStarred(req.auth.userId, query);
+  res.json({ data: page });
 }
 
 /** Reveals one blocked sender's message to the blocker who tapped it. */
