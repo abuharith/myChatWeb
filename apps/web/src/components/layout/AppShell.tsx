@@ -28,6 +28,7 @@ import { ToastViewport } from '../ui/Toast';
 import { RecoveryCodeDialog } from '../onboarding/RecoveryCodeDialog';
 import { WelcomeDialog } from '../onboarding/WelcomeDialog';
 import { GemDock } from './GemDock';
+import { ShortcutsDialog, shortcutsKeyPressed } from './ShortcutsDialog';
 
 /**
  * The shell holds the navigation and the active screen. On a phone the dock
@@ -44,6 +45,18 @@ export function AppShell() {
   const [welcome, setWelcome] = useState(() =>
     Boolean(user && !recoveryCode && isWelcomePending(user.id)),
   );
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  // `?` opens the keyboard shortcuts help (WP-F F7), except while typing.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!shortcutsKeyPressed(event)) return;
+      event.preventDefault();
+      setShortcutsOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   // A stored Admin screen is only valid for an admin account.
   const activeScreen: ScreenId = screen === 'admin' && !isAdmin ? 'chats' : screen;
 
@@ -191,6 +204,7 @@ export function AppShell() {
       </main>
 
       <PreCallDialog />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <ToastViewport />
       <RecoveryCodeDialog

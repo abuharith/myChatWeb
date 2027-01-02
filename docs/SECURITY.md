@@ -145,6 +145,17 @@ per API instance.
   recovery codes, session tokens and other accounts' chats never enter the
   zip. The download route sets `no-store`, `nosniff` and a sandbox CSP.
 
+### Quality-of-life items (WP-F F7)
+
+- `POST /v1/conversations/:id/unread` is participant-scoped like pin and
+  archive: a non-participant gets `403`, a guest `401`. It only changes the
+  caller's own `participants.markedUnread` flag.
+- The unread divider, mention chip, per-chat look, drafts and shortcuts help
+  live on the device: drafts and chat look are in `localStorage` under
+  `voidlink:draft:<userId>:<chatId>` and `voidlink:chat-look:<userId>:<chatId>`,
+  and a draft is never sent until Send. Mention rendering uses text nodes only,
+  like links; the chip is a style, not HTML.
+
 ### Conversations, media and admin access
 
 - Every conversation, message, call, pin, reaction, edit, forward, media

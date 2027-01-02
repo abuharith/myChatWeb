@@ -43,6 +43,10 @@ tailnet over HTTPS.
 - Data export: Settings → Privacy → **Download my data** builds a zip with the
   profile and settings, chat history and a media list, behind a signed link
   that works for 1 hour; one export at a time, up to 5 per hour.
+- Quality-of-life items: **Mark as unread** in chat details, a "N new messages"
+  divider with **Jump to first unread**, your own `@mention` highlighted in
+  group chats, per-chat accent and wallpaper (on this device), saved drafts per
+  chat, and a `?` keyboard-shortcuts help dialog on desktop.
 - Media: photo, video, voice-note and file uploads with compression,
   thumbnails, blurhash, view-once burn, lightbox and a Shared media panel in
   each chat.

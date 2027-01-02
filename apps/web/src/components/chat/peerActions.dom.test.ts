@@ -6,6 +6,7 @@ import type { ConversationDTO } from '@voidlink/shared';
 
 import { PeerPanel } from './PeerPanel';
 import { useChatStore } from '../../store/chat';
+import { useAuthStore } from '../../store/auth';
 import { api } from '../../lib/api';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -123,5 +124,54 @@ describe('chat details pin and archive actions (WP-F F2)', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       'You can pin up to 5 chats. Unpin one first.',
     );
+  });
+
+  it('marks the chat unread from details and returns to the chat list', async () => {
+    const markConversationUnread = vi.fn().mockResolvedValue(true);
+    const closeActive = vi.fn();
+    useChatStore.setState({ markConversationUnread, closeActive });
+    await renderPanel(direct());
+
+    const button = screen.getByRole('button', { name: 'Mark as unread' });
+    expect(button.className).toContain('min-h-11');
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(markConversationUnread).toHaveBeenCalledWith('c1');
+    expect(closeActive).toHaveBeenCalled();
+  });
+
+  it('stores a per-chat accent and wallpaper choice on this device only', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'me',
+        username: 'me',
+        displayName: 'Me',
+        email: 'me@voidlink.test',
+        role: 'USER',
+        avatarUrl: null,
+      },
+    });
+    localStorage.clear();
+    await renderPanel(direct());
+
+    const emerald = screen.getByRole('button', { name: 'Emerald accent' });
+    expect(emerald.className).toContain('min-h-11');
+    expect(screen.getByRole('button', { name: 'Violet accent' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(emerald);
+    expect(emerald.getAttribute('aria-pressed')).toBe('true');
+    const dots = screen.getByRole('button', { name: 'Dots' });
+    expect(dots.className).toContain('min-h-11');
+    fireEvent.click(dots);
+    expect(JSON.parse(localStorage.getItem('voidlink:chat-look:me:c1')!)).toEqual({
+      accent: 'emerald',
+      wallpaper: 'dots',
+    });
+
+    // A different chat starts from the default look.
+    cleanup();
+    await renderPanel(direct({ id: 'c2' }));
+    expect(screen.getByRole('button', { name: 'Violet accent' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'None' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

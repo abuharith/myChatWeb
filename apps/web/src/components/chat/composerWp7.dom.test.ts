@@ -449,4 +449,37 @@ describe('composer recording, previews and uploads', () => {
     expect(screen.getByRole('status').textContent).toContain('Reconnecting…');
     expect(screen.getByRole('status').textContent).not.toContain('You are offline');
   });
+
+  it('keeps a draft per chat on this device and clears it after send (WP-F F7)', async () => {
+    renderComposer();
+    const input = screen.getByLabelText('Message text') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'half typed note' } });
+    expect(localStorage.getItem('voidlink:draft:me:c1')).toBe('half typed note');
+
+    // Another chat shows its own draft, not this chat's text.
+    cleanup();
+    localStorage.setItem('voidlink:draft:me:c2', 'other chat draft');
+    const second = { ...conversation, id: 'c2' } as ConversationDTO;
+    useChatStore.setState({ activeId: 'c2', messages: { c1: [], c2: [] } });
+    render(React.createElement(Composer, { conversation: second }));
+    expect((screen.getByLabelText('Message text') as HTMLTextAreaElement).value).toBe(
+      'other chat draft',
+    );
+
+    // Back to the first chat: its draft is still there.
+    cleanup();
+    useChatStore.setState({ activeId: 'c1', messages: { c1: [] } });
+    renderComposer();
+    expect((screen.getByLabelText('Message text') as HTMLTextAreaElement).value).toBe(
+      'half typed note',
+    );
+
+    // Sending clears the draft for that chat and keeps the other chat's draft.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    });
+    expect(sendMock).toHaveBeenCalled();
+    expect(localStorage.getItem('voidlink:draft:me:c1')).toBeNull();
+    expect(localStorage.getItem('voidlink:draft:me:c2')).toBe('other chat draft');
+  });
 });

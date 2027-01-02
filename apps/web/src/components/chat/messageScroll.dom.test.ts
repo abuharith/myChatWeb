@@ -970,4 +970,47 @@ describe('message list forward loading on scroll', () => {
     expect(scroller.scrollTop).toBe(70);
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
+
+  it('marks the first unread message and jumps to it (WP-F F7)', () => {
+    const unreadConversation = { ...conversation, unreadCount: 2 } as ConversationDTO;
+    useChatStore.setState({
+      messages: {
+        c1: [
+          message('m1', '1', 'peer'),
+          message('m2', '2', 'me'),
+          message('m3', '3', 'peer'),
+          message('m4', '4', 'peer'),
+        ],
+      },
+      hasMore: { c1: false },
+      hasMoreNewer: { c1: false },
+      loaded: { c1: true },
+      typing: {},
+      sendErrors: {},
+      newerErrors: {},
+      loadingMessages: false,
+      focus: null,
+    });
+    const { container } = render(React.createElement(MessageList, { conversation: unreadConversation }));
+
+    const separator = screen.getByRole('separator', { name: '2 new messages' });
+    expect(separator.textContent).toContain('2 new messages');
+    const unreadRow = container.querySelector('[data-message-id="m3"]') as HTMLElement;
+    expect(unreadRow.contains(separator)).toBe(true);
+    expect(container.querySelector('[data-message-id="m1"]')?.contains(separator)).toBe(false);
+
+    const jump = screen.getByRole('button', { name: 'Jump to first unread (2)' });
+    expect(jump.className).toContain('min-h-11');
+    const scrollIntoView = vi.fn();
+    unreadRow.scrollIntoView = scrollIntoView;
+    fireEvent.click(jump);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(screen.queryByRole('button', { name: /Jump to first unread/ })).toBeNull();
+  });
+
+  it('shows no unread divider or jump button when the chat opens fully read', () => {
+    renderList();
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Jump to first unread/ })).toBeNull();
+  });
 });

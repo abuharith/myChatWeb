@@ -543,6 +543,8 @@ model Participant {
   lastReadAt         DateTime?
   isPinned           Boolean           @default(false)
   isArchived         Boolean           @default(false)
+  /// "Mark as unread" (WP-F F7): keep at least one unread badge until opened.
+  markedUnread       Boolean           @default(false)
   draft              String?           @db.VarChar(2000)
 
   @@unique([conversationId, userId])

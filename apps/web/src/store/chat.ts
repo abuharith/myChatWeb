@@ -134,6 +134,8 @@ interface ChatState {
   pinConversation: (conversationId: string, pinned: boolean) => Promise<boolean>;
   /** Archives or unarchives one chat for this account only; false records an error. */
   archiveConversation: (conversationId: string, archived: boolean) => Promise<boolean>;
+  /** Marks a chat unread again for this account; false records an error. */
+  markConversationUnread: (conversationId: string) => Promise<boolean>;
   /** Copies a message into other chats over REST; errors are returned, not stored. */
   forwardMessage: (
     messageId: string,
@@ -1041,6 +1043,39 @@ export const useChatStore = create<ChatState>((set, get) => ({
       );
       get().addConversation(result.conversation);
       set((state) => ({ conversationErrors: withoutKey(state.conversationErrors, conversationId) }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        conversationErrors: {
+          ...state.conversationErrors,
+          [conversationId]: error instanceof Error ? error.message : 'Could not update this chat',
+        },
+      }));
+      return false;
+    }
+  },
+
+  markConversationUnread: async (conversationId) => {
+    try {
+      const result = await api.post<{ conversation: ConversationDTO }>(
+        `/v1/conversations/${conversationId}/unread`,
+        { unread: true },
+      );
+      // The server keeps the mark until the chat is opened again, so the badge
+      // returns at once and the list shows it even for an already-read chat.
+      const conversation = {
+        ...result.conversation,
+        unreadCount: Math.max(1, result.conversation.unreadCount),
+      };
+      set((state) => ({
+        conversations: state.conversations.map((item) =>
+          item.id === conversationId ? conversation : item,
+        ),
+        archivedConversations: state.archivedConversations.map((item) =>
+          item.id === conversationId ? conversation : item,
+        ),
+        conversationErrors: withoutKey(state.conversationErrors, conversationId),
+      }));
       return true;
     } catch (error) {
       set((state) => ({
