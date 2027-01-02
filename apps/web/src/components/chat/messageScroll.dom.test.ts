@@ -42,6 +42,7 @@ function message(id: string, seq: string, senderId?: string): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

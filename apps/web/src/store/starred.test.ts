@@ -46,6 +46,7 @@ function message(overrides: Partial<MessageDTO> = {}): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],
@@ -138,6 +139,7 @@ describe('starred messages and Saved messages in the chat store', () => {
     expect(useChatStore.getState().messages.c1?.[0]).toMatchObject({
       pinned: true,
       starred: true,
+      linkPreviews: [],
       body: 'edited',
     });
     expect(useChatStore.getState().pinned.c1?.[0]?.starred).toBe(true);

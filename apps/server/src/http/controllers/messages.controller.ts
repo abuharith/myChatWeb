@@ -79,6 +79,12 @@ export async function listStarred(req: Request, res: Response) {
   res.json({ data: page });
 }
 
+export async function removeLinkPreview(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const message = await messageService.removeLinkPreview(req.auth.userId, req.params.id ?? '');
+  res.json({ data: { message } });
+}
+
 /** Reveals one blocked sender's message to the blocker who tapped it. */
 export async function revealMessage(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();

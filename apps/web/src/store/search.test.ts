@@ -41,6 +41,7 @@ function message(id: string, conversationId = 'c1'): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

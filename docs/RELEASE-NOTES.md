@@ -34,6 +34,9 @@ tailnet over HTTPS.
 - Private starred messages (Star / Unstar in the message actions menu) with a
   **Starred** view that lists them by chat and jumps to the message, plus a
   private **Saved messages** chat with yourself for notes and files.
+- Link previews in messages: a title, site name and copied image for plain
+  http(s) links, fetched on the server through an SSRF-safe fetcher and cached;
+  the sender can remove a preview.
 - Media: photo, video, voice-note and file uploads with compression,
   thumbnails, blurhash, view-once burn, lightbox and a Shared media panel in
   each chat.

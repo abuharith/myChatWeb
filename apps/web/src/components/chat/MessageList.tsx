@@ -32,6 +32,7 @@ import { Lightbox, type LightboxItem } from './media/Lightbox';
 import { MediaMessage } from './media/MediaMessage';
 import { MessageActionsMenu, type MessageActionItem, type MessageMenuAnchor } from './MessageActionsMenu';
 import { MessageText } from './MessageText';
+import { LinkPreviews } from '../ui/LinkPreviews';
 
 function callLabel(call: NonNullable<MessageDTO['call']>): string {
   const noun = call.kind === 'VIDEO' ? 'Video call' : 'Audio call';
@@ -164,6 +165,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const pinMessage = useChatStore((state) => state.pinMessage);
   const starErrors = useChatStore((state) => state.starErrors);
   const starMessage = useChatStore((state) => state.starMessage);
+  const removeLinkPreview = useChatStore((state) => state.removeLinkPreview);
   const toggleReaction = useChatStore((state) => state.toggleReaction);
   const setEditTarget = useChatStore((state) => state.setEditTarget);
   /** The message whose emoji palette is open; null when none is. */
@@ -786,6 +788,22 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
         onSelect: () => setEditTarget(conversation.id, target.id),
       });
     }
+    if (
+      mine &&
+      target.type === 'TEXT' &&
+      !target.encrypted &&
+      target.linkPreviews.length > 0
+    ) {
+      menuItems.push({
+        key: 'remove-preview',
+        label: 'Remove link preview',
+        onSelect: () => {
+          void removeLinkPreview(target.id).then((ok) => {
+            if (!ok) notify('Could not remove the link preview.', { tone: 'error' });
+          });
+        },
+      });
+    }
     menuItems.push({
       key: 'delete-me',
       label: 'Delete for me',
@@ -1024,6 +1042,9 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                         >
                           <MessageText body={message.body} />
                         </span>
+                      ) : null}
+                      {message.linkPreviews.length > 0 ? (
+                        <LinkPreviews previews={message.linkPreviews} />
                       ) : null}
                     </>
                   )}

@@ -79,6 +79,43 @@ per API instance.
 - The `message_stars` migration is additive and keeps all data. Run
   `scripts/backup.sh` before updating anyway.
 
+### Link previews (WP-F F4)
+
+- Preview fetches start on the server always and only through
+  `apps/server/src/lib/link-preview.ts`. Only `http` and `https` are allowed,
+  with no user name or password in the URL and at most 2048 characters. The
+  host is resolved first; every DNS answer must be a public unicast address.
+  Blocked: loopback (`127.0.0.0/8`, `::1`), private (`10/8`, `172.16/12`,
+  `192.168/16`, `fc00::/7`), link-local including cloud metadata
+  (`169.254.0.0/16`, `fe80::/10`), carrier-grade NAT and the Tailscale range
+  (`100.64.0.0/10`), multicast, documentation, benchmarking and reserved
+  ranges, IPv4-mapped and NAT64 forms, Teredo and 6to4. Any one blocked answer
+  refuses the whole host. The socket is pinned to the checked address through
+  a custom `lookup`, so a second DNS answer cannot swap in an internal address.
+- Redirects are followed by hand, at most 3, and every hop is checked and
+  resolved again before it is called. A redirect to a blocked address or a
+  non-web scheme is refused, and that hop is never requested.
+- No cookies are stored or sent, and `Authorization` is never sent. The request
+  carries a fixed `User-Agent` (`VoidLinkLinkPreview/1.0`). Each reply is capped
+  at 256 KiB for HTML and 2 MiB for the preview image, the whole request has a
+  6-second deadline, and only `2xx` answers of the expected type are kept. A
+  preview image must be PNG, JPEG, GIF or WebP by both its type header and its
+  first bytes; the server never keeps SVG. A bad image is dropped and the text
+  preview stays.
+- The image is copied to our private storage and served by the API through a
+  signed, time-limited URL. Readers never load anything from the linked site,
+  so the site never sees their address. The account that sends the link does
+  cause a server-side fetch: the site sees the server's address and the URL.
+- Only the sender can remove a preview from their message; rows are flagged
+  `removedAt`, never shown again, and the image route returns `404` for them.
+  Preview HTML is parsed with a small tag/attribute reader (no script runs,
+  no external parser library). Text is cleaned of tags, entity-decoded and cut
+  to the column limits.
+- The `20270102000000_link_previews` migration drops the old unique index on
+  `link_previews.url`, adds `imageMime` and `removedAt`, adds a unique
+  `(messageId, url)` index, and creates `link_preview_cache`. Existing rows are
+  kept. Run `scripts/backup.sh` before updating anyway.
+
 ### Conversations, media and admin access
 
 - Every conversation, message, call, pin, reaction, edit, forward, media

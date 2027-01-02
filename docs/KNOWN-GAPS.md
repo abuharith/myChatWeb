@@ -162,6 +162,74 @@ this section with the dated automatic and checklist results.
   sync across two live browser tabs was not tried; only the socket event to
   the account's own room is in the server test.
 
+## Link previews (WP-F F4)
+
+- Each plain `TEXT` message shows up to 3 links as anchors (new tab, no opener
+  or referrer) with a card under the text: copied image, site name, title and
+  description. Only `http`/`https` links without a user name or password
+  become links; other schemes stay plain text. A tombstone, a hidden message
+  and a blocked sender's collapsed message never show a card.
+- The server fetches previews in the background after send, edit and forward.
+  `LINK_PREVIEWS` turns it off (off by default in tests only). A link with no
+  usable title, description or image stores nothing: the client shows the
+  link alone, with no explanation of why there is no card.
+- Safety: only `http`/`https`; DNS resolved and every answer checked against
+  loopback, private, link-local (including 169.254.169.254), carrier-grade NAT
+  and Tailscale `100.64.0.0/10`, unique-local, multicast, documentation,
+  IPv4-mapped, NAT64, Teredo and 6to4; at most 3 redirects, each checked and
+  resolved again; socket pinned to the checked address; 6-second deadline;
+  256 KiB HTML and 2 MiB image caps; no cookies; only 2xx HTML and real
+  PNG/JPEG/GIF/WebP images by header and magic bytes. The HTML reader is a
+  small regular-expression parser for Open Graph and simple fallback tags. It
+  does not run scripts, so a JavaScript-rendered page shows whatever is in the
+  raw HTML (often just the site name or nothing). Pages that are not UTF-8 may
+  show garbled characters; there is no charset conversion. Only the first
+  three unique links in a message are previewed.
+- Cache and images: `link_preview_cache` keeps a URL for 7 days on success and
+  retries a failed one after 1 hour. Copied images sit in the media bucket
+  under `link-previews/`; nothing deletes old cache rows or copied images yet
+  (the media sweep does not touch them), so this folder grows slowly. Preview
+  image URLs are signed for `MEDIA_URL_TTL_SECONDS` (1 hour by default) and
+  have no refresh endpoint: an image that is still on screen after that time
+  fails to load until the thread is reloaded or the message is updated.
+- Sender removal: the message actions menu has **Remove link preview** only on
+  the sender's own plain `TEXT` message that has at least one card. It hides
+  the cards for everyone (the link text stays clickable) and never refetches
+  for that message. It is not a global block: the same site's link in another
+  message is still previewed, the cache row and copied image are kept, and an
+  edit that puts the link back fetches it again. Deleting for everyone also
+  drops the previews.
+- Privacy and trust: readers never contact the linked site because the server
+  copies the image. The server does fetch on send, so the linked site sees the
+  server's address and that the URL was previewed. There is no per-account or
+  admin switch besides `LINK_PREVIEWS` to disable all fetching. Encrypted
+  messages get no previews. The image route uses a bearer-style signed URL (the
+  same model as media); anyone holding the URL can fetch it until it expires
+  or the preview is removed.
+- Database: migration `20270102000000_link_previews` is additive except that
+  it drops the unused unique index on `link_previews.url` and adds a unique
+  `(messageId, url)` index; existing rows (if any) are kept. Run
+  `scripts/backup.sh` before updating anyway.
+- Tests: server `tests/link-previews.test.ts` covers the blocked and allowed
+  address ranges, other schemes, credentials, overlong links, DNS answers that
+  are private, mixed, tailnet or metadata, redirect re-checks (private, tailnet,
+  file, too many), non-HTML and error replies, metadata fallbacks and entity
+  decoding, bad and `javascript:` images, the real transport size cap, deadline
+  and missing cookie headers, adding previews with `message:update`, URL cache
+  reuse, sender-only removal, removed-preview image `404`s and bad tokens,
+  failed-fetch caching, edit clearing and forward cache reuse, blocked-sender
+  masking and image token checks. Web tests cover link extraction and position
+  trimming, scheme refusal, at most 3 unique links, safe anchors in message
+  text, the card with image/site/title/description, no card on tombstones or
+  blocked senders, the sender-only menu item and its error toast.
+- Not checked: no real browser, phone or second account was used for this
+  package; the cards and menu were checked in jsdom only and no real page was
+  previewed against a live site. The image route was not run against real S3
+  here (only its token and `404` paths are tested). DNS pinning and redirect
+  re-checks are covered with a fake resolver and transport plus a local HTTP
+  server for the transport limits, not on a real host or network. There is no
+  independent security review or fuzzing of the HTML parser.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

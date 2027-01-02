@@ -126,6 +126,8 @@ interface ChatState {
   starMessage: (messageId: string, starred: boolean) => Promise<boolean>;
   /** Applies a private star change to the open thread and the pinned tray. */
   applyStarred: (update: MessageStarUpdate) => void;
+  /** Removes the link preview cards from the caller's own message. */
+  removeLinkPreview: (messageId: string) => Promise<boolean>;
   /** Opens the private Saved messages chat, creating it on first use. */
   openSaved: () => Promise<boolean>;
   /** Pins or unpins one chat for this account only; false records an error. */
@@ -982,6 +984,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
+  removeLinkPreview: async (messageId) => {
+    try {
+      const result = await api.delete<{ message: MessageDTO }>(
+        `/v1/messages/${messageId}/link-preview`,
+      );
+      get().applyMessageUpdate(result.message);
+      return true;
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : 'Could not remove the link preview',
+      });
+      return false;
+    }
+  },
+
   openSaved: async () => {
     try {
       const result = await api.post<{ conversation: ConversationDTO }>('/v1/conversations/saved');
@@ -1124,6 +1141,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       forwarded: false,
       pinned: false,
       starred: false,
+      linkPreviews: [],
       deletedForEveryone: false,
       receipts: [],
       status: 'SENT',
