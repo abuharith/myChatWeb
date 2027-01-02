@@ -12,6 +12,7 @@ import type {
   ConversationDTO,
   MessageDTO,
   MessageDeletedUpdate,
+  MessageStarUpdate,
   NotificationReadEvent,
   PresenceClientEvents,
   PresenceServerEvents,
@@ -212,8 +213,12 @@ async function emitMessageEvent(
 ): Promise<void> {
   if (!chatServer) return;
   const senderId = group ? message.sender?.id : undefined;
+  // Stars are private to one account; a room event never carries the actor's
+  // star state. A reader's own tabs keep their star and learn changes from
+  // `message:starred` instead.
+  const shared = { ...message, starred: false };
   if (!senderId) {
-    chatServer.to(room(conversationId)).emit(event, message);
+    chatServer.to(room(conversationId)).emit(event, shared);
     return;
   }
   const sockets = await roomSockets(conversationId);
@@ -223,12 +228,12 @@ async function emitMessageEvent(
     senderId,
   );
   if (blockedBy.size === 0) {
-    chatServer.to(room(conversationId)).emit(event, message);
+    chatServer.to(room(conversationId)).emit(event, shared);
     return;
   }
   const masked = maskBlockedMessage(message);
   for (const socket of sockets) {
-    socket.emit(event, blockedBy.has(socket.data.userId) ? masked : message);
+    socket.emit(event, blockedBy.has(socket.data.userId) ? masked : shared);
   }
 }
 
@@ -333,6 +338,11 @@ export function emitMessageDeletedToUser(userId: string, update: MessageDeletedU
 /** Undo of a per-user hide reaches only that account's own tabs. */
 export function emitMessageRestored(userId: string, message: MessageDTO) {
   chatServer?.to(rooms.user(userId)).emit('message:restored', message);
+}
+
+/** A private star change reaches only that account's own tabs. */
+export function emitMessageStarredToUser(userId: string, update: MessageStarUpdate) {
+  chatServer?.to(rooms.user(userId)).emit('message:starred', update);
 }
 
 export function emitReactionUpdated(conversationId: string, update: ReactionUpdatedUpdate) {

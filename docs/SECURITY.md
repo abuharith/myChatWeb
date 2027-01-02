@@ -62,6 +62,23 @@ per API instance.
 - The owner should run `scripts/backup.sh` before updating: the
   `signup_invites` migration is additive and keeps all data.
 
+### Starred messages and Saved messages (WP-F F3)
+
+- Message stars are private rows in `message_stars` keyed by `(messageId, userId)`.
+  Star and unstar require active membership in the message's chat and return
+  `404` for missing, hidden or foreign messages. `message:starred` goes only to
+  the caller's user room. Conversation-room events (`message:new`,
+  `message:update`) always carry `starred: false`, so another member's star
+  state never reaches a room. The starred list applies the same active-member,
+  block, hide, tombstone, view-once and encrypted checks as the pinned list.
+- The `saved` chat is a `DIRECT` conversation with one participant. It is
+  created with a per-account advisory lock so a double request cannot make two,
+  and every route that reads it (messages, media, search, forward, star) checks
+  active membership as usual, so no other account can open or list it. No call
+  can be created in it because there is no other participant.
+- The `message_stars` migration is additive and keeps all data. Run
+  `scripts/backup.sh` before updating anyway.
+
 ### Conversations, media and admin access
 
 - Every conversation, message, call, pin, reaction, edit, forward, media

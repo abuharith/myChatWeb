@@ -285,6 +285,7 @@ model User {
   invitesCreated  ConversationInvite[]
   signupInvites   SignupInvite[] @relation("SignupInviteCreator")
   pinning         Message[] @relation("MessagePinnedBy")
+  messageStars    MessageStar[]
 
   pushSubscriptions PushSubscription[]
   notifications     Notification[]
@@ -620,6 +621,7 @@ model Message {
   reports            Report[]
   linkPreviews       LinkPreview[]
   call               Call?
+  stars              MessageStar[]
 
   @@unique([conversationId, clientId])
   @@unique([conversationId, seq])
@@ -644,6 +646,20 @@ model MessageEdit {
 
   @@index([messageId, createdAt])
   @@map("message_edits")
+}
+
+/// Per-user private star on a message (WP-F F3). Nobody else sees it.
+model MessageStar {
+  id        String   @id @default(cuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("message_stars")
 }
 
 /// Per-user "delete for me" without touching anyone else's copy.

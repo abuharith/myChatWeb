@@ -63,6 +63,7 @@ function message(
     editedAt: null,
     forwarded: false,
     pinned: false,
+    starred: false,
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

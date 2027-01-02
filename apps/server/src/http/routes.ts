@@ -260,6 +260,7 @@ export function buildRouter(): Router {
 
   router.get('/conversations', authGuard, asyncHandler(conversationController.list));
   router.post('/conversations', authGuard, asyncHandler(conversationController.create));
+  router.post('/conversations/saved', authGuard, asyncHandler(conversationController.openSaved));
   router.get(
     '/conversations/:id',
     authGuard,
@@ -307,8 +308,10 @@ export function buildRouter(): Router {
     asyncHandler(mediaController.conversationMedia),
   );
   router.get('/messages/search', authGuard, searchLimiter, asyncHandler(messagesController.search));
+  router.get('/messages/starred', authGuard, asyncHandler(messagesController.listStarred));
   router.post('/messages/:id/forward', authGuard, asyncHandler(messagesController.forwardMessage));
   router.post('/messages/:id/pin', authGuard, asyncHandler(messagesController.pinMessage));
+  router.post('/messages/:id/star', authGuard, asyncHandler(messagesController.starMessage));
   router.patch('/messages/:id', authGuard, asyncHandler(messagesController.editMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/messages/:id/restore', authGuard, asyncHandler(messagesController.restoreMessage));

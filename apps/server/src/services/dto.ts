@@ -54,6 +54,7 @@ export const messageInclude = {
   },
   attachments: true,
   call: { select: { id: true, kind: true, status: true, endReason: true, durationSeconds: true } },
+  stars: { select: { userId: true } },
 } satisfies Prisma.MessageInclude;
 
 export interface ReactionRow {
@@ -208,6 +209,7 @@ export function maskBlockedMessage(message: MessageDTO): MessageDTO {
     reactions: [],
     forwarded: false,
     pinned: false,
+    starred: false,
     editedAt: null,
     receipts: [],
     attachments: [],
@@ -255,6 +257,7 @@ export function toMessage(
     reactions: deleted ? [] : groupReactions(row.reactions),
     forwarded: Boolean(row.forwardedFromId) && !deleted,
     pinned: Boolean(row.pinnedAt) && !deleted,
+    starred: !deleted && row.stars.some((star) => star.userId === viewerId),
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,
@@ -334,6 +337,10 @@ export function toConversation(
     mutedUntil: mine?.mutedUntil ? mine.mutedUntil.toISOString() : null,
     pinned: mine?.isPinned ?? false,
     archived: mine?.isArchived ?? false,
+    saved:
+      row.type === 'DIRECT' &&
+      row.participants.length === 1 &&
+      row.participants[0]?.userId === viewerId,
     participants,
     peer,
     lastMessage: lastMessage

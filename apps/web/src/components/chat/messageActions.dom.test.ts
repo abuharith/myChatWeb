@@ -61,6 +61,7 @@ function message(id: string, seq: string, overrides: Partial<MessageDTO> = {}): 
     editedAt: null,
     forwarded: false,
     pinned: false,
+    starred: false,
     deletedForEveryone: false,
     receipts: [],
     attachments: [],
@@ -161,6 +162,7 @@ describe('message actions menu and announcements', () => {
       'Copy',
       'Forward',
       'Pin',
+      'Star',
       'Edit',
       'Delete for me',
       'Delete for everyone',
@@ -184,10 +186,49 @@ describe('message actions menu and announcements', () => {
       'Copy',
       'Forward',
       'Pin',
+      'Star',
       'Delete for me',
     ]);
     const items = screen.getAllByRole('menuitem');
     expect(items[items.length - 1]?.className).toContain('--ember');
+  });
+
+  it('stars a message with an Undo toast and shows the star marker (WP-F F3)', async () => {
+    vi.mocked(api.post).mockResolvedValue({ message: { ...myMessage, starred: true } });
+    renderThread();
+
+    openActions('my reply');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Star' }));
+    });
+    expect(api.post).toHaveBeenCalledWith('/v1/messages/m2/star', { starred: true });
+    expect(screen.getAllByRole('img', { name: 'Starred' })).toHaveLength(1);
+    const toast = useToastStore
+      .getState()
+      .toasts.find((item) => item.message === 'Message starred.');
+    expect(toast?.action?.label).toBe('Undo');
+
+    // The menu now offers Unstar, and Undo sends the opposite star state.
+    openActions('my reply');
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Unstar' })).toBeTruthy();
+    vi.mocked(api.post).mockResolvedValue({ message: { ...myMessage, starred: false } });
+    await act(async () => {
+      toast!.action!.onClick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(api.post).toHaveBeenLastCalledWith('/v1/messages/m2/star', { starred: false });
+    expect(screen.queryByRole('img', { name: 'Starred' })).toBeNull();
+  });
+
+  it('shows a star failure under the message', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('This message cannot be starred'));
+    renderThread();
+    openActions('my reply');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Star' }));
+    });
+    expect(screen.getByRole('alert').textContent).toBe('This message cannot be starred');
+    expect(screen.queryByRole('menuitem', { name: 'Star' })).toBeNull();
   });
 
   it('opens on right-click and closes from the backdrop', () => {

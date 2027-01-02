@@ -18,6 +18,7 @@ import { useCallStore } from '../store/call';
 import { requestCall } from '../store/precall';
 import { NewConversationModal } from '../components/chat/NewConversationModal';
 import { SearchPanel } from '../components/chat/SearchPanel';
+import { StarredPanel } from '../components/chat/StarredPanel';
 
 /**
  * The open chat's header. On a phone it keeps only what a conversation needs:
@@ -53,6 +54,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
   const status = peer ? (presence[peer.id]?.presence ?? peer.presence) : undefined;
   const lastSeen = peer ? (presence[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
   const isGroup = conversation.type === 'GROUP';
+  const saved = conversation.saved;
   // Direct calls use the peer connection; groups use the LiveKit room. Both are
   // available from here now, so the buttons no longer differ in enablement.
   const canCall = callPhase === 'idle';
@@ -108,6 +110,8 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
             ? 'Reconnecting…'
             : !online
               ? 'You are offline'
+              : saved
+              ? 'Only you'
               : isGroup
               ? `${conversation.participants.length} ${conversation.participants.length === 1 ? 'member' : 'members'}`
               : status === 'ONLINE'
@@ -146,7 +150,7 @@ function ChatHeader({ onBack, onInfo }: { onBack: () => void; onInfo: () => void
             {callNotice.text}
           </p>
         ) : null}
-        {isGroup && inProgress ? (
+        {saved ? null : isGroup && inProgress ? (
           <button
             type="button"
             onClick={() => requestCall({ type: 'join', call: inProgress, title })}
@@ -309,9 +313,11 @@ export function ChatsScreen() {
   // before it leaves the page.
   const { back } = useChatBackStack(activeId, { onClose: closeActive, onOpen: select });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [starredOpen, setStarredOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const openSearch = () => setSearchOpen(true);
+  const openStarred = () => setStarredOpen(true);
   const openNew = () => setNewOpen(true);
 
   // Switching chats or closing the active one dismisses the details sheet.
@@ -327,7 +333,7 @@ export function ChatsScreen() {
           activeId && 'hidden md:block',
         )}
       >
-        <ConversationList onSearch={openSearch} onNew={openNew} />
+        <ConversationList onSearch={openSearch} onStarred={openStarred} onNew={openNew} />
       </aside>
 
       <section
@@ -358,6 +364,7 @@ export function ChatsScreen() {
 
       <NewConversationModal open={newOpen} onClose={() => setNewOpen(false)} />
       <SearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <StarredPanel open={starredOpen} onClose={() => setStarredOpen(false)} />
     </div>
   );
 }

@@ -68,6 +68,38 @@ export async function setArchived(
 }
 
 /**
+ * Finds the caller's private "Saved messages" chat or creates it exactly once.
+ * A per-account advisory lock serializes first open, so two taps cannot make
+ * two saved chats; the second waits and gets the same row.
+ */
+export async function findOrCreateSaved(userId: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('voidlink_saved:' || ${userId}))::text`;
+    const existing = await tx.conversation.findFirst({
+      where: {
+        type: 'DIRECT',
+        deletedAt: null,
+        participants: { some: { userId, leftAt: null }, every: { userId } },
+      },
+      include: conversationInclude,
+      orderBy: { createdAt: 'asc' },
+    });
+    if (existing) return { row: existing, created: false as const };
+    const row = await tx.conversation.create({
+      data: {
+        type: 'DIRECT',
+        title: 'Saved messages',
+        createdById: userId,
+        memberCount: 1,
+        participants: { create: [{ userId, role: 'OWNER' }] },
+      },
+      include: conversationInclude,
+    });
+    return { row, created: true as const };
+  });
+}
+
+/**
  * A new message brings an archived chat back for every member who is not muted
  * right now. Returns the members whose flag changed, in one atomic statement.
  */

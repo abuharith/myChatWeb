@@ -564,6 +564,48 @@ now carries `pinned` and `archived` for the viewer.
 
 ---
 
+## Starred messages and Saved messages (WP-F F3)
+
+Stars are private to one account. `MessageDTO` now carries `starred` for the
+viewer. `ConversationDTO` now carries `saved`: true only for the caller's own
+single-member "Saved messages" chat.
+
+- `POST /v1/messages/:id/star` with `{ starred: true | false }` answers
+  `{ message }`. Starring is idempotent and does not touch any other member's
+  copy; unstarring a message that is not starred is a no-op. A deleted,
+  view-once, encrypted or non-message row (system, call, story reply) is `400`
+  (`Deleted messages cannot be starred`, `View-once messages cannot be starred`,
+  `Encrypted messages cannot be starred`, `This message cannot be starred`).
+  A missing, hidden or foreign message is `404` (`Message not found`); a
+  malformed body is `400`. A star change reaches only the caller's own tabs as
+  the socket event `message:starred` `{ messageId, conversationId, starred }`.
+  Conversation-room `message:new` and `message:update` events always carry
+  `starred: false`, so one member's star never leaks to another.
+- `GET /v1/messages/starred?limit=&cursor=` answers
+  `{ items: StarredMessageDTO[], hasMore, nextCursor }`, newest star first.
+  `limit` is 1–100 (default 20); pass `nextCursor` back for the next page.
+  `StarredMessageDTO` is `{ message, conversationId, conversationName,
+  conversationType, starredAt }`, where `conversationName` is the group title,
+  the other person's display name, or `Saved messages`. The list leaves out
+  tombstones, view-once, encrypted, system, call and story-reply messages,
+  messages hidden with delete-for-me, messages in chats the caller left, and
+  senders the caller blocked (the same rules as the pinned list).
+- `POST /v1/conversations/saved` opens the caller's private "Saved messages"
+  chat and answers `{ conversation }`: `201` the first time (one new chat),
+  `200` after that. A per-account database lock makes a double tap return the
+  same chat. The chat is `type: DIRECT`, has only the caller as a participant,
+  is titled `Saved messages`, and has `saved: true`, `peer: null` and
+  `participants.length === 1`. The account can send notes, files, replies,
+  forwards, edits and reactions there like any chat; search finds them; no
+  unread badge or read receipt is created because the sender is the only
+  member; `POST /v1/calls` on it is `400` (`There is nobody else in this
+  conversation to call`). Creating a direct chat with yourself through
+  `POST /v1/conversations` is still refused. The chat appears in
+  `GET /v1/conversations` like any other chat; the web client shows it as one
+  fixed **Saved messages** row at the top of the list instead of twice.
+
+---
+
 ## Sessions and immediate revocation (H4)
 
 Every access token carries the account's `tokenVersion` in its `tv` claim.

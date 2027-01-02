@@ -162,6 +162,8 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const editErrors = useChatStore((state) => state.editErrors);
   const pinErrors = useChatStore((state) => state.pinErrors);
   const pinMessage = useChatStore((state) => state.pinMessage);
+  const starErrors = useChatStore((state) => state.starErrors);
+  const starMessage = useChatStore((state) => state.starMessage);
   const toggleReaction = useChatStore((state) => state.toggleReaction);
   const setEditTarget = useChatStore((state) => state.setEditTarget);
   /** The message whose emoji palette is open; null when none is. */
@@ -760,6 +762,22 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
           });
         },
       });
+      menuItems.push({
+        key: 'star',
+        label: target.starred ? 'Unstar' : 'Star',
+        onSelect: () => {
+          const next = !target.starred;
+          void starMessage(target.id, next).then((ok) => {
+            if (!ok) return;
+            notify(next ? 'Message starred.' : 'Message unstarred.', {
+              action: {
+                label: 'Undo',
+                onClick: () => void starMessage(target.id, !next),
+              },
+            });
+          });
+        },
+      });
     }
     if (mine && target.type === 'TEXT' && !target.encrypted) {
       menuItems.push({
@@ -928,6 +946,7 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   edited={Boolean(message.editedAt)}
                   forwarded={message.forwarded}
                   pinned={message.pinned}
+                  starred={message.starred}
                   status={error ? 'failed' : deliveryOf(message)}
                   replyTo={
                     message.replyTo
@@ -1066,6 +1085,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                   <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
                     <span role="alert" className="text-xs text-[color:var(--ember)]">
                       {pinErrors[message.id]}
+                    </span>
+                  </div>
+                ) : null}
+
+                {starErrors[message.id] ? (
+                  <div className={cn('mt-1', mine ? 'text-right' : 'text-left')}>
+                    <span role="alert" className="text-xs text-[color:var(--ember)]">
+                      {starErrors[message.id]}
                     </span>
                   </div>
                 ) : null}

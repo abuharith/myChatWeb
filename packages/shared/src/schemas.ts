@@ -157,6 +157,21 @@ export const messagePinSchema = z.object({
 
 export type MessagePinInput = z.infer<typeof messagePinSchema>;
 
+/** REST body for `POST /v1/messages/:id/star`: true stars, false unstars. */
+export const starMessageSchema = z.object({
+  starred: z.boolean(),
+});
+
+export type StarMessageInput = z.infer<typeof starMessageSchema>;
+
+/** `GET /v1/messages/starred` — cursor pages of this account's stars. */
+export const starredQuerySchema = z.object({
+  cursor: z.string().min(1).max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(20),
+});
+
+export type StarredQuery = z.infer<typeof starredQuerySchema>;
+
 /** `me` hides the message for the caller; `everyone` tombstones it for the chat. */
 export const deleteMessageSchema = z.object({
   scope: z.enum(['me', 'everyone']).default('me'),

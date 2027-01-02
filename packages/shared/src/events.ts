@@ -173,6 +173,8 @@ export interface MessageDTO {
   forwarded: boolean;
   /** This message is pinned in its chat for all members. */
   pinned: boolean;
+  /** The viewer starred this message; private to the account. */
+  starred: boolean;
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;
@@ -212,6 +214,8 @@ export interface ConversationDTO {
   pinned: boolean;
   /** The caller archived this chat; it is hidden from the caller's main list. */
   archived: boolean;
+  /** A private chat with the caller's own account, titled "Saved messages". */
+  saved: boolean;
   participants: ConversationParticipantDTO[];
   /** The other participant in a DIRECT conversation. */
   peer: UserSummaryDTO | null;
@@ -304,6 +308,30 @@ export interface MessageSearchPage {
   nextCursor: string | null;
 }
 
+/** One message this account starred, with the chat it came from. */
+export interface StarredMessageDTO {
+  message: MessageDTO;
+  conversationId: string;
+  /** Group title, the other person's name, or "Saved messages". */
+  conversationName: string;
+  conversationType: 'DIRECT' | 'GROUP';
+  starredAt: string;
+}
+
+/** One page of this account's starred messages; newest star first. */
+export interface StarredMessagesPage {
+  items: StarredMessageDTO[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+/** Private star state of one message, sent only to the account's own tabs. */
+export interface MessageStarUpdate {
+  messageId: string;
+  conversationId: string;
+  starred: boolean;
+}
+
 export interface SendAck {
   ok: boolean;
   message?: MessageDTO;
@@ -328,6 +356,8 @@ export interface ChatServerEvents {
   'message:deleted': (update: MessageDeletedUpdate) => void;
   /** This account's own tabs undo a delete-for-me and show the message again. */
   'message:restored': (message: MessageDTO) => void;
+  /** This account's own tabs learn that a message was starred or unstarred. */
+  'message:starred': (update: MessageStarUpdate) => void;
   /** A message's reaction summary changed; sent to the whole conversation. */
   'reaction:updated': (update: ReactionUpdatedUpdate) => void;
   'receipt:update': (update: ReceiptUpdate) => void;
