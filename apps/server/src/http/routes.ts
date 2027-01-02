@@ -455,6 +455,29 @@ export function buildRouter(): Router {
     adminLimiter,
     asyncHandler(adminController.health),
   );
+  // Storage tools (WP-F F5). The cleanup preview is read-only; the cleanup
+  // route deletes old media only when the body carries `confirm: true`.
+  router.get(
+    '/admin/storage',
+    authGuard,
+    requireRole('ADMIN'),
+    adminLimiter,
+    asyncHandler(adminController.storage),
+  );
+  router.post(
+    '/admin/storage/cleanup/preview',
+    authGuard,
+    requireRole('ADMIN'),
+    adminLimiter,
+    asyncHandler(adminController.previewOldMedia),
+  );
+  router.post(
+    '/admin/storage/cleanup',
+    authGuard,
+    requireRole('ADMIN'),
+    adminLimiter,
+    asyncHandler(adminController.deleteOldMedia),
+  );
 
   return router;
 }

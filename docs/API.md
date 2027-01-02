@@ -756,3 +756,50 @@ disk is at or above its threshold, the backup is missing or stale, or a
 configured LiveKit or coturn probe fails, and `ok` otherwise. An unconfigured
 LiveKit or coturn check is `{ configured: false, ok: null, latencyMs: null }`
 and does not lower the status. Error text is cut to 200 characters.
+
+## Storage and cleanup tools (WP-F F5)
+
+```
+GET  /v1/admin/storage                  (admin only, read-only)
+POST /v1/admin/storage/cleanup/preview  (admin only, dry run)
+POST /v1/admin/storage/cleanup          (admin only, deletes with confirm)
+```
+
+All three need an admin: a guest gets `401`, a signed-in non-admin gets `403`,
+and each counts against the admin limit (60 actions per minute per admin
+account).
+
+- `GET /v1/admin/storage` answers `{ storage }`:
+  - `total`: `{ attachments, bytes }` for attachment rows with `purgedAt: null`.
+    Bytes are the sizes recorded in the database. Thumbnails, video conversions
+    and link-preview images are in S3 too, but their size is not recorded, so
+    they are not counted. Purged rows stay in the table as tombstones and are
+    not counted.
+  - `users`: up to 20 accounts with the most bytes: `{ userId, username,
+    displayName, fileCount, bytes }`. The owner is the uploader, or the sender
+    of the message when there is no upload row; a missing account is `null`.
+  - `largest`: up to 20 attachments, biggest first: `{ id, kind, mimeType,
+    sizeBytes, createdAt, viewOnce, owner: { id, username, displayName } | null }`.
+  - `disk`: the host disk reading on `DISK_PATH` with the same shape as the
+    health card (`{ ok, path, totalBytes, usedBytes, freeBytes, usedPercent,
+    warnAtPercent }`), or `null` when the path cannot be read. `ok` is false at
+    or above `DISK_WARN_PERCENT` (default `85`).
+  - `generatedAt`: ISO time.
+- `POST /v1/admin/storage/cleanup/preview` takes `{ olderThanDays }` (1–3650,
+  default 30) and answers `{ preview: { olderThanDays, cutoff, attachments,
+  bytes } }`. It counts attachments created at or before `cutoff` with
+  `purgedAt: null` whose message is not pinned. It deletes nothing.
+- `POST /v1/admin/storage/cleanup` takes `{ olderThanDays, confirm: true }`.
+  Without `confirm: true` it answers `400`. It removes the stored objects
+  (original, thumbnail, transcode) and sets `purgedAt` on each old attachment,
+  in batches of 100 up to 20 batches per call. Pinned messages are kept. The
+  row stays, so the message stays in the chat but its media URL is `null` and
+  the media route answers `404`. Answers `{ result: { olderThanDays, cutoff,
+  removed, bytes, failures, remaining } }`; when `remaining` is above zero,
+  run it again. A failed object stays for the next run. Each run that changed
+  something (or had failures) writes a `DELETE_OLD_MEDIA` row in the
+  moderation log with `targetUserId: null` and metadata `{ olderThanDays,
+  cutoff, removed, bytes, failures, remaining }`. The
+  `20270102010000_storage_cleanup` migration only adds the
+  `DELETE_OLD_MEDIA` enum value; no data is moved. Run `scripts/backup.sh`
+  before updating anyway.

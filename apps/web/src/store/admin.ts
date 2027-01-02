@@ -2,10 +2,13 @@ import { create } from 'zustand';
 import type {
   AdminReportDTO,
   AdminStatsDTO,
+  AdminStorageDTO,
   AdminUserDTO,
   CreateSignupInviteInput,
   HostHealthDTO,
   ModerationActionInput,
+  OldMediaCleanupResultDTO,
+  OldMediaPreviewDTO,
   ReportStatus,
   SignupInviteDTO,
 } from '@voidlink/shared';
@@ -17,6 +20,13 @@ interface AdminState {
   stats: AdminStatsDTO | null;
   health: HostHealthDTO | null;
   healthError: string | null;
+  storage: AdminStorageDTO | null;
+  storageError: string | null;
+  cleanupPreview: OldMediaPreviewDTO | null;
+  previewingCleanup: boolean;
+  cleaningUp: boolean;
+  cleanupResult: OldMediaCleanupResultDTO | null;
+  cleanupError: string | null;
   reports: AdminReportDTO[];
   status: ReportStatus;
   loading: boolean;
@@ -39,6 +49,10 @@ interface AdminState {
   clearLookup: () => void;
   issueRecovery: (username: string) => Promise<boolean>;
   clearIssuedRecovery: () => void;
+  loadStorage: () => Promise<void>;
+  previewOldMedia: (olderThanDays: number) => Promise<OldMediaPreviewDTO | null>;
+  runOldMediaCleanup: (olderThanDays: number) => Promise<boolean>;
+  clearCleanup: () => void;
   reset: () => void;
 }
 
@@ -50,6 +64,13 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   stats: null,
   health: null,
   healthError: null,
+  storage: null,
+  storageError: null,
+  cleanupPreview: null,
+  previewingCleanup: false,
+  cleaningUp: false,
+  cleanupResult: null,
+  cleanupError: null,
   reports: [],
   status: 'OPEN',
   loading: false,
@@ -67,7 +88,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   load: async (status = get().status) => {
     set({ loading: true, status, error: null });
     try {
-      const [stats, reports, health, invites] = await Promise.all([
+      const [stats, reports, health, invites, storage] = await Promise.all([
         api.get<{ stats: AdminStatsDTO }>('/v1/admin/stats'),
         api.get<{ reports: AdminReportDTO[] }>(
           `/v1/admin/reports?status=${encodeURIComponent(status)}`,
@@ -82,12 +103,18 @@ export const useAdminStore = create<AdminState>((set, get) => ({
         api
           .get<{ invites: SignupInviteDTO[] }>('/v1/admin/signup-invites')
           .catch(() => null as { invites: SignupInviteDTO[] } | null),
+        // Storage has its own panel and error state too.
+        api
+          .get<{ storage: AdminStorageDTO }>('/v1/admin/storage')
+          .catch(() => null as { storage: AdminStorageDTO } | null),
       ]);
       set({
         stats: stats.stats,
         reports: reports.reports,
         health: health?.health ?? null,
         healthError: health ? null : 'Could not load host health',
+        storage: storage?.storage ?? null,
+        storageError: storage ? null : 'Could not load storage use',
         signupInvites: invites?.invites ?? [],
         loading: false,
       });
@@ -169,6 +196,51 @@ export const useAdminStore = create<AdminState>((set, get) => ({
 
   clearIssuedRecovery: () => set({ issuedRecovery: null }),
 
+  loadStorage: async () => {
+    try {
+      const data = await api.get<{ storage: AdminStorageDTO }>('/v1/admin/storage');
+      set({ storage: data.storage, storageError: null });
+    } catch (error) {
+      set({ storageError: messageOf(error, 'Could not load storage use') });
+    }
+  },
+
+  previewOldMedia: async (olderThanDays) => {
+    set({ previewingCleanup: true, cleanupError: null, cleanupResult: null });
+    try {
+      const data = await api.post<{ preview: OldMediaPreviewDTO }>(
+        '/v1/admin/storage/cleanup/preview',
+        { olderThanDays },
+      );
+      set({ previewingCleanup: false, cleanupPreview: data.preview });
+      return data.preview;
+    } catch (error) {
+      set({
+        previewingCleanup: false,
+        cleanupError: messageOf(error, 'Could not count old media'),
+      });
+      return null;
+    }
+  },
+
+  runOldMediaCleanup: async (olderThanDays) => {
+    set({ cleaningUp: true, cleanupError: null });
+    try {
+      const data = await api.post<{ result: OldMediaCleanupResultDTO }>(
+        '/v1/admin/storage/cleanup',
+        { olderThanDays, confirm: true },
+      );
+      set({ cleaningUp: false, cleanupResult: data.result, cleanupPreview: null });
+      void get().loadStorage();
+      return true;
+    } catch (error) {
+      set({ cleaningUp: false, cleanupError: messageOf(error, 'Could not delete old media') });
+      return false;
+    }
+  },
+
+  clearCleanup: () => set({ cleanupPreview: null, cleanupResult: null, cleanupError: null }),
+
   createSignupInvite: async (input) => {
     set({ creatingInvite: true, error: null });
     try {
@@ -212,6 +284,13 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       stats: null,
       health: null,
       healthError: null,
+      storage: null,
+      storageError: null,
+      cleanupPreview: null,
+      previewingCleanup: false,
+      cleaningUp: false,
+      cleanupResult: null,
+      cleanupError: null,
       reports: [],
       status: 'OPEN',
       loading: false,

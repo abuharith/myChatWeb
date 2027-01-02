@@ -3,11 +3,14 @@ import {
   adminReportQuerySchema,
   createSignupInviteSchema,
   moderationActionSchema,
+  oldMediaCleanupSchema,
+  oldMediaPreviewSchema,
   type ModerationActionInput,
 } from '@voidlink/shared';
 import { unauthorized } from '../../lib/errors';
 import * as adminService from '../../services/admin.service';
 import { hostHealth } from '../../services/host-health.service';
+import * as storageService from '../../services/storage.service';
 
 export async function reports(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
@@ -74,4 +77,30 @@ export async function stats(req: Request, res: Response) {
 export async function health(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   res.json({ data: { health: await hostHealth() } });
+}
+
+/** Storage report for the admin screen: totals, top accounts, largest files, disk. */
+export async function storage(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  res.json({ data: { storage: await storageService.storageReport() } });
+}
+
+/** Dry run for the old-media cleanup: counts only, deletes nothing. */
+export async function previewOldMedia(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = oldMediaPreviewSchema.parse(req.body ?? {});
+  res.json({
+    data: { preview: await storageService.previewOldMedia(input.olderThanDays) },
+  });
+}
+
+/** Deletes chat media older than N days; the body must carry `confirm: true`. */
+export async function deleteOldMedia(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = oldMediaCleanupSchema.parse(req.body ?? {});
+  res.json({
+    data: {
+      result: await storageService.deleteOldMedia(req.auth.userId, input.olderThanDays),
+    },
+  });
 }

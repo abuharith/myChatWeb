@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ReportCategory, ReportStatus } from './contacts';
-import type { UserSummaryDTO } from './events';
+import type { AttachmentKind, UserSummaryDTO } from './events';
 
 export type UserRole = 'USER' | 'MODERATOR' | 'ADMIN';
 export type ModerationActionKind =
@@ -9,7 +9,8 @@ export type ModerationActionKind =
   | 'WARN'
   | 'DELETE_MESSAGE'
   | 'DISMISS_REPORT'
-  | 'RESET_RECOVERY';
+  | 'RESET_RECOVERY'
+  | 'DELETE_OLD_MEDIA';
 
 export const reportStatusSchema = z.enum(['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED']);
 
@@ -115,6 +116,80 @@ export const createSignupInviteSchema = z.object({
 });
 
 export type CreateSignupInviteInput = z.infer<typeof createSignupInviteSchema>;
+
+/** One account's share of chat media, from the bytes recorded in the database. */
+export interface AdminStorageUserDTO {
+  userId: string | null;
+  username: string | null;
+  displayName: string | null;
+  fileCount: number;
+  bytes: number;
+}
+
+/** One of the largest chat attachments the admin storage view lists. */
+export interface AdminStorageFileDTO {
+  id: string;
+  kind: AttachmentKind;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  viewOnce: boolean;
+  owner: { id: string; username: string; displayName: string } | null;
+}
+
+export interface AdminStorageDiskDTO {
+  ok: boolean;
+  path: string;
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  usedPercent: number;
+  warnAtPercent: number;
+}
+
+/** `GET /v1/admin/storage` — media use from the database and the host disk. */
+export interface AdminStorageDTO {
+  total: { attachments: number; bytes: number };
+  users: AdminStorageUserDTO[];
+  largest: AdminStorageFileDTO[];
+  /** Null when the host disk could not be read. */
+  disk: AdminStorageDiskDTO | null;
+  generatedAt: string;
+}
+
+/** `POST /v1/admin/storage/cleanup/preview` — a dry run: counts only, deletes nothing. */
+export const oldMediaPreviewSchema = z.object({
+  olderThanDays: z.coerce.number().int().min(1).max(3650).default(30),
+});
+
+export type OldMediaPreviewInput = z.infer<typeof oldMediaPreviewSchema>;
+
+export interface OldMediaPreviewDTO {
+  olderThanDays: number;
+  cutoff: string;
+  /** Attachments older than the cutoff that can be removed now. */
+  attachments: number;
+  bytes: number;
+}
+
+/** `POST /v1/admin/storage/cleanup` — deletes old media only with `confirm: true`. */
+export const oldMediaCleanupSchema = z.object({
+  olderThanDays: z.coerce.number().int().min(1).max(3650).default(30),
+  confirm: z.literal(true),
+});
+
+export type OldMediaCleanupInput = z.infer<typeof oldMediaCleanupSchema>;
+
+export interface OldMediaCleanupResultDTO {
+  olderThanDays: number;
+  cutoff: string;
+  /** Attachments whose stored objects were removed in this run. */
+  removed: number;
+  bytes: number;
+  failures: number;
+  /** Attachments older than the cutoff that are still left (run again). */
+  remaining: number;
+}
 
 export interface HostHealthDTO {
   status: HostHealthStatus;

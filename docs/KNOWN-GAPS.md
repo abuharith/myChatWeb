@@ -230,6 +230,47 @@ this section with the dated automatic and checklist results.
   server for the transport limits, not on a real host or network. There is no
   independent security review or fuzzing of the HTML parser.
 
+## Storage and cleanup tools (WP-F F5)
+
+- The Admin screen has a **Storage** panel: chat-media total (`GET
+  /v1/admin/storage`), top 20 accounts by bytes, the 20 largest files (kind,
+  owner, date, size, view once), the host disk reading on `DISK_PATH` with a
+  warning banner at or above `DISK_WARN_PERCENT` (default 85%), and a two-step
+  old-media cleanup (count with `POST .../cleanup/preview`, then delete with
+  `POST .../cleanup` and `confirm: true`).
+- The numbers count attachment sizes recorded in the database only.
+  Thumbnails, video conversions (MP3/AAC transcodes), story media not attached
+  to messages, link-preview images and cached link-preview rows are also in S3
+  but have no recorded size, so they are not in the totals and the cleanup
+  does not remove them. Free disk space is the API container's view of
+  `DISK_PATH`; it may differ from `df` on the host. If the path cannot be read
+  the panel says so instead of showing a number.
+- The cleanup keeps pinned messages. For a purged attachment the message keeps
+  its text, but the chat has no "media removed" placeholder: photos and videos
+  simply stop rendering, and files lose their download link (the existing
+  purged-media behaviour, shared with the view-once and delete-for-everyone
+  sweep). The cleanup handles up to 2,000 attachments per call (20 batches of
+  100) and reports `remaining`; run it again for the rest. A failed object
+  stays for the next run, and the result counts it. There is no undo; backups
+  made before the cleanup still hold the objects.
+- Every run that removes a file or has a failure adds a `DELETE_OLD_MEDIA`
+  moderation-log row with no target account. The Admin account lookup lists
+  actions by target account only, so it does not show these rows; the server
+  log records the run too, without file names or message text.
+- The migration `20270102010000_storage_cleanup` only adds the
+  `DELETE_OLD_MEDIA` value to `ModerationActionType`; it keeps all data. Run
+  `scripts/backup.sh` before updating anyway.
+- Tested against the dev database with an embedded S3 server: admin-only
+  guards, the report, the disk threshold with an injected reading, preview
+  validation, confirm validation, old normal media purged (S3 object and
+  thumbnail gone, row tombstoned, message URL `null`), pinned and fresh media
+  kept, the moderation-log row, the reload and a second run that removes
+  nothing. The Admin Storage panel (warning banner, lists, count, confirm
+  dialog, result, error with retry, stale preview cleared) is tested in jsdom
+  only and was not viewed in a real browser or on a phone. Real disk pressure,
+  a large media table and S3/MinIO delete behaviour with the production bucket
+  were not run.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

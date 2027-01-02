@@ -15,6 +15,7 @@ import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
 import { SkeletonBlock, SkeletonRows } from '../components/ui/Skeleton';
 import { RecoveryCodeDialog } from '../components/onboarding/RecoveryCodeDialog';
+import { StoragePanel } from '../components/admin/StoragePanel';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAdminStore, type ModerationChoice } from '../store/admin';
 
@@ -513,6 +514,10 @@ export function AdminScreen() {
           <Panel title="Host health">
             <HealthCard health={health} error={healthError} />
           </Panel>
+        </div>
+
+        <div className="mt-6">
+          <StoragePanel />
         </div>
 
         <div className="mt-6">
