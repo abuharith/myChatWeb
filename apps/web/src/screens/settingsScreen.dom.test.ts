@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { UserSettingsDTO } from '@voidlink/shared';
 
 const apiGet = vi.hoisted(() => vi.fn());
+const apiPost = vi.hoisted(() => vi.fn());
 const apiPatch = vi.hoisted(() => vi.fn());
 const apiDelete = vi.hoisted(() => vi.fn());
 const authLogout = vi.hoisted(() => vi.fn(async () => {}));
@@ -13,7 +14,7 @@ const refreshUser = vi.hoisted(() => vi.fn(async () => {}));
 const pushRefresh = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock('../lib/api', () => ({
-  api: { get: apiGet, post: vi.fn(), patch: apiPatch, delete: apiDelete },
+  api: { get: apiGet, post: apiPost, patch: apiPatch, delete: apiDelete },
   ApiError: class ApiError extends Error {},
 }));
 vi.mock('../lib/sound', () => ({ playSound }));
@@ -110,6 +111,7 @@ describe('Settings screen (WP8)', () => {
 
   beforeEach(() => {
     cleanup();
+    apiPost.mockReset();
     apiPatch.mockReset();
     apiDelete.mockReset();
     authLogout.mockClear();
@@ -288,6 +290,54 @@ describe('Settings screen (WP8)', () => {
     expect(signOut.className).toContain('min-h-11');
     expect(signOut.className).toContain('shrink-0');
     expect(signOut.textContent).toBe('Sign out');
+  });
+
+  it('prepares a data export from Privacy and shows a 1-hour download link', async () => {
+    apiPost.mockResolvedValueOnce({
+      url: '/v1/exports/u1?token=abc',
+      fileName: 'voidlink-export-2027-01-02.zip',
+      sizeBytes: 2048,
+      expiresAt: '2027-01-02T11:00:00.000Z',
+    });
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }));
+
+    const button = screen.getByRole('button', { name: 'Download my data' });
+    expect(button.className).toContain('min-h-11');
+    expect(screen.getByText(/Photos and videos are listed, not included\./)).toBeTruthy();
+    fireEvent.click(button);
+
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/v1/users/me/export'));
+    const link = await screen.findByRole('link', {
+      name: /Save voidlink-export-2027-01-02\.zip \(2 KB\)/,
+    });
+    expect(link.getAttribute('href')).toBe('/v1/exports/u1?token=abc');
+    expect(link.getAttribute('download')).toBe('voidlink-export-2027-01-02.zip');
+    expect(link.className).toContain('min-h-11');
+    expect(screen.getByRole('status').textContent).toContain('The link works for 1 hour');
+  });
+
+  it('shows the export error and lets the person try again', async () => {
+    apiPost.mockRejectedValueOnce(new Error('offline'));
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Could not make your export. Try again.');
+    expect(screen.queryByRole('link')).toBeNull();
+    const button = screen.getByRole('button', { name: 'Download my data' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+
+    apiPost.mockResolvedValueOnce({
+      url: '/v1/exports/u1?token=def',
+      fileName: 'voidlink-export-2027-01-02.zip',
+      sizeBytes: 700,
+      expiresAt: '2027-01-02T11:00:00.000Z',
+    });
+    fireEvent.click(button);
+    await screen.findByRole('link', { name: /Save voidlink-export-2027-01-02\.zip \(700 B\)/ });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('signs every device out from the Devices panel', async () => {

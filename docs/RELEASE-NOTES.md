@@ -40,6 +40,9 @@ tailnet over HTTPS.
 - Admin storage tools: a Storage panel shows chat-media totals, the top accounts
   and largest files, the host disk use with a warning banner at 85% full, and a
   safe old-media cleanup that counts first and deletes only after a confirm.
+- Data export: Settings → Privacy → **Download my data** builds a zip with the
+  profile and settings, chat history and a media list, behind a signed link
+  that works for 1 hour; one export at a time, up to 5 per hour.
 - Media: photo, video, voice-note and file uploads with compression,
   thumbnails, blurhash, view-once burn, lightbox and a Shared media panel in
   each chat.

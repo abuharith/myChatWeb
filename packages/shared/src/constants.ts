@@ -45,5 +45,6 @@ export const RATE_LIMITS = {
   admin: 60,
   messages: 30,
   calls: 6,
+  export: 5,
   general: 300,
 } as const;

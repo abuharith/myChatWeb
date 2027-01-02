@@ -803,3 +803,36 @@ account).
   `20270102010000_storage_cleanup` migration only adds the
   `DELETE_OLD_MEDIA` enum value; no data is moved. Run `scripts/backup.sh`
   before updating anyway.
+
+---
+
+## Data export (WP-F F6)
+
+```
+POST /v1/users/me/export             (signed-in account, 5 per hour per account)
+GET  /v1/exports/:userId?token=...   (signed link, valid for 1 hour)
+```
+
+- `POST /v1/users/me/export` builds a zip for the caller and answers `{ data:
+  { url, fileName, sizeBytes, expiresAt } }`. One export per account runs at a
+  time: a second request while the first is still building answers `409`
+  (`CONFLICT`). A new export overwrites the previous zip and gets a new link.
+  The limit is 5 exports per hour per account (`429` with `RATE_LIMITED`).
+- The zip holds four files: `README.txt`, `profile.json` (account profile and
+  settings), `chats.json` (each chat the caller is still in, oldest message
+  first, with sender, text, type and attachment metadata), and `media.json` (a
+  list of media the caller can see: id, chat, message, kind, MIME type, size
+  and date; the media files are not included).
+- Left out: messages deleted for everyone, messages hidden with "delete for
+  me", messages from accounts the caller blocked, view-once media already
+  opened, purged media, chats the caller left, and earlier message rows past
+  the newest 50,000. Passwords, recovery codes and session tokens are never
+  in the export.
+- `GET /v1/exports/:userId?token=...` streams the zip with `Content-Type:
+  application/zip`, `Content-Disposition: attachment` and `Cache-Control:
+  private, no-store`. A bad, missing or expired token answers `401`; a missing
+  zip (already removed or never made) answers `404`. The token is an HMAC
+  signed for the account id and the expiry time, like a media link.
+- The server deletes the zip one hour after it is built. If the API restarts
+  before that, the private bucket copy stays until the account exports again
+  (the key is fixed per account) or an admin removes it.
