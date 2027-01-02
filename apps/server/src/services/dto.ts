@@ -16,7 +16,7 @@ import type {
   ReceiptState,
   UserSummaryDTO,
 } from '@voidlink/shared';
-import { mediaUrl } from '../lib/media-signing';
+import { linkPreviewImageUrl, mediaUrl } from '../lib/media-signing';
 
 export const userSummarySelect = {
   id: true,
@@ -53,6 +53,7 @@ export const messageInclude = {
     orderBy: { createdAt: 'asc' as const },
   },
   attachments: true,
+  linkPreviews: { where: { removedAt: null }, orderBy: { fetchedAt: 'asc' as const } },
   call: { select: { id: true, kind: true, status: true, endReason: true, durationSeconds: true } },
   stars: { select: { userId: true } },
 } satisfies Prisma.MessageInclude;
@@ -210,6 +211,7 @@ export function maskBlockedMessage(message: MessageDTO): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     editedAt: null,
     receipts: [],
     attachments: [],
@@ -258,6 +260,16 @@ export function toMessage(
     forwarded: Boolean(row.forwardedFromId) && !deleted,
     pinned: Boolean(row.pinnedAt) && !deleted,
     starred: !deleted && row.stars.some((star) => star.userId === viewerId),
+    linkPreviews: deleted
+      ? []
+      : row.linkPreviews.map((preview) => ({
+          id: preview.id,
+          url: preview.url,
+          title: preview.title,
+          description: preview.description,
+          siteName: preview.siteName,
+          imageUrl: preview.imageKey ? linkPreviewImageUrl(preview.id) : null,
+        })),
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     deletedForEveryone: row.deletedForEveryone,

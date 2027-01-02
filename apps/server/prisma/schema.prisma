@@ -772,20 +772,43 @@ model Attachment {
   @@map("attachments")
 }
 
+/// One preview card attached to one message (WP-F F4). `url` is not unique:
+/// the same link can appear in many messages. The copy of the image lives in
+/// storage under `imageKey`, so readers never contact the linked site.
 model LinkPreview {
-  id          String   @id @default(cuid())
-  url         String   @unique @db.VarChar(2048)
+  id          String    @id @default(cuid())
+  url         String    @db.VarChar(2048)
   messageId   String?
-  message     Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  title       String?  @db.VarChar(300)
-  description String?  @db.VarChar(600)
-  siteName    String?  @db.VarChar(120)
+  message     Message?  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  title       String?   @db.VarChar(300)
+  description String?   @db.VarChar(600)
+  siteName    String?   @db.VarChar(120)
   imageKey    String?
-  fetchedAt   DateTime @default(now())
+  imageMime   String?   @db.VarChar(40)
+  fetchedAt   DateTime  @default(now())
+  failedAt    DateTime?
+  /// Set when the sender removed the preview for this message.
+  removedAt   DateTime?
+
+  @@unique([messageId, url])
+  @@index([messageId])
+  @@index([url])
+  @@map("link_previews")
+}
+
+/// Fetched link metadata cached by URL, so a link sent again needs no fetch.
+/// Rows with `failedAt` set are retried after a short wait.
+model LinkPreviewCache {
+  url         String    @id @db.VarChar(2048)
+  title       String?   @db.VarChar(300)
+  description String?   @db.VarChar(600)
+  siteName    String?   @db.VarChar(120)
+  imageKey    String?
+  imageMime   String?   @db.VarChar(40)
+  fetchedAt   DateTime  @default(now())
   failedAt    DateTime?
 
-  @@index([messageId])
-  @@map("link_previews")
+  @@map("link_preview_cache")
 }
 
 // ─────────────────────────────────────────────────────────────

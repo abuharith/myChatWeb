@@ -52,6 +52,7 @@ function message(id: string, seq: string, reactions: ReactionSummaryDTO[]): Mess
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

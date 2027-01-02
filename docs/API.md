@@ -606,6 +606,43 @@ single-member "Saved messages" chat.
 
 ---
 
+## Link previews (WP-F F4)
+
+`MessageDTO` now carries `linkPreviews: LinkPreviewDTO[]`, and the web client
+renders plain `http(s)` links in message text as external anchors (new tab,
+`noopener noreferrer nofollow`). `LinkPreviewDTO` is `{ id, url, title,
+ description, siteName, imageUrl }`; `imageUrl` is a signed
+`/v1/link-previews/:id/image?token=...` URL or `null`. The list is empty for
+messages without links, tombstones, and blocked senders (masked messages).
+
+- Server fetch: when a plain `TEXT` message is sent, edited or forwarded, the
+  server extracts up to 3 unique links and fetches their metadata in the
+  background (`LINK_PREVIEWS`, on outside tests; set `false` to turn it off).
+  The fetcher is SSRF-safe (see [SECURITY.md](SECURITY.md)). A missing title,
+  description and image is stored as a failed fetch, not as a card. When
+  previews are added, the whole chat gets `message:update` with the refreshed
+  message (`starred: false` as always on room events). Failures are silent:
+  the client just shows the link.
+- Cache: results are kept by URL in `link_preview_cache`. A successful fetch
+  is reused for 7 days and a failed one is retried after 1 hour. The copied
+  image lives in storage under `link-previews/<id>.<ext>`; a message row points
+  at it, so readers never contact the linked site.
+- `DELETE /v1/messages/:id/link-preview` removes the preview cards from the
+  caller's own message and answers `{ message }` with `linkPreviews: []`. The
+  rows are kept with `removedAt` set and are filtered out of every DTO, so a
+  preview never comes back for that message. A non-sender gets `403` (`Only the
+  sender can remove a link preview`); an outsider or missing message gets
+  `404`; a deleted message gets `400` (`Deleted messages have no link
+  previews`). The chat gets `message:update`. Editing a message deletes its old
+  previews and fetches the new links.
+- `GET /v1/link-previews/:id/image?token=` streams the copied image (PNG, JPEG,
+  GIF or WebP) with `nosniff` and a sandbox CSP. The token is an HMAC valid for
+  `MEDIA_URL_TTL_SECONDS` (default 1 hour), like media links. A bad or missing
+  token is `401`; a removed preview, a tombstoned message or a missing row is
+  `404`.
+
+---
+
 ## Sessions and immediate revocation (H4)
 
 Every access token carries the account's `tokenVersion` in its `tv` claim.

@@ -46,6 +46,7 @@ import {
 } from './conversation.service';
 import { messageInclude, toMessage, userSummarySelect } from './dto';
 import { scheduleNewMessagePush } from './message-push.service';
+import { removeLinkPreview as removeLinkPreviewRecord, scheduleLinkPreviews } from './link-preview.service';
 
 export interface SendResult {
   message: MessageDTO;
@@ -184,6 +185,9 @@ export async function send(userId: string, input: SendMessageInput): Promise<Sen
     // goes to a queue: the send answers now, and a push problem or a slow push
     // service never delays or fails it.
     scheduleNewMessagePush(message, recipientIds);
+    if (derivedType === 'TEXT' && !input.encrypted) {
+      scheduleLinkPreviews(message.id);
+    }
   }
 
   return { message, duplicate };
@@ -303,12 +307,15 @@ export async function edit(
       where: { id: messageId },
       data: { body, editedAt },
     }),
+    // Previews belong to the old text; the new text fetches its own.
+    prisma.linkPreview.deleteMany({ where: { messageId } }),
   ]);
 
   const row = await findMessage(messageId);
   if (!row) throw notFound('Message not found');
   const updated = toMessage(row, userId);
   emitMessageUpdate(updated, { group: message.conversation.type === 'GROUP' });
+  scheduleLinkPreviews(messageId);
   return updated;
 }
 
@@ -490,8 +497,16 @@ export async function forward(
     const target = targetById.get(message.conversationId);
     await unarchiveOnNewMessage(message.conversationId);
     emitMessage(message.conversationId, message, { group: target?.type === 'GROUP' });
+    if (message.type === 'TEXT') scheduleLinkPreviews(message.id);
   }
   return { messages };
+}
+
+/**
+ * Removes the link preview cards from the sender's own message (WP-F F4).
+ */
+export function removeLinkPreview(userId: string, messageId: string): Promise<MessageDTO> {
+  return removeLinkPreviewRecord(userId, messageId);
 }
 
 /**

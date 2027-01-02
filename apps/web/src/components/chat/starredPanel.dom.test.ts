@@ -55,6 +55,7 @@ function message(id: string, conversationId: string, body: string): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: true,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

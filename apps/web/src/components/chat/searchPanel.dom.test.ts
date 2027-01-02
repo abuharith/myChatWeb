@@ -49,6 +49,7 @@ function message(overrides: Partial<MessageDTO> = {}): MessageDTO {
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

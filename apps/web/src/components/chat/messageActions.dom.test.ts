@@ -62,6 +62,7 @@ function message(id: string, seq: string, overrides: Partial<MessageDTO> = {}): 
     forwarded: false,
     pinned: false,
     starred: false,
+    linkPreviews: [],
     deletedForEveryone: false,
     receipts: [],
     attachments: [],

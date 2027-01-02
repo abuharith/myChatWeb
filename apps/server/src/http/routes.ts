@@ -247,6 +247,8 @@ export function buildRouter(): Router {
   router.get('/media/gallery', authGuard, asyncHandler(mediaController.gallery));
   // Token-signed delivery so <img>/<video> can load private objects without a header.
   router.get('/media/:id', asyncHandler(mediaController.stream));
+  // Copied link preview images are fetched once by the server and served from here.
+  router.get('/link-previews/:id/image', asyncHandler(mediaController.previewImage));
 
   router.get('/stories', authGuard, asyncHandler(storiesController.feed));
   router.post(
@@ -312,6 +314,11 @@ export function buildRouter(): Router {
   router.post('/messages/:id/forward', authGuard, asyncHandler(messagesController.forwardMessage));
   router.post('/messages/:id/pin', authGuard, asyncHandler(messagesController.pinMessage));
   router.post('/messages/:id/star', authGuard, asyncHandler(messagesController.starMessage));
+  router.delete(
+    '/messages/:id/link-preview',
+    authGuard,
+    asyncHandler(messagesController.removeLinkPreview),
+  );
   router.patch('/messages/:id', authGuard, asyncHandler(messagesController.editMessage));
   router.delete('/messages/:id', authGuard, asyncHandler(conversationController.deleteMessage));
   router.post('/messages/:id/restore', authGuard, asyncHandler(messagesController.restoreMessage));

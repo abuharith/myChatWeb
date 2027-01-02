@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import { unauthorized } from '../../lib/errors';
 import { getObject } from '../../lib/storage';
 import * as mediaService from '../../services/media.service';
+import { resolvePreviewImage } from '../../services/link-preview.service';
 
 export async function presign(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
@@ -50,6 +51,26 @@ export async function viewOnce(req: Request, res: Response) {
   if (!req.auth) throw unauthorized();
   const data = await mediaService.openViewOnce(req.auth.userId, req.params.id ?? '');
   res.json({ data });
+}
+
+/** Streams a copied link preview image with a signed, time-limited token. */
+export async function previewImage(req: Request, res: Response) {
+  const preview = await resolvePreviewImage(
+    req.params.id ?? '',
+    typeof req.query.token === 'string' ? req.query.token : undefined,
+  );
+  const object = await getObject(preview.key);
+  res.setHeader('Content-Type', preview.mimeType);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (object.ContentLength !== undefined) {
+    res.setHeader('Content-Length', String(object.ContentLength));
+  }
+  const body = object.Body as Readable;
+  body.on('error', () => res.destroy());
+  body.pipe(res);
 }
 
 /**

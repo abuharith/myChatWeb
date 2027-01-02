@@ -10,6 +10,7 @@ import type {
   RtcSignalEvent,
 } from './calls';
 import type { ParticipantRole } from './groups';
+import type { LinkPreviewDTO } from './links';
 import type { CallNotificationDTO, NotificationReadEvent } from './notifications';
 import type { SendMessageInput } from './schemas';
 import type { StoryDTO, StoryExpiredEvent } from './stories';
@@ -175,6 +176,8 @@ export interface MessageDTO {
   pinned: boolean;
   /** The viewer starred this message; private to the account. */
   starred: boolean;
+  /** Link preview cards for links in the text; empty for tombstones and blocked senders. */
+  linkPreviews: LinkPreviewDTO[];
   createdAt: string;
   editedAt: string | null;
   deletedForEveryone: boolean;
