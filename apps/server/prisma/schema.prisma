@@ -197,6 +197,7 @@ enum ModerationActionType {
   DELETE_MESSAGE
   DISMISS_REPORT
   RESET_RECOVERY
+  DELETE_OLD_MEDIA
 }
 
 // ─────────────────────────────────────────────────────────────

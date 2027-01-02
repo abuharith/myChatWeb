@@ -116,6 +116,22 @@ per API instance.
   `(messageId, url)` index, and creates `link_preview_cache`. Existing rows are
   kept. Run `scripts/backup.sh` before updating anyway.
 
+### Storage tools (WP-F F5)
+
+- `GET /v1/admin/storage` and the two cleanup routes need the `ADMIN` role
+  (`401` for guests, `403` for other signed-in accounts) and count against the
+  admin limit. They return aggregate sizes, account names and attachment
+  metadata only; no file names or message text.
+- The cleanup is two-step: the preview only counts, and the delete route needs
+  `confirm: true` in the body (`400` otherwise). `olderThanDays` is limited to
+  1–3650. The cleanup removes only attachments with `purgedAt: null` whose
+  message is not pinned. It reuses the same object purge and row tombstone as
+  the media sweep; the media route answers `404` for a purged attachment.
+- Every cleanup run that removes a file or has a failure writes a
+  `DELETE_OLD_MEDIA` moderation-log row. The tool does not delete backups,
+  message rows, stories, link-preview images or the link-preview cache; those
+  limits are listed in [KNOWN-GAPS.md](KNOWN-GAPS.md).
+
 ### Conversations, media and admin access
 
 - Every conversation, message, call, pin, reaction, edit, forward, media

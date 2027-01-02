@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type {
   AdminReportDTO,
   AdminStatsDTO,
+  AdminStorageDTO,
   AdminUserDTO,
   HostHealthDTO,
   SignupInviteDTO,
@@ -110,6 +111,24 @@ function health(overrides: Partial<HostHealthDTO> = {}): HostHealthDTO {
   };
 }
 
+function storageFixture(): AdminStorageDTO {
+  return {
+    total: { attachments: 17, bytes: 2 * 1024 ** 3 },
+    users: [],
+    largest: [],
+    disk: {
+      ok: true,
+      path: '/',
+      totalBytes: 100 * 1024 ** 3,
+      usedBytes: 50 * 1024 ** 3,
+      freeBytes: 50 * 1024 ** 3,
+      usedPercent: 50,
+      warnAtPercent: 85,
+    },
+    generatedAt: '2026-12-27T11:00:00.000Z',
+  };
+}
+
 function lookup(): AdminUserDTO {
   return {
     user: { ...person, username: 'sable', role: 'USER', bannedAt: '2026-12-14T11:00:00.000Z', banReason: 'Repeated abuse', createdAt: '2026-11-01T00:00:00.000Z' },
@@ -157,6 +176,9 @@ function routes(
     }
     if (path === '/v1/admin/signup-invites') {
       return Promise.resolve({ invites: options.invites ?? [] });
+    }
+    if (path === '/v1/admin/storage') {
+      return Promise.resolve({ storage: storageFixture() });
     }
     if (path.startsWith('/v1/admin/reports')) {
       return Promise.resolve({ reports: options.reports ?? [] });

@@ -35,7 +35,7 @@ async function purgeKeys(keys: Array<string | null>, result: MediaSweepResult): 
   return ok;
 }
 
-interface StoredAttachment {
+export interface StoredAttachment {
   id: string;
   storageKey: string;
   thumbnailKey: string | null;
@@ -48,18 +48,19 @@ interface StoredAttachment {
  * Removes one attachment's objects, then its bookkeeping. Never-sent rows are
  * deleted outright; attached rows keep a `purgedAt` tombstone. Bookkeeping is
  * tolerant: a concurrent pass may already have claimed the row, and a failure is
- * counted and retried next pass instead of aborting the caller.
+ * counted and retried next pass instead of aborting the caller. Returns true
+ * when this call removed the attachment's objects and claimed its row.
  */
-async function reclaimAttachment(
+export async function reclaimAttachment(
   attachment: StoredAttachment,
   now: Date,
   result: MediaSweepResult,
-): Promise<void> {
+): Promise<boolean> {
   const removed = await purgeKeys(
     [attachment.storageKey, attachment.thumbnailKey, attachment.transcodeKey],
     result,
   );
-  if (!removed) return;
+  if (!removed) return false;
 
   try {
     let claimed = 0;
@@ -79,12 +80,14 @@ async function reclaimAttachment(
       claimed = updated.count;
     }
     if (claimed > 0) result.attachmentsPurged += 1;
+    return claimed > 0;
   } catch (error) {
     result.failures += 1;
     logger.warn('media purge bookkeeping failed; will retry', {
       attachmentId: attachment.id,
       error: error instanceof Error ? error.message : String(error),
     });
+    return false;
   }
 }
 

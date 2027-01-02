@@ -157,11 +157,13 @@ describe('loading skeletons and error retries (D21)', () => {
     const reports = deferred<never>();
     const health = deferred<never>();
     const invites = deferred<never>();
+    const storage = deferred<never>();
     apiGet
       .mockReturnValueOnce(stats.promise)
       .mockReturnValueOnce(reports.promise)
       .mockReturnValueOnce(health.promise)
-      .mockReturnValueOnce(invites.promise);
+      .mockReturnValueOnce(invites.promise)
+      .mockReturnValueOnce(storage.promise);
     render(React.createElement(AdminScreen));
 
     expect(await screen.findByText('Loading reports')).toBeTruthy();
@@ -174,6 +176,7 @@ describe('loading skeletons and error retries (D21)', () => {
       reports.reject(new Error('down'));
       health.reject(new Error('down'));
       invites.reject(new Error('down'));
+      storage.reject(new Error('down'));
     });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Could not load the moderation queue');
@@ -223,6 +226,17 @@ describe('loading skeletons and error retries (D21)', () => {
       }
       if (path === '/v1/admin/signup-invites') {
         return Promise.resolve({ invites: [] });
+      }
+      if (path === '/v1/admin/storage') {
+        return Promise.resolve({
+          storage: {
+            total: { attachments: 0, bytes: 0 },
+            users: [],
+            largest: [],
+            disk: null,
+            generatedAt: new Date().toISOString(),
+          },
+        });
       }
       return Promise.resolve({ reports: [] });
     });
