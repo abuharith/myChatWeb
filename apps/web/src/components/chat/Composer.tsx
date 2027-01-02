@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { AttachmentDTO, ConversationDTO, UserSummaryDTO } from '@voidlink/shared';
 import { formatBytes } from '../../lib/format';
+import { readDraft, writeDraft } from '../../lib/drafts';
 import { replyBodyPreview } from '../../lib/reply';
 import { cn } from '../../lib/cn';
 import { CHAT_COLUMN_CLASS } from '../../lib/layout';
@@ -125,6 +126,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     const next = `${value.slice(0, mention.start)}${insert}${value.slice(mention.end)}`;
     const caret = mention.start + insert.length;
     setValue(next);
+    // A mention inserted into the text is part of the draft too.
+    if (me?.id && !editTargetId) writeDraft(me.id, conversation.id, next);
     setMention(null);
     setMentionIndex(0);
     const element = textareaRef.current;
@@ -156,7 +159,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
   };
 
   useEffect(() => {
-    setValue('');
+    // Each chat keeps its own unsent text on this device (WP-F F7).
+    setValue(me?.id ? readDraft(me.id, conversation.id) : '');
     setStaged([]);
     setViewOnce(false);
     setError(null);
@@ -184,7 +188,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     pendingReleaseRef.current = null;
     recordingRef.current = false;
     lastTypingRef.current = 0;
-  }, [conversation.id]);
+  }, [conversation.id, me?.id]);
 
   useEffect(
     () => () => {
@@ -241,7 +245,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   const cancelEdit = () => {
     clearEditTarget();
-    setValue('');
+    // The message editor is not the draft; put the saved draft back.
+    setValue(me?.id ? readDraft(me.id, conversation.id) : '');
     setError(null);
     setMention(null);
     setMentionIndex(0);
@@ -349,6 +354,7 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
 
   const signalTyping = (next: string) => {
     setValue(next);
+    if (me?.id && !editTargetId) writeDraft(me.id, conversation.id, next);
     if (!next.trim()) return;
     const now = Date.now();
     if (now - lastTypingRef.current < TYPING_INTERVAL) return;
@@ -375,6 +381,8 @@ export function Composer({ conversation }: { conversation: ConversationDTO }) {
     const once = viewOnce && attachments.length === 1;
     const replyToId = replyTargetId ?? undefined;
     setValue('');
+    // Sent: the draft for this chat is no longer needed.
+    if (me?.id) writeDraft(me.id, conversation.id, '');
     setStaged([]);
     setViewOnce(false);
     setError(null);

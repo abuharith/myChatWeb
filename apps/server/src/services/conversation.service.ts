@@ -14,6 +14,7 @@ import {
   preview,
   setArchived as setArchivedRepo,
   setPinned as setPinnedRepo,
+  setMarkedUnread as setMarkedUnreadRepo,
   unarchiveForNewMessage,
   unreadCount,
 } from '../repositories/conversations.repo';
@@ -31,6 +32,19 @@ import { prisma } from '../lib/prisma';
 import { toConversation, toMessage } from './dto';
 import { invalidateAudience } from './presence.service';
 import { readReceiptsEnabled } from '../repositories/settings.repo';
+
+/**
+ * "Mark as unread" keeps at least one unread badge until the chat is opened,
+ * even when every message was already read.
+ */
+function effectiveUnread(
+  row: { participants: Array<{ userId: string; markedUnread: boolean }> },
+  userId: string,
+  count: number,
+): number {
+  const marked = row.participants.find((participant) => participant.userId === userId)?.markedUnread;
+  return marked ? Math.max(count, 1) : count;
+}
 
 /** Pinned chats first; inside each group, the newest message first. */
 function compareConversations(a: ConversationDTO, b: ConversationDTO): number {
@@ -50,11 +64,11 @@ export async function list(userId: string, archived = false): Promise<Conversati
 
   const conversations = await Promise.all(
     rows.map(async (row) => {
-      const [unread, last] = await Promise.all([
+      const [count, last] = await Promise.all([
         unreadCount(row.id, userId, excluded),
         preview(row.id, userId),
       ]);
-      return toConversation(row, userId, unread, last, blocked);
+      return toConversation(row, userId, effectiveUnread(row, userId, count), last, blocked);
     }),
   );
 
@@ -81,11 +95,11 @@ export async function dtoFor(conversationId: string, viewerId: string): Promise<
   const row = await findByIdWithParticipants(conversationId);
   if (!row) throw notFound('Conversation not found');
   const blocked = await blockedIdsFor(viewerId);
-  const [unread, last] = await Promise.all([
+  const [count, last] = await Promise.all([
     unreadCount(row.id, viewerId, [...blocked]),
     preview(row.id, viewerId),
   ]);
-  return toConversation(row, viewerId, unread, last, blocked);
+  return toConversation(row, viewerId, effectiveUnread(row, viewerId, count), last, blocked);
 }
 
 export async function create(
@@ -194,7 +208,8 @@ export async function read(
 
   await prisma.participant.update({
     where: { conversationId_userId: { conversationId, userId } },
-    data: { lastReadAt: new Date(), lastReadMessageId: lastMessageId },
+    // Reading clears a "mark as unread" flag as well.
+    data: { lastReadAt: new Date(), lastReadMessageId: lastMessageId, markedUnread: false },
   });
 
   return { conversationId, messageIds: ids };
@@ -231,6 +246,19 @@ export async function setPinned(
   if (!saved) {
     throw badRequest(`You can pin up to ${MAX_PINNED_CONVERSATIONS} chats. Unpin one first.`);
   }
+  const dto = await dtoFor(conversationId, userId);
+  emitConversationUpdate(userId, dto);
+  return dto;
+}
+
+/** Marks a chat unread for this account, or clears the mark. */
+export async function setUnread(
+  userId: string,
+  conversationId: string,
+  unread: boolean,
+): Promise<ConversationDTO> {
+  await activeMember(conversationId, userId);
+  await setMarkedUnreadRepo(conversationId, userId, unread);
   const dto = await dtoFor(conversationId, userId);
   emitConversationUpdate(userId, dto);
   return dto;

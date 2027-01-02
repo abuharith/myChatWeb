@@ -67,6 +67,18 @@ export async function setArchived(
   });
 }
 
+/** "Mark as unread": the flag keeps one unread badge until the chat is read. */
+export async function setMarkedUnread(
+  conversationId: string,
+  userId: string,
+  marked: boolean,
+): Promise<void> {
+  await prisma.participant.update({
+    where: { conversationId_userId: { conversationId, userId } },
+    data: { markedUnread: marked },
+  });
+}
+
 /**
  * Finds the caller's private "Saved messages" chat or creates it exactly once.
  * A per-account advisory lock serializes first open, so two taps cannot make

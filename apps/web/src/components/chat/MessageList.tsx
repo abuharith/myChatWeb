@@ -1,8 +1,10 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -19,6 +21,14 @@ import { copyToClipboard } from '../../lib/clipboard';
 import { CHAT_COLUMN_CLASS } from '../../lib/layout';
 import { formatDay, formatTime } from '../../lib/format';
 import { replyAuthorName, replyBodyPreview } from '../../lib/reply';
+import {
+  CHAT_ACCENT_VARS,
+  CHAT_LOOK_EVENT,
+  DEFAULT_CHAT_LOOK,
+  readChatLook,
+  type ChatLook,
+  type ChatLookEventDetail,
+} from '../../lib/chatLook';
 import { useAuthStore } from '../../store/auth';
 import { useChatStore } from '../../store/chat';
 import { Bubble, type DeliveryState } from '../ui/Bubble';
@@ -264,6 +274,42 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
   const olderButton = useRef<HTMLButtonElement>(null);
   const olderFocus = useRef(false);
   const savedAt = useRef(0);
+
+  // Per-chat look (WP-F F7): accent and wallpaper from this device.
+  const [look, setLook] = useState<ChatLook>(() =>
+    me?.id ? readChatLook(me.id, conversation.id) : DEFAULT_CHAT_LOOK,
+  );
+  useEffect(() => {
+    if (!me?.id) return;
+    setLook(readChatLook(me.id, conversation.id));
+    const onLook = (event: Event) => {
+      const detail = (event as CustomEvent<ChatLookEventDetail>).detail;
+      if (detail?.conversationId === conversation.id) setLook(detail.look);
+    };
+    window.addEventListener(CHAT_LOOK_EVENT, onLook);
+    return () => window.removeEventListener(CHAT_LOOK_EVENT, onLook);
+  }, [me?.id, conversation.id]);
+
+  // Jump to first unread (WP-F F7): the unread count at open marks the divider
+  // row; the store clears the badge as soon as the chat is read.
+  const [initialUnread] = useState(() => conversation.unreadCount);
+  const [jumpedUnread, setJumpedUnread] = useState(false);
+  const unreadStartId = useMemo(() => {
+    if (initialUnread <= 0) return null;
+    const incoming = messages.filter(
+      (message) => message.sender?.id !== me?.id && !message.senderBlocked,
+    );
+    const start = incoming[incoming.length - initialUnread];
+    return start?.id ?? null;
+  }, [messages, initialUnread, me?.id]);
+  const jumpToFirstUnread = () => {
+    if (!unreadStartId) return;
+    const row = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-message-id="${unreadStartId}"]`,
+    );
+    row?.scrollIntoView?.({ block: 'center' });
+    setJumpedUnread(true);
+  };
 
   const readAnchor = (element: HTMLDivElement) => {
     const viewport = element.getBoundingClientRect();
@@ -843,14 +889,39 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        aria-hidden
+        data-testid="chat-accent"
+        className="h-0.5 w-full shrink-0"
+        style={{ background: CHAT_ACCENT_VARS[look.accent] }}
+      />
       <PinnedTray conversation={conversation} />
+      {unreadStartId && !jumpedUnread ? (
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
+          <button
+            type="button"
+            onClick={jumpToFirstUnread}
+            className="pointer-events-auto flex min-h-11 items-center rounded-full border border-[color:rgba(201,162,39,0.5)] bg-[color:rgba(20,14,32,0.96)] px-4 text-xs font-medium text-[color:var(--titan-gold-300)] shadow-glow-gold"
+          >
+            Jump to first unread{initialUnread > 1 ? ` (${initialUnread})` : ''}
+          </button>
+        </div>
+      ) : null}
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         // The window corrects the offset itself; the browser's own scroll
         // anchoring would apply the same delta again and overshoot the bottom.
-        style={{ overflowAnchor: 'none' }}
-        className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-5 pt-3 md:px-6 md:py-5"
+        style={
+          {
+            overflowAnchor: 'none',
+            '--chat-accent': CHAT_ACCENT_VARS[look.accent],
+          } as CSSProperties
+        }
+        className={cn(
+          'min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-5 pt-3 md:px-6 md:py-5',
+          look.wallpaper !== 'none' && `chat-wallpaper-${look.wallpaper}`,
+        )}
         data-testid="message-scroller"
         tabIndex={-1}
       >
@@ -935,6 +1006,20 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                     'shadow-[0_0_0_1px_rgba(201,162,39,0.55),0_0_18px_rgba(201,162,39,0.12)]',
                 )}
               >
+                {message.id === unreadStartId ? (
+                  <div
+                    role="separator"
+                    aria-label={`${initialUnread} new ${initialUnread === 1 ? 'message' : 'messages'}`}
+                    className="my-3 flex items-center gap-3"
+                  >
+                    <span className="h-px flex-1 bg-[color:rgba(201,162,39,0.35)]" />
+                    <span className="text-xs font-medium text-[color:var(--titan-gold-300)]">
+                      {initialUnread} new {initialUnread === 1 ? 'message' : 'messages'}
+                    </span>
+                    <span className="h-px flex-1 bg-[color:rgba(201,162,39,0.35)]" />
+                  </div>
+                ) : null}
+
                 {showDay ? (
                   <div
                     className={cn(
@@ -1040,7 +1125,14 @@ export function MessageList({ conversation }: { conversation: ConversationDTO })
                             message.attachments.length > 0 && 'mt-1.5',
                           )}
                         >
-                          <MessageText body={message.body} />
+                          <MessageText
+                            body={message.body}
+                            highlight={
+                              conversation.type === 'GROUP' && !conversation.saved
+                                ? me?.username
+                                : undefined
+                            }
+                          />
                         </span>
                       ) : null}
                       {message.linkPreviews.length > 0 ? (

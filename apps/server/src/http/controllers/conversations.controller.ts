@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import {
   archiveConversationSchema,
+  conversationUnreadSchema,
   createConversationSchema,
   deleteMessageSchema,
   messageQuerySchema,
@@ -17,6 +18,17 @@ export async function list(req: Request, res: Response) {
   const archived = req.query.archived === '1' || req.query.archived === 'true';
   const conversations = await conversationService.list(req.auth.userId, archived);
   res.json({ data: { conversations } });
+}
+
+export async function setUnread(req: Request, res: Response) {
+  if (!req.auth) throw unauthorized();
+  const input = conversationUnreadSchema.parse(req.body ?? {});
+  const conversation = await conversationService.setUnread(
+    req.auth.userId,
+    req.params.id ?? '',
+    input.unread,
+  );
+  res.json({ data: { conversation } });
 }
 
 export async function setPinned(req: Request, res: Response) {

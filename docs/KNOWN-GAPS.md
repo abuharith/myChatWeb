@@ -300,6 +300,42 @@ this section with the dated automatic and checklist results.
   (save dialog, file opens in an archive tool) and a large real history were
   not run.
 
+## Quality-of-life items (WP-F F7)
+
+- **Mark as unread**: Chat details → **Mark as unread** marks the chat for that
+  account and returns to the list, where the badge shows at least 1. Reading
+  the chat clears it. The flag is in the new `participants.markedUnread`
+  column (`20270102020000_marked_unread`, additive; back up first). Other
+  devices see the badge after the next list load or `conversation:update`.
+- **Jump to first unread**: a chat opened with unread messages shows a "N new
+  messages" divider before the last N incoming messages and a **Jump to first
+  unread** button; it scrolls to the divider and then disappears. The divider
+  is a best guess from the unread count at open: it cannot tell exactly which
+  messages were unread if the count changed in another tab, and it does not
+  persist after you leave the chat.
+- **Mention chip**: in group chats only, your own `@username` gets a gold chip
+  in message text. Other people's mentions stay gold text. Direct chats do not
+  chip mentions.
+- **Chat look**: per-chat accent and wallpaper are saved on this device only
+  (`localStorage`), not on the account, so they do not follow you to another
+  device or browser. The wallpaper patterns are CSS gradients over theme
+  tokens; they were not checked on a real phone, and translucent patterns may
+  look different on low-contrast or low-power screens.
+- **Drafts**: the composer keeps unsent text per chat on this device
+  (`localStorage`, up to 4,000 characters). Drafts do not sync across devices
+  and are not encrypted. Starting an edit shows the message text, not the
+  draft; Cancel puts the draft back. The `participants.draft` column stays
+  unused.
+- **Shortcuts help**: the `?` dialog lists the keys the web app really listens
+  for (Enter send, Shift+Enter new line, arrows in mentions/actions, Esc,
+  Tab). It is desktop-only (a phone has no `?` key) and there is no on-screen
+  button for it yet.
+- Tested against the dev database (mark-unread route, guards, badge and read
+  clear; `20270102020000_marked_unread` applied) and in jsdom (store action,
+  details panel buttons, divider and jump, mention chip, drafts, chat look,
+  shortcuts dialog). None of the F7 UI was viewed in a real browser or on a
+  phone; the wallpaper and accent in both themes still need a visual check.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

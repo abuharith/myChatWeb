@@ -425,3 +425,36 @@
 .high-contrast [class~='border-[color:var(--hairline-strong)]'] {
   border-color: var(--hairline-strong);
 }
+
+/* Per-chat look (WP-F F7): wallpapers and accent pulled from theme tokens, so
+   the light and dark themes both stay readable. The accent is set inline on
+   the chat as `--chat-accent`. */
+.chat-wallpaper-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--chat-accent, var(--titan-gold-500)) 24%, transparent) 1.3px,
+    transparent 1.3px
+  );
+  background-size: 20px 20px;
+}
+
+.chat-wallpaper-grid {
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--chat-accent, var(--titan-gold-500)) 14%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--chat-accent, var(--titan-gold-500)) 14%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+}
+
+.chat-wallpaper-dusk {
+  background-image: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in srgb, var(--chat-accent, var(--titan-gold-500)) 18%, transparent),
+    transparent 72%
+  );
+}

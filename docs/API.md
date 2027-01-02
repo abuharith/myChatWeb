@@ -836,3 +836,28 @@ GET  /v1/exports/:userId?token=...   (signed link, valid for 1 hour)
 - The server deletes the zip one hour after it is built. If the API restarts
   before that, the private bucket copy stays until the account exports again
   (the key is fixed per account) or an admin removes it.
+
+---
+
+## Quality-of-life items (WP-F F7)
+
+```
+POST /v1/conversations/:id/unread   { unread: true | false }
+```
+
+- Marks a chat unread for the caller only. The caller's `unreadCount` for that
+  chat is at least 1 until the chat is read again (`POST
+  /v1/conversations/:id/read` or the `message:read` socket event), which clears
+  the flag. A chat that already has unread messages keeps its real count. The
+  answer is `{ conversation }` and a `conversation:update` goes to the caller's
+  other tabs. A guest gets `401`, a non-participant `403`, and a body without a
+  boolean `unread` answers `400`.
+- Migration `20270102020000_marked_unread` adds `participants.markedUnread`
+  (boolean, default false); it keeps all data. Run `scripts/backup.sh` before
+  updating anyway.
+- The other F7 items are client-side and local to the device: a "first unread"
+  divider and **Jump to first unread** button in a chat that opens with unread
+  messages, the signed-in person's `@mention` chipped in group chats, a
+  per-chat accent and wallpaper (Chat details → **Chat look**), a saved draft
+  per chat in the composer, and a **Keyboard shortcuts** dialog opened with
+  `?` on a computer. No API calls and no new server storage for those.

@@ -89,3 +89,10 @@ export const archiveConversationSchema = z.object({
 });
 
 export type ArchiveConversationInput = z.infer<typeof archiveConversationSchema>;
+
+/** `POST /v1/conversations/:id/unread` — true marks the chat unread again. */
+export const conversationUnreadSchema = z.object({
+  unread: z.boolean(),
+});
+
+export type ConversationUnreadInput = z.infer<typeof conversationUnreadSchema>;

@@ -1,6 +1,20 @@
+import { useEffect, useState } from 'react';
 import type { ConversationDTO } from '@voidlink/shared';
 import { cn } from '../../lib/cn';
 import { formatLastSeen } from '../../lib/format';
+import {
+  CHAT_ACCENTS,
+  CHAT_ACCENT_LABELS,
+  CHAT_ACCENT_VARS,
+  CHAT_WALLPAPERS,
+  CHAT_WALLPAPER_LABELS,
+  DEFAULT_CHAT_LOOK,
+  readChatLook,
+  writeChatLook,
+  type ChatLook,
+} from '../../lib/chatLook';
+import { useAuthStore } from '../../store/auth';
+import { notify } from '../../store/toast';
 import { useChatStore } from '../../store/chat';
 import { GroupAdminPanel } from './GroupAdminPanel';
 import { SharedMediaPanel } from './SharedMediaPanel';
@@ -31,6 +45,29 @@ export function PeerPanel({
   const conversationError = useChatStore((state) => state.conversationErrors[conversation.id]);
   const pinConversation = useChatStore((state) => state.pinConversation);
   const archiveConversation = useChatStore((state) => state.archiveConversation);
+  const markConversationUnread = useChatStore((state) => state.markConversationUnread);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const [markingUnread, setMarkingUnread] = useState(false);
+  const [look, setLook] = useState<ChatLook>(() =>
+    userId ? readChatLook(userId, conversation.id) : DEFAULT_CHAT_LOOK,
+  );
+  useEffect(() => {
+    setLook(userId ? readChatLook(userId, conversation.id) : DEFAULT_CHAT_LOOK);
+  }, [userId, conversation.id]);
+  const changeLook = (next: Partial<ChatLook>) => {
+    const merged = { ...look, ...next };
+    setLook(merged);
+    if (userId) writeChatLook(userId, conversation.id, merged);
+  };
+  const markUnread = async () => {
+    setMarkingUnread(true);
+    const ok = await markConversationUnread(conversation.id);
+    setMarkingUnread(false);
+    if (!ok) return;
+    notify('Marked as unread.');
+    // Return to the chat list, where the unread badge now shows.
+    useChatStore.getState().closeActive();
+  };
   const peer = conversation.peer;
   const peerPresence = peer ? (live[peer.id]?.presence ?? peer.presence) : undefined;
   const lastSeen = peer ? (live[peer.id]?.lastSeenAt ?? peer.lastSeenAt) : null;
@@ -155,6 +192,17 @@ export function PeerPanel({
           <p className="text-xs leading-relaxed text-bone/60">
             Pinned chats stay at the top, up to 5. Archived chats move to the Archived list.
           </p>
+          {!saved ? (
+            <Button
+              block
+              size="sm"
+              variant="ghost"
+              loading={markingUnread}
+              onClick={() => void markUnread()}
+            >
+              Mark as unread
+            </Button>
+          ) : null}
           {conversationError ? (
             <p role="alert" className="text-xs leading-relaxed text-[color:var(--ember)]">
               {conversationError}
@@ -163,6 +211,54 @@ export function PeerPanel({
         </div>
       </Panel>
       )}
+
+      <Panel title="Chat look">
+        <p className="text-xs text-bone/60">Accent</p>
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Chat accent">
+          {CHAT_ACCENTS.map((accent) => (
+            <button
+              key={accent}
+              type="button"
+              aria-label={`${CHAT_ACCENT_LABELS[accent]} accent`}
+              aria-pressed={look.accent === accent}
+              onClick={() => changeLook({ accent })}
+              className={cn(
+                'flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs text-bone/80 transition-colors',
+                look.accent === accent
+                  ? 'border-[color:var(--titan-gold-500)] bg-[color:rgba(201,162,39,0.12)] text-bone'
+                  : 'border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]',
+              )}
+            >
+              <span
+                aria-hidden
+                className="h-4 w-4 rounded-full"
+                style={{ background: CHAT_ACCENT_VARS[accent] }}
+              />
+              {CHAT_ACCENT_LABELS[accent]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-bone/60">Wallpaper</p>
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Chat wallpaper">
+          {CHAT_WALLPAPERS.map((wallpaper) => (
+            <button
+              key={wallpaper}
+              type="button"
+              aria-pressed={look.wallpaper === wallpaper}
+              onClick={() => changeLook({ wallpaper })}
+              className={cn(
+                'min-h-11 rounded-lg border px-3 text-xs transition-colors',
+                look.wallpaper === wallpaper
+                  ? 'border-[color:var(--titan-gold-500)] bg-[color:rgba(201,162,39,0.12)] text-bone'
+                  : 'border-[color:var(--hairline)] text-bone/75 hover:border-[color:var(--hairline-strong)] hover:text-bone',
+              )}
+            >
+              {CHAT_WALLPAPER_LABELS[wallpaper]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-bone/60">Saved on this device only.</p>
+      </Panel>
 
       {isGroup ? <GroupAdminPanel conversation={conversation} /> : null}
 

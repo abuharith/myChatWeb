@@ -315,6 +315,7 @@ export function buildRouter(): Router {
   );
   router.post('/conversations/:id/leave', authGuard, asyncHandler(groupsController.leave));
   router.patch('/conversations/:id/mute', authGuard, asyncHandler(groupsController.mute));
+  router.post('/conversations/:id/unread', authGuard, asyncHandler(conversationController.setUnread));
   router.post('/conversations/:id/pin', authGuard, asyncHandler(conversationController.setPinned));
   router.post(
     '/conversations/:id/archive',
