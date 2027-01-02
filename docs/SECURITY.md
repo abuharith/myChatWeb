@@ -132,6 +132,19 @@ per API instance.
   message rows, stories, link-preview images or the link-preview cache; those
   limits are listed in [KNOWN-GAPS.md](KNOWN-GAPS.md).
 
+### Data export (WP-F F6)
+
+- `POST /v1/users/me/export` needs a signed-in account and is limited to 5
+  exports per hour per account. Only one export per account is built at a time.
+  The zip is stored in the private media bucket under `exports/<userId>.zip`
+  with no public access; it is served only through `GET /v1/exports/:userId`
+  with an HMAC token bound to the account id and a one-hour expiry.
+- The export follows the same visibility rules as the chat list and the
+  gallery: no tombstoned messages, no "delete for me" rows, no messages or
+  media from blocked accounts, and no opened view-once media. Passwords,
+  recovery codes, session tokens and other accounts' chats never enter the
+  zip. The download route sets `no-store`, `nosniff` and a sandbox CSP.
+
 ### Conversations, media and admin access
 
 - Every conversation, message, call, pin, reaction, edit, forward, media

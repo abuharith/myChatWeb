@@ -37,6 +37,7 @@ import * as contactsController from './controllers/contacts.controller';
 import * as settingsController from './controllers/settings.controller';
 import * as storiesController from './controllers/stories.controller';
 import * as adminController from './controllers/admin.controller';
+import * as exportController from './controllers/export.controller';
 import { get as getConversation } from '../services/conversation.service';
 
 type StoreFactory = (namespace: string) => Store | undefined;
@@ -133,7 +134,19 @@ export function createLimiters(storeFactory: StoreFactory = createRateLimitStore
     message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, wait a minute' } },
   });
 
-  return { uploads, calls, search, session, admin, auth, inviteAttempts };
+  // Data export (WP-F F6) is heavy, so it is limited per account per hour.
+  const exports = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: RATE_LIMITS.export,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: storeFactory('exports'),
+    // authGuard runs first, so every key is a signed-in user.
+    keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many data exports, try again later' } },
+  });
+
+  return { uploads, calls, search, session, admin, auth, inviteAttempts, exports };
 }
 
 const {
@@ -144,6 +157,7 @@ const {
   admin: adminLimiter,
   auth: authLimiter,
   inviteAttempts: inviteAttemptLimiter,
+  exports: exportLimiter,
 } = createLimiters();
 
 export function buildRouter(): Router {
@@ -227,6 +241,14 @@ export function buildRouter(): Router {
     authGuard,
     asyncHandler(settingsController.revokeSession),
   );
+  // Data export (WP-F F6): one zip per request, link valid for one hour.
+  router.post(
+    '/users/me/export',
+    authGuard,
+    exportLimiter,
+    asyncHandler(exportController.create),
+  );
+  router.get('/exports/:userId', asyncHandler(exportController.download));
 
   router.post(
     '/uploads/presign',

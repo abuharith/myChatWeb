@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { DATA_EXPORT_TTL_SECONDS } from '@voidlink/shared';
 import { env } from '../config/env';
 
 /**
@@ -57,4 +58,21 @@ export function linkPreviewImageUrl(
 
 export function verifyLinkPreviewToken(previewId: string, token: string | undefined): boolean {
   return verifyToken(previewId, 'preview', token);
+}
+
+/** Signed, one-hour link for one account's data export zip (WP-F F6). */
+export function exportDownloadUrl(
+  userId: string,
+  ttlSeconds: number = DATA_EXPORT_TTL_SECONDS,
+): { url: string; expiresAt: string } {
+  const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const token = `${expiresAt}.${signature(userId, 'export', expiresAt)}`;
+  return {
+    url: `/v1/exports/${encodeURIComponent(userId)}?token=${encodeURIComponent(token)}`,
+    expiresAt: new Date(expiresAt * 1000).toISOString(),
+  };
+}
+
+export function verifyExportToken(userId: string, token: string | undefined): boolean {
+  return verifyToken(userId, 'export', token);
 }

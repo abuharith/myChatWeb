@@ -271,6 +271,35 @@ this section with the dated automatic and checklist results.
   a large media table and S3/MinIO delete behaviour with the production bucket
   were not run.
 
+## Data export (WP-F F6)
+
+- Settings → Privacy has **Download my data**. The server builds one zip with
+  `profile.json` (profile and settings), `chats.json` (chats and visible
+  messages), `media.json` (media metadata) and `README.txt`, stores it in the
+  private media bucket and returns a signed link that works for 1 hour. The
+  media files themselves are not in the zip, only the list.
+- The export leaves out messages deleted for everyone, messages hidden with
+  "delete for me", messages and media from accounts the caller blocked,
+  view-once media already opened, purged media, chats the account has left,
+  and earlier message rows past the newest 50,000. It also leaves out stories,
+  calls, contacts and starred-message rows.
+- One export per account runs at a time (in-process lock) and 5 per hour
+  (rate limit in memory, or in Redis when `REDIS_URL` is set). The lock does
+  not span several API instances, which the single-laptop setup does not run.
+- The zip is deleted one hour after it is built by a timer. If the API
+  restarts first, the file stays in the private bucket until that account
+  exports again (same key) or an admin removes it; the F5 cleanup tool does
+  not remove export files. A big account builds a larger zip in memory; that
+  was not tried with a very large history.
+- Tested against the dev database with an embedded S3 server: the 401 guards,
+  the one-hour link and expiry, the zip entries and their content, hidden and
+  deleted messages left out, another account's chats left out, one export at
+  a time (service level), a missing file (404) and the 5-per-hour limit. The
+  Settings → Privacy button and link are tested in jsdom only and were not
+  viewed in a real browser or on a phone. A real browser download of the zip
+  (save dialog, file opens in an archive tool) and a large real history were
+  not run.
+
 ## WP-P7 full re-capture and real-phone script
 
 - All app screens were re-captured in headless Chromium on 2026-12-29 at the 8

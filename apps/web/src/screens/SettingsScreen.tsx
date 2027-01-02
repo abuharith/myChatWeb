@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   THEME_INTENSITY,
   type CallPermission,
+  type DataExportDTO,
   type SessionDTO,
   type SoundPack,
   type UpdateSettingsInput,
   type UserSettingsDTO,
 } from '@voidlink/shared';
+import { api, ApiError } from '../lib/api';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useScrollMemory } from '../hooks/useScrollMemory';
@@ -243,6 +245,79 @@ function ProfileSection() {
   );
 }
 
+function formatExportSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Data export (WP-F F6): the server builds one zip and answers a signed link
+ * that works for 1 hour. The button asks first; a new click makes a new zip.
+ */
+function DataExport() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<DataExportDTO | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const prepare = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await api.post<DataExportDTO>('/v1/users/me/export'));
+    } catch (caught) {
+      setResult(null);
+      setError(
+        caught instanceof ApiError && caught.message
+          ? caught.message
+          : 'Could not make your export. Try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 border-t border-[color:var(--hairline)] pt-4">
+      <p className="text-sm font-medium text-bone">Download my data</p>
+      <p className="mt-1 text-xs text-bone/60">
+        Your profile, settings, chat history and a list of your media in one zip file. Photos
+        and videos are listed, not included.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button
+          variant="gold"
+          className="min-h-11"
+          loading={busy}
+          disabled={busy}
+          onClick={() => void prepare()}
+        >
+          Download my data
+        </Button>
+        {result ? (
+          <a
+            href={result.url}
+            download={result.fileName}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-[color:var(--titan-gold-300)] underline underline-offset-2"
+          >
+            Save {result.fileName} ({formatExportSize(result.sizeBytes)})
+          </a>
+        ) : null}
+      </div>
+      {result ? (
+        <p role="status" className="mt-2 text-xs text-bone/60">
+          Your export is ready. The link works for 1 hour; make a new export after that.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-[color:var(--ember)]">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
   return (
     <Panel title="Privacy">
@@ -272,6 +347,7 @@ function PrivacySection({ settings }: { settings: UserSettingsDTO }) {
         options={CALL_PERMISSIONS}
         onChange={(value) => void saveSetting({ whoCanMessage: value }, 'Privacy saved.')}
       />
+      <DataExport />
     </Panel>
   );
 }
